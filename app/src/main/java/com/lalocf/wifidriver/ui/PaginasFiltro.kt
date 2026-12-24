@@ -47,7 +47,7 @@ class AnunciosPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Bloqueo de an
         nota.text = (if (n == 1L) "bloqueado hoy" else "bloqueados hoy") + " · ${miles(Filtro.bloqueadosEn(7))} en 7 días" + if (v[0] > 20) "\n${v[1] * 100 / v[0]} % de lo que piden tus apps" else ""
         val priv = Filtro.dnsPrivado; aviso.visibility = if (priv != null) VISIBLE else GONE; if (priv != null) aviso.text = "En Android tienes fijo el DNS privado «$priv». Los nombres van cifrados y la app no puede revisarlos. Para que funcione, ponlo en Automático en Ajustes de Android › Conexiones › Más ajustes › DNS privado."
         rLista.dato.text = if (v[2] == 0L) "Cargando" else "${miles(v[2])} sitios"; rFecha.dato.text = Filtro.actualizada.let { if (it == 0L) "La que trae la app" else SimpleDateFormat("d MMM, h:mm a", ES).format(Date(it)) }
-        val l = Motor.ultimosBloqueados().take(25); val k = l.joinToString { it.first + it.second }; if (k == visto && k.isNotEmpty()) return
+        val l = Motor.ultimosBloqueados().take(25); val k = l.joinToString { it.first + it.second + "," + it.third / 60 }; if (k == visto && k.isNotEmpty()) return
         visto = k; ultimos.vaciar()
         ultimos.addView(context.tarjeta {
             if (l.isEmpty()) addView(context.texto(if (Motor.estado.fase == Fase.EN_LINEA) "Todavía nada. Abre una página o un juego y vuelve." else "Conecta el adaptador para que empiece.", 15f, Color.SUAVE).apply { setPadding(dp(18), dp(10), dp(18), dp(10)) })
