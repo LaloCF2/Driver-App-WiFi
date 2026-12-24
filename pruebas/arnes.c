@@ -21,8 +21,9 @@ static void st(void *x, int s, int c, const char *d) { (void)x; printf("  estado
 static void pr(void *x, int s, int t, const char *w) { (void)x; printf("  %d/%d %s\n", s, t, w); }
 static void sc(void *x, const char *l) { (void)x; printf("%s", l); scans++; }
 static void ipf(void *x, const struct drv_ip *i) { (void)x; ip = *i; char a[20], b[20]; inet_ntop(AF_INET, &i->ip, a, 20); inet_ntop(AF_INET, &i->gw, b, 20); printf("  ip=%s/%d gw=%s\n", a, i->prefix, b); }
-static uint32_t next_seq;
-static void pk(void *x, const uint8_t *p, size_t n) { (void)x; if (p[9] == 1) { if (p[20] == 0 && n == 20 + 8 + 56) pongs++; else bad++; } else if (p[9] == 253) { uint32_t s; memcpy(&s, p + 20, 4); if (s != next_seq || n != 20 + 4 + s % 1400) { bad++; } next_seq = s + 1; bulk++; } }
+static uint32_t next_seq; static volatile struct drv_ip6 ip6; static volatile int pongs6;
+static void ip6f(void *x, const struct drv_ip6 *i) { (void)x; ip6 = *i; char a[50]; inet_ntop(AF_INET6, i->addr, a, 50); printf("  ip6=%s/%d dns=%d mtu=%d\n", a, i->prefix, i->n_dns, i->mtu); }
+static void pk(void *x, const uint8_t *p, size_t n) { (void)x; if (p[0] >> 4 == 6) { if (p[6] == 58 && p[40] == 129 && n == 104) pongs6++; return; } if (p[9] == 1) { if (p[20] == 0 && n == 20 + 8 + 56) pongs++; else bad++; } else if (p[9] == 253) { uint32_t s; memcpy(&s, p + 20, 4); if (s != next_seq || n != 20 + 4 + s % 1400) { bad++; } next_seq = s + 1; bulk++; } }
 static void *rx(void *x) { (void)x; uint8_t h[4], b[8192]; for (;;) { struct pollfd q = {fd, POLLIN, 0}; if (poll(&q, 1, 10) > 0) { if (xread(h, 4)) break; size_t n = h[0] | (size_t)h[1] << 8; if (xread(b, n)) break; drv_usb_rx(0, b, n); } drv_usb_tick(); } drv_usb_gone(); return NULL; }
 static size_t ack(uint8_t *p, uint32_t n, int port, int flags, int sack, int data) {
     size_t h = 20 + (sack ? 12 : 0), t = 20 + h + (size_t)data; memset(p, 0, t); p[0] = 0x45; p[2] = (uint8_t)(t >> 8); p[3] = (uint8_t)t; p[9] = 6; p[12] = 10; p[16] = 11;
@@ -43,7 +44,7 @@ int main(int argc, char **argv) {
     int fail = 0; struct sockaddr_un a = {.sun_family = AF_UNIX}; (void)argc; setvbuf(stdout, NULL, _IOLBF, 0);
     strncpy(a.sun_path, argv[1], sizeof a.sun_path - 1); fwdir = argv[2]; const char *mode = argv[3]; verbose = getenv("V") != NULL;
     fd = socket(AF_UNIX, SOCK_STREAM, 0); if (connect(fd, (void *)&a, sizeof a)) { perror("connect"); return 1; }
-    struct drv_ops o = {NULL, tx, asset, lg, st, pr, sc, ipf, pk}; pthread_t t;
+    struct drv_ops o = {NULL, tx, asset, lg, st, pr, sc, ipf, ip6f, pk}; struct drv_opts oo = {.ipv6 = 1}; drv_set_opts(&oo); pthread_t t;
     drv_start(&o, 0); pthread_create(&t, NULL, rx, NULL);
     if (!strcmp(mode, "mudo")) { CHECK(wait_state(0, 9000) && code == E_NO_ANSWER, "un chip que no contesta se reporta"); drv_stop(true); return fail; }
     CHECK(wait_state(ST_READY, 20000), "el chip arranca");
@@ -56,11 +57,16 @@ int main(int argc, char **argv) {
     CHECK(scans == 1 && wait_state(ST_READY, 1000), "encuentra redes");
     if (!strcmp(mode, "normal")) {
         drv_connect((const uint8_t *)"Casa Lalo", 9, "contrasena mala", false); CHECK(wait_state(ST_AUTH, 5000), "empieza el saludo"); CHECK(wait_state(ST_READY, 15000) && code == E_BAD_PASSWORD, "avisa si la contrasena esta mal");
-        drv_connect((const uint8_t *)"Solo WPA3", 9, "12345678", false); usleep(300000); CHECK(state == ST_READY && code == E_UNSUPPORTED_SEC, "avisa si la red es solo WPA3");
+        drv_connect((const uint8_t *)"Solo WPA3", 9, "clave equivocada", false); usleep(200000); CHECK(wait_state(ST_READY, 15000) && code == E_BAD_PASSWORD, "WPA3: avisa si la contrasena esta mal");
+        drv_connect((const uint8_t *)"Solo WPA3", 9, "secreto de lalo", false); CHECK(wait_state(ST_ONLINE, 15000), "WPA3: entra con SAE y PMF"); usleep(1000000); ping(ip.gw); usleep(200000); CHECK(pongs == 1, "WPA3: pasa trafico"); pongs = 0; drv_disconnect(); wait_state(ST_READY, 5000); state = -1; usleep(200000);
+        drv_connect((const uint8_t *)"Solo H2E", 8, "12345678", false); usleep(300000); CHECK(wait_state(ST_READY, 6000) && code == E_UNSUPPORTED_SEC, "avisa si la red pide algo que no maneja");
         drv_connect((const uint8_t *)"No existe", 9, "12345678", false); usleep(100000); CHECK(wait_state(ST_READY, 6000) && code == E_NOT_FOUND, "avisa si la red no existe");
         drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false); CHECK(wait_state(ST_ONLINE, 15000), "se conecta con WPA2 y DHCP");
-        usleep(200000); uint32_t gw = ip.gw, far = inet_addr("8.8.8.8"); for (int i = 0; i < 20; i++) { ping(i & 1 ? gw : far); usleep(5000); }
+        usleep(1000000); uint32_t gw = ip.gw, far = inet_addr("8.8.8.8"); for (int i = 0; i < 20; i++) { ping(i & 1 ? gw : far); usleep(5000); }
         usleep(300000); CHECK(pongs == 20 && !bad, "responde el ping (20 de 20)");
+        CHECK(ip6.prefix == 64 && ip6.n_dns == 1 && ip6.mtu == 1480 && ip6.addr[0] == 0x20, "IPv6: toma direccion, DNS y MTU del router");
+        { uint8_t q[104] = {0x60, [5] = 64, [6] = 58, [7] = 64}; struct drv_ip6 k = ip6; memcpy(q + 8, k.addr, 16); memcpy(q + 24, k.dns[0], 16); q[24] = 0x26; q[40] = 128; for (int i = 0; i < 10; i++) { drv_send_ip(q, 104); usleep(20000); } memcpy(q + 24, k.addr, 8); memset(q + 32, 0, 8); q[39] = 0x77; for (int i = 0; i < 5; i++) { drv_send_ip(q, 104); usleep(60000); } usleep(200000); printf("  pongs6=%d\n", pongs6); CHECK(pongs6 >= 13, "IPv6: ping hacia afuera y a un vecino"); }
+        { static char t[2048]; drv_info(t, sizeof t); CHECK(strstr(t, "ancho_router=40\npuede40") || strstr(t, "puede40=1\nno_tolera40=0\ncede20=1\n"), "sabe si el router puede dar 40 MHz"); int antes = scans; drv_peek(); usleep(700000); drv_info(t, sizeof t); CHECK(scans == antes && state == ST_ONLINE && strstr(t, "puede40=1\n"), "vuelve a leer lo que anuncia el router sin salirse"); }
         uint32_t peer = inet_addr("192.168.50.77"); ping(peer); usleep(100000); ping(peer); usleep(200000); CHECK(pongs == 21, "encuentra por ARP a otro equipo de la red");
         ping(inet_addr("10.99.0.1")); for (int i = 0; i < 800 && bulk < 3000; i++) usleep(10000);
         printf("  recibidos %d, fuera de orden o danados %d\n", bulk, bad); CHECK(bulk == 3000 && !bad, "3000 paquetes revueltos y agrupados llegan en orden");

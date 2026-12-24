@@ -137,3 +137,71 @@ int aes_unwrap(const uint8_t kek[16], const uint8_t *in, uint8_t *out, size_t n)
     return 0;
 }
 int ct_equal(const uint8_t *a, const uint8_t *b, size_t n) { uint8_t d = 0; while (n--) d |= *a++ ^ *b++; return d == 0; }
+
+/* ---------- SHA-256 y AES-CMAC ---------- */
+typedef struct { uint32_t h[8]; uint64_t len; uint8_t buf[64]; size_t fill; } sha2_ctx;
+static const uint32_t K2[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+#define ROR(v, n) ((v) >> (n) | (v) << (32 - (n)))
+static void sha2_block(uint32_t h[8], const uint8_t *p) {
+    uint32_t w[64], s[8]; memcpy(s, h, 32);
+    for (int i = 0; i < 16; i++) w[i] = (uint32_t)p[i * 4] << 24 | (uint32_t)p[i * 4 + 1] << 16 | (uint32_t)p[i * 4 + 2] << 8 | p[i * 4 + 3];
+    for (int i = 16; i < 64; i++) w[i] = w[i - 16] + (ROR(w[i - 15], 7) ^ ROR(w[i - 15], 18) ^ w[i - 15] >> 3) + w[i - 7] + (ROR(w[i - 2], 17) ^ ROR(w[i - 2], 19) ^ w[i - 2] >> 10);
+    for (int i = 0; i < 64; i++) {
+        uint32_t t1 = s[7] + (ROR(s[4], 6) ^ ROR(s[4], 11) ^ ROR(s[4], 25)) + ((s[4] & s[5]) ^ (~s[4] & s[6])) + K2[i] + w[i];
+        uint32_t t2 = (ROR(s[0], 2) ^ ROR(s[0], 13) ^ ROR(s[0], 22)) + ((s[0] & s[1]) ^ (s[0] & s[2]) ^ (s[1] & s[2]));
+        memmove(s + 1, s, 28); s[4] += t1; s[0] = t1 + t2;
+    }
+    for (int i = 0; i < 8; i++) h[i] += s[i];
+}
+static void sha2_init(sha2_ctx *c) {
+    static const uint32_t iv[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    memcpy(c->h, iv, 32); c->len = 0; c->fill = 0;
+}
+static void sha2_update(sha2_ctx *c, const uint8_t *d, size_t n) {
+    c->len += n;
+    while (n) { size_t k = 64 - c->fill; if (k > n) k = n; memcpy(c->buf + c->fill, d, k); c->fill += k; d += k; n -= k; if (c->fill == 64) { sha2_block(c->h, c->buf); c->fill = 0; } }
+}
+static void sha2_final(sha2_ctx *c, uint8_t out[32]) {
+    uint64_t bits = c->len * 8; uint8_t one = 0x80, z = 0, l[8]; sha2_update(c, &one, 1); while (c->fill != 56) sha2_update(c, &z, 1);
+    for (int i = 0; i < 8; i++) l[i] = (uint8_t)(bits >> (56 - 8 * i));
+    sha2_update(c, l, 8); for (int i = 0; i < 32; i++) out[i] = (uint8_t)(c->h[i / 4] >> (24 - 8 * (i % 4)));
+}
+static void hmac2_init(sha2_ctx *in, sha2_ctx *out, const uint8_t *key, size_t klen) {
+    uint8_t k[64] = {0}, p[64]; if (klen > 64) { sha2_ctx t; sha2_init(&t); sha2_update(&t, key, klen); sha2_final(&t, k); } else memcpy(k, key, klen);
+    for (int i = 0; i < 64; i++) p[i] = k[i] ^ 0x36;
+    sha2_init(in); sha2_update(in, p, 64);
+    for (int i = 0; i < 64; i++) p[i] = k[i] ^ 0x5c;
+    sha2_init(out); sha2_update(out, p, 64);
+}
+void hmac_sha256(const uint8_t *key, size_t klen, const uint8_t *d, size_t n, uint8_t o[32]) {
+    sha2_ctx in, out; uint8_t t[32]; hmac2_init(&in, &out, key, klen); sha2_update(&in, d, n); sha2_final(&in, t); sha2_update(&out, t, 32); sha2_final(&out, o);
+}
+void kdf_sha256(const uint8_t *key, size_t klen, const char *label, const uint8_t *data, size_t dlen, uint8_t *o, size_t olen) {
+    sha2_ctx bi, bo; hmac2_init(&bi, &bo, key, klen); uint8_t bits[2] = {(uint8_t)(olen * 8), (uint8_t)(olen * 8 >> 8)};
+    for (unsigned i = 1; olen; i++) {
+        uint8_t n[2] = {(uint8_t)i, (uint8_t)(i >> 8)}, t[32]; sha2_ctx in = bi, out = bo;
+        sha2_update(&in, n, 2); sha2_update(&in, (const uint8_t *)label, strlen(label)); sha2_update(&in, data, dlen); sha2_update(&in, bits, 2);
+        sha2_final(&in, t); sha2_update(&out, t, 32); sha2_final(&out, t); size_t k = olen < 32 ? olen : 32; memcpy(o, t, k); o += k; olen -= k;
+    }
+}
+static void aes_enc(const uint8_t rk[176], uint8_t s[16]) {
+    for (int i = 0; i < 16; i++) s[i] ^= rk[i];
+    for (int r = 1; r <= 10; r++) {
+        uint8_t t[16]; for (int c = 0; c < 4; c++) for (int w = 0; w < 4; w++) t[c * 4 + w] = sbox[s[((c + w) % 4) * 4 + w]];
+        if (r < 10) for (int c = 0; c < 4; c++) { uint8_t *p = t + c * 4, a = p[0], b = p[1], d = p[2], e = p[3]; p[0] = mul(a, 2) ^ mul(b, 3) ^ d ^ e; p[1] = a ^ mul(b, 2) ^ mul(d, 3) ^ e; p[2] = a ^ b ^ mul(d, 2) ^ mul(e, 3); p[3] = mul(a, 3) ^ b ^ d ^ mul(e, 2); }
+        for (int i = 0; i < 16; i++) s[i] = t[i] ^ rk[r * 16 + i];
+    }
+}
+static void doble(uint8_t k[16]) { uint8_t c = k[0] >> 7; for (int i = 0; i < 15; i++) k[i] = (uint8_t)(k[i] << 1 | k[i + 1] >> 7); k[15] = (uint8_t)(k[15] << 1 ^ c * 0x87); }
+void aes_cmac(const uint8_t key[16], const uint8_t *d, size_t n, uint8_t o[16]) {
+    uint8_t rk[176], k[16] = {0}, x[16] = {0}; mk_tables(); aes_expand(key, rk); aes_enc(rk, k); doble(k);
+    while (n > 16) { for (int i = 0; i < 16; i++) x[i] ^= d[i]; aes_enc(rk, x); d += 16; n -= 16; }
+    if (n < 16) { doble(k); x[n] ^= 0x80; }
+    for (size_t i = 0; i < n; i++) x[i] ^= d[i];
+    for (int i = 0; i < 16; i++) x[i] ^= k[i];
+    aes_enc(rk, x); memcpy(o, x, 16);
+}

@@ -93,6 +93,7 @@ void thin_acks(struct pkt *v, int count) {
 }
 
 bool is_urgent(const uint8_t *p, size_t n) {
+    if (n >= 48 && p[0] >> 4 == 6) return p[6] == 58 || (p[6] == 17 && r16(p + 40) != 443 && r16(p + 42) != 443);
     if (n < 28 || p[0] >> 4 != 4) return false;
     if (p[9] == 1) return true;
     if (p[9] != 17 || (p[6] & 0x1f) || p[7]) return false;

@@ -14,6 +14,8 @@ struct wpa {
     uint8_t replay[8]; bool replay_set, have_ptk, installed;
     uint8_t tk[16];
     uint8_t gtk[32]; size_t gtk_len; int gtk_idx;
+    int akm;                    /* 2: WPA2; 6: WPA2 con SHA-256; 8: WPA3 (SAE) */
+    uint8_t igtk[16]; int igtk_idx; bool has_igtk;      /* protege los avisos del router (PMF) */
 };
 
 /* Trama EAPOL de respuesta (sin cabecera Ethernet) */

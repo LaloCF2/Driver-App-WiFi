@@ -3,7 +3,7 @@ project(wifidriver C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
 add_library(wifidriver SHARED
-    jni.c usbfs.c drv.c net.c filtro.c wpa.c crypto.c
+    jni.c usbfs.c drv.c net.c net6.c sae.c filtro.c wpa.c crypto.c
     vendor/aicwf_compat_8800dc.c vendor/msg_tx_extract.c vendor/platform_extract.c)
 target_include_directories(wifidriver PRIVATE .)
 # "shim" imita cabeceras del kernel: solo lo ve el codigo que viene del driver original
