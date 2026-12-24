@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: 8.10.2 }
+        with: { gradle-version: 8.10.2, cache-read-only: false }
       - name: Preparar la llave de firma
         env: { LLAVE: "${{ secrets.ANDROID_KEYSTORE }}" }
         run: |
@@ -27,7 +27,7 @@ jobs:
         env: { ANDROID_KEYSTORE_PASSWORD: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" > /dev/null
-          gradle --no-daemon assembleRelease lintRelease
+          for n in 1 2 3; do gradle --no-daemon assembleRelease lintRelease && break; [ $n = 3 ] && exit 1; echo "Maven pidió esperar o algo falló: intento $n"; sleep 90; done
           V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts); echo "V=$V" >> "$GITHUB_ENV"
           cp app/build/outputs/apk/release/app-release.apk "WiFiDriver-$V.apk"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs "WiFiDriver-$V.apk"
