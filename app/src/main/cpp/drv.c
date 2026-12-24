@@ -46,7 +46,7 @@ int get_adap_test(void) { return 0; }
 void get_userconfig_txpwr_ofst(txpwr_ofst_conf_t *o) { memset(o, 0, sizeof *o); }
 
 /* ---------- estado ---------- */
-struct bss { u8 bssid[6], ssid[32], ssid_len, sec, group; u16 freq; s8 rssi; };
+struct bss { u8 bssid[6], ssid[32], ssid_len, sec, group, gen; u16 freq; s8 rssi; };
 enum ev_type { EV_INIT, EV_SCAN, EV_CONNECT, EV_DISCONNECT, EV_CONN_IND, EV_DISC_IND, EV_EAPOL, EV_DHCP, EV_SCAN_DONE, EV_CRASH, EV_GONE, EV_STOP };
 struct ev { struct ev *next; int type; size_t len; u8 data[]; };
 struct reord_tid { bool on; u16 next; int count; int64_t deadline; struct { u8 *f; u16 len, sn; bool amsdu; } slot[64]; };
@@ -74,7 +74,7 @@ static struct {
     bool assoc, online, qos; u8 vif, sta, mac[6], bssid[6]; struct drv_ip ip;
     struct arp_entry arp[16];
 } lk;
-static uint64_t n_rx, n_tx; static volatile int last_rssi, last_freq;
+static uint64_t n_rx, n_tx; static volatile int last_rssi, last_freq, last_rate; static volatile int cmd_fail; static int64_t last_good;
 
 static struct bss list[96]; static int n_list; static pthread_mutex_t list_mx = PTHREAD_MUTEX_INITIALIZER;
 static struct reord_tid tids[8];
@@ -85,6 +85,7 @@ static struct {
     int64_t scan_deadline, conn_deadline, dhcp_at, renew_at, retry_at;
     u8 ssid[32]; size_t ssid_len; char pass[65]; int tries;
     struct bss cur; struct wpa wpa; bool associated, drop_disc;
+    bool insist; int hs_fail, probes, blind; int64_t probe_at;
     u8 pending[512]; size_t pending_len;
     u8 ptk_idx, gtk_idx; u32 cfm_seq;
     int dhcp_type, dhcp_try; u32 xid; struct dhcp_lease lease;
@@ -149,8 +150,9 @@ int aic_msg_send(const void *param, int reqcfm, u16 cfm_id, void *cfm, size_t cf
     if (!ret && reqcfm) {
         struct timespec t = at_ms(now_ms() + CMD_TIMEOUT_MS);
         while (!cmd.done && !usb_dead) if (pthread_cond_timedwait(&cmd_cv, &cmd_mx, &t)) break;
-        if (!cmd.done) { ret = usb_dead ? -EIO : -ETIMEDOUT; aic_log(LOGERROR, "sin respuesta: orden 0x%04x, esperaba 0x%04x", id, cfm_id); }
-    }
+        if (!cmd.done) { ret = usb_dead ? -EIO : -ETIMEDOUT; if (!usb_dead) cmd_fail++; aic_log(LOGERROR, "sin respuesta: orden 0x%04x, esperaba 0x%04x", id, cfm_id); }
+        else cmd_fail = 0;
+    } else if (ret && !usb_dead) cmd_fail++;
     cmd.waiting = false; cmd.cfm = NULL;
     pthread_mutex_unlock(&cmd_mx);
     pthread_mutex_unlock(&cmd_send);
@@ -194,7 +196,8 @@ static struct mac_chan_def chan(u16 f) {
     return d;
 }
 
-static int send_me_config(void) {
+/* Lo que dice saber hacer el firmware (mm_version_cfm.features), igual que rwnx_handle_dynparams */
+static int send_me_config(u32 feat) {
     struct me_config_req *r = NEW(me_config_req, ME_CONFIG_REQ, TASK_ME); if (!r) return -ENOMEM;
     /* Resultado de rwnx_handle_dynparams para DC/DW: una antena, 40 MHz, LDPC, STBC y SGI */
     r->ht_supp = true; r->ht_cap.ht_capa_info = 0x0001 | 0x0002 | 0x0020 | 0x0040 | 0x0100 | 0x0800;
@@ -203,9 +206,16 @@ static int send_me_config(void) {
     r->he_supp = true; r->he_cap.mac_cap_info[2] = 0x02;
     static const u8 phy[] = {0x06, 0xe0, 0x2b, 0x58, 0x0d, 0xc0, 0xcf, 0x00, 0x02, 0x30, 0x00}, ppe[] = {0x18, 0x1c, 0x07};
     memcpy(r->he_cap.phy_cap_info, phy, sizeof phy); memcpy(r->he_cap.ppe_thres, ppe, sizeof ppe);
-    r->he_cap.mcs_supp.rx_mcs_80 = r->he_cap.mcs_supp.tx_mcs_80 = 0xfffd;
+    r->he_cap.mcs_supp.rx_mcs_80 = 0xfffd; r->he_cap.mcs_supp.tx_mcs_80 = 0xfffe;   /* recibe hasta MCS 9 y envia hasta MCS 11 */
     r->he_cap.mcs_supp.rx_mcs_160 = r->he_cap.mcs_supp.tx_mcs_160 = 0xffff;
     r->he_cap.mcs_supp.rx_mcs_80p80 = r->he_cap.mcs_supp.tx_mcs_80p80 = 0xffff;
+    if (feat & BIT(MM_FEAT_VHT_BIT)) {      /* WiFi 5: 256-QAM con routers que no son WiFi 6 */
+        r->vht_supp = true; r->vht_cap.vht_capa_info = 0x0010 | 0x0100;
+        if (feat & BIT(MM_FEAT_BFMEE_BIT)) { r->vht_cap.vht_capa_info |= 0x7000; if (feat & BIT(MM_FEAT_MU_MIMO_RX_BIT)) r->vht_cap.vht_capa_info |= 0x100000; }
+        r->vht_cap.rx_mcs_map = r->vht_cap.tx_mcs_map = 0xfffe; r->vht_cap.rx_highest = r->vht_cap.tx_highest = 200;
+    }
+    /* Paquetes agrupados de hasta 7935 bytes solo si el firmware dice que puede */
+    if (!((feat >> MM_AMSDU_MAX_SIZE_BIT0) & 3)) r->ht_cap.ht_capa_info &= (u16)~0x0800; else if (r->vht_supp) r->vht_cap.vht_capa_info |= 1;
     r->ps_on = true; r->tx_lft = 1000; r->ant_div_on = true; r->phy_bw_max = PHY_CHNL_BW_40;
     return ASK(r, ME_CONFIG_CFM, NULL);
 }
@@ -254,7 +264,8 @@ static int bring_up(void) {
     pthread_mutex_unlock(&link_mx);
     step(8, "Configurando");
     if (rwnx_send_reset(&hw) || rwnx_send_version_req(&hw, &ver)) return E_FIRMWARE;
-    if (send_me_config() || send_chan_config()) return E_FIRMWARE;
+    aic_log(LOGINFO, "funciones del firmware 0x%08x, radio 0x%08x", ver.features, ver.version_phy_1);
+    if (send_me_config(ver.features) || send_chan_config()) return E_FIRMWARE;
     step(9, "Encendiendo la interfaz");
     struct mm_start_req *st = NEW(mm_start_req, MM_START_REQ, TASK_MM); if (!st) return E_FIRMWARE;
     st->uapsd_timeout = 300; st->lp_clk_accuracy = 20;
@@ -264,6 +275,9 @@ static int bring_up(void) {
     ai->type = MM_STA; memcpy(ai->addr.array, lk.mac, 6);
     if (ASK(ai, MM_ADD_IF_CFM, &ac) || ac.status) return E_FIRMWARE;
     lk.vif = ac.inst_nbr;
+    /* Sin ahorro de energia: la radio no se duerme entre paquetes. Da mas velocidad y menos cortes */
+    struct me_set_ps_mode_req *ps = NEW(me_set_ps_mode_req, ME_SET_PS_MODE_REQ, TASK_ME);
+    if (ps) { ps->ps_state = MM_PS_MODE_OFF; if (ASK(ps, ME_SET_PS_MODE_CFM, NULL)) aic_log(LOGINFO, "sin control del ahorro de energia"); }
     step(10, "Listo");
     return E_NONE;
 }
@@ -307,6 +321,8 @@ static void on_scan_result(const u8 *p, size_t n) {
     bool blank = true; for (int i = 0; i < b.ssid_len; i++) if (b.ssid[i]) blank = false;
     if (blank) b.ssid_len = 0;
     classify(&b, ie, il, f[34] & 0x10);
+    b.gen = find_ie(ie, il, 45, NULL) ? 4 : 0; if (b.freq > 3000 && find_ie(ie, il, 191, NULL)) b.gen = 5;
+    for (const u8 *x = ie; (x = find_ie(x, il - (size_t)(x - ie), 255, NULL)); x += x[1] + 2) if (x[1] && x[2] == 35) { b.gen = 6; break; }
     pthread_mutex_lock(&list_mx);
     int i; for (i = 0; i < n_list; i++) if (!memcmp(list[i].bssid, b.bssid, 6)) break;
     if (i < n_list) { if (!b.ssid_len && list[i].ssid_len) { memcpy(b.ssid, list[i].ssid, 32); b.ssid_len = list[i].ssid_len; } list[i] = b; }
@@ -314,13 +330,13 @@ static void on_scan_result(const u8 *p, size_t n) {
     pthread_mutex_unlock(&list_mx);
 }
 static void report_scan(void) {
-    static char out[ARRAY_SIZE(list) * 110 + 1]; size_t n = 0; out[0] = 0;
+    static char out[ARRAY_SIZE(list) * 114 + 1]; size_t n = 0; out[0] = 0;
     pthread_mutex_lock(&list_mx);
     for (int i = 0; i < n_list; i++) {
         struct bss *b = &list[i];
         n += (size_t)snprintf(out + n, sizeof out - n, "%02x:%02x:%02x:%02x:%02x:%02x|%d|%d|%d|", b->bssid[0], b->bssid[1], b->bssid[2], b->bssid[3], b->bssid[4], b->bssid[5], b->freq, b->rssi, b->sec);
         for (int k = 0; k < b->ssid_len; k++) n += (size_t)snprintf(out + n, sizeof out - n, "%02x", b->ssid[k]);
-        n += (size_t)snprintf(out + n, sizeof out - n, "\n");
+        n += (size_t)snprintf(out + n, sizeof out - n, "|%d\n", b->gen);
     }
     int found = n_list; pthread_mutex_unlock(&list_mx);
     aic_log(LOGINFO, "busqueda terminada: %d redes", found);
@@ -411,7 +427,7 @@ static void deliver(u16 type, const u8 *p, size_t n) {
     if (type == ETH_ARP && n >= 28) {
         uint32_t sip, tip; memcpy(&sip, p + 14, 4); memcpy(&tip, p + 24, 4); u8 smac[6]; memcpy(smac, p + 8, 6);
         pthread_mutex_lock(&link_mx); bool mine = lk.ip.ip && tip == lk.ip.ip;
-        if (mine && sip) arp_learn(sip, smac);
+        if (mine && sip) { arp_learn(sip, smac); last_good = now_ms(); }
         pthread_mutex_unlock(&link_mx);
         if (mine && be16(p + 6) == 1) send_arp(2, smac, sip);
         return;
@@ -419,7 +435,7 @@ static void deliver(u16 type, const u8 *p, size_t n) {
     if (type != ETH_IP || n < 20 || p[0] >> 4 != 4) return;
     size_t tot = be16(p + 2); if (tot < 20 || tot > n) return;
     if (is_dhcp_reply(p, tot)) { post(EV_DHCP, p, tot); return; }
-    pthread_mutex_lock(&link_mx); bool on = lk.online; if (on) n_rx += tot; pthread_mutex_unlock(&link_mx);
+    pthread_mutex_lock(&link_mx); bool on = lk.online; if (on) { n_rx += tot; if (p[16] < 224) last_good = now_ms(); } pthread_mutex_unlock(&link_mx);
     if (on && ops.packet) ops.packet(ops.ctx, p, tot);
 }
 /* f apunta a la carga: [tipo][datos] para una trama normal, o a las subtramas de un A-MSDU */
@@ -464,9 +480,26 @@ void drv_usb_tick(void) {
     }
 }
 
+/* Velocidad a la que el router mando este paquete: generacion, ancho y Mbps en un solo numero */
+static void note_rate(const struct rx_vector_1 *v) {
+    static const u16 bits[] = {30, 60, 90, 120, 180, 240, 270, 300, 360, 400, 450, 500};    /* bits por tono x 60 */
+    int gen = 0, mcs = 0, gi = 0, nss = 1, bw = v->ch_bw > 2 ? 2 : v->ch_bw; unsigned r;
+    switch (v->format_mod) {
+    case 2: case 3: gen = 4; mcs = v->ht.mcs & 7; nss = 1 + (v->ht.mcs >> 3 & 3); gi = v->ht.short_gi; break;
+    case 4: gen = 5; mcs = v->vht.mcs; nss = 1 + v->vht.nss; gi = v->vht.short_gi; break;
+    case 5: case 6: case 7: case 8: gen = 6; mcs = v->he.mcs; nss = 1 + v->he.nss; gi = v->he.gi_type; break;
+    default: return;
+    }
+    if (mcs > 11) return;
+    static const u16 tones[2][3] = {{52, 108, 234}, {234, 468, 980}};
+    unsigned t = tones[gen == 6][bw] * bits[mcs] * (unsigned)nss;                             /* bits por simbolo x 60 */
+    if (gen == 6) r = t * 10 / 60 / (gi == 0 ? 136 : gi == 1 ? 144 : 160); else r = gi ? t * 10 / 60 / 36 : t / 60 / 4;
+    last_rate = gen << 24 | (20 << bw) << 12 | (int)(r & 0xfff);
+}
 static void on_data(const u8 *b, size_t n) {
     struct hw_rxhdr h; if (n < RX_HEAD + 32) return;
     memcpy(&h, b, sizeof h); last_rssi = h.hwvect.rx_vect1.rssi1;
+    if (n > 700) note_rate(&h.hwvect.rx_vect1);
     if (!h.flags_upload || h.is_monitor_vif || h.flags_is_80211_mpdu || h.flags_is_4addr) return;
     const u8 *f = b + RX_HEAD; size_t len = n - RX_HEAD; if (len > h.hwvect.len) len = h.hwvect.len;
     if ((f[0] & 0x0f) != 0x08) return;
@@ -511,7 +544,7 @@ static void on_msg(const u8 *m, size_t n) {
     pthread_mutex_unlock(&cmd_mx);
 }
 
-void drv_usb_rx(const u8 *b, size_t n) {
+static void usb_packet(const u8 *b, size_t n) {
     if (n < 4) return;
     size_t len = b[0] | (size_t)b[1] << 8; u8 type = b[2] & 0x7f;
     if (!(b[2] & USB_CFG)) { on_data(b, n); return; }
@@ -521,6 +554,29 @@ void drv_usb_rx(const u8 *b, size_t n) {
         u32 idx; memcpy(&idx, b + 8, 4);
         pthread_mutex_lock(&cmd_mx); if (idx == txcfm_last) { txcfm_done = true; pthread_cond_broadcast(&cmd_cv); } pthread_mutex_unlock(&cmd_mx);
     } else if (type == USB_PRINT) aic_log(LOGDEBUG, "chip: %.*s", (int)len, (const char *)b + 4);
+}
+/* El chip parte en pedazos de 2048 lo que mide mas (los paquetes agrupados de los routers nuevos)
+ * y a veces entrega dos seguidos en la misma lectura. Aqui se vuelven a armar. */
+static size_t whole(const u8 *b) { size_t len = b[0] | (size_t)b[1] << 8; return b[2] & USB_CFG ? (len + 7) & ~(size_t)3 : len + RX_HEAD; }
+void drv_usb_rx(int pipe, const u8 *b, size_t n) {
+    static struct { u8 b[12288]; size_t n; } part[2]; typeof(part[0]) *w = &part[pipe & 1];
+    if (!n) { w->n = 0; return; }
+    bool full = n % 512 == 0;           /* una lectura que termina justo en un paquete USB completo puede tener continuacion */
+    if (w->n) {
+        size_t had = w->n, room = sizeof w->b - had, k = n < room ? n : room; memcpy(w->b + had, b, k); w->n = 0;
+        size_t want = had + k >= 4 ? whole(w->b) : sizeof w->b + 1;
+        if (want <= had + k) { usb_packet(w->b, want); b += want - had; n -= want - had; }
+        else if (full && want <= sizeof w->b) { w->n = had + k; return; }
+        /* si no cuadra se tira lo viejo y se sigue con lo nuevo */
+    }
+    while (n) {
+        size_t t = n >= 4 ? whole(b) : n + 1;
+        if (t <= n) { usb_packet(b, t); b += t; n -= t; continue; }
+        bool blank = true; for (size_t i = 0; i < n && i < 12; i++) if (b[i]) blank = false;
+        if (full && !blank && t <= sizeof w->b) { memcpy(w->b, b, n); w->n = n; }
+        else if (n >= 12) usb_packet(b, n);
+        return;
+    }
 }
 void drv_usb_gone(void) {
     if (usb_dead) return;
@@ -533,26 +589,45 @@ static void link_down(void) {
     c.associated = false; c.dhcp_at = c.renew_at = c.conn_deadline = 0; c.pending_len = 0;
     c.dhcp_type = 0;
 }
-static void give_up(int code, const char *d) { c.want = false; c.retry_at = 0; memset(c.pass, 0, sizeof c.pass); set_state(ST_READY, code, d); }
+static void give_up(int code, const char *d) { c.want = c.insist = false; c.retry_at = 0; memset(c.pass, 0, sizeof c.pass); set_state(ST_READY, code, d); }
 
 static int send_disconnect(u16 reason) {
     struct sm_disconnect_req *r = NEW(sm_disconnect_req, SM_DISCONNECT_REQ, TASK_SM); if (!r) return -ENOMEM;
     c.drop_disc = c.associated;         /* el aviso de esta desconexion ya no interesa */
     r->reason_code = reason; r->vif_idx = lk.vif; return ASK(r, SM_DISCONNECT_CFM, NULL);
 }
+static void stuck(const char *why) {
+    aic_log(LOGERROR, "el chip necesita reiniciarse: %s", why);
+    link_down(); c.fw_ready = false; c.retry_at = 0; set_state(ST_OFF, E_STUCK, why);
+}
 static void retry_or_fail(int code, const char *d) {
     link_down();
     if (!c.want) { set_state(ST_READY, E_BY_USER, ""); return; }
-    if (++c.tries > 4) { give_up(code, d); return; }
-    set_state(ST_LOST, code, d); c.retry_at = now_ms() + (c.tries > 1 ? 3000 : 500);
+    ++c.tries;
+    if (!c.insist) {
+        if (c.tries > 4) { give_up(code, d); return; }
+        set_state(ST_LOST, code, d); c.retry_at = now_ms() + (c.tries > 1 ? 3000 : 500); return;
+    }
+    /* Ya habia funcionado. Si el router no se ve pero otros si, se apago o quedo lejos: se sigue esperando.
+     * Si no se ve ninguno, o se ve y no hay forma de entrar, el trabado es el chip. */
+    if (code != E_NOT_FOUND) c.blind++; else if (!n_list) c.blind += 2; else c.blind = 0;
+    if (c.blind >= 6) { stuck("no hay forma de volver a entrar"); return; }
+    set_state(ST_LOST, code, d); c.retry_at = now_ms() + (c.tries == 1 ? 300 : c.tries < 5 ? 2000 : c.tries < 12 ? 5000 : 15000);
+}
+/* Devuelve si hay que rendirse por la contrasena */
+static bool handshake_failed(const char *d) {
+    if (++c.hs_fail < (c.insist ? 4 : 1)) { retry_or_fail(E_REJECTED, d); return false; }
+    link_down(); give_up(E_BAD_PASSWORD, d); return true;
 }
 static bool pick_bss(void) {
-    int best = -1; bool seen = false; pthread_mutex_lock(&list_mx);
+    int best = -1, top = 0; bool seen = false; pthread_mutex_lock(&list_mx);
     for (int i = 0; i < n_list; i++) {
         if (list[i].ssid_len != c.ssid_len || memcmp(list[i].ssid, c.ssid, c.ssid_len)) continue;
         seen = true;
         if ((c.pass[0] ? SEC_WPA2 : SEC_OPEN) != list[i].sec) continue;
-        if (best < 0 || list[i].rssi > list[best].rssi) best = i;
+        /* Con el mismo nombre en varias bandas gana la mas rapida, mientras la senal alcance */
+        int s = list[i].rssi + (list[i].freq > 3000 && list[i].rssi > -72 ? 14 : 0) + (list[i].gen == 6 ? 5 : 0);
+        if (best < 0 || s > top) { best = i; top = s; }
     }
     if (best >= 0) c.cur = list[best];
     pthread_mutex_unlock(&list_mx);
@@ -596,18 +671,18 @@ static void on_eapol(const u8 *p, size_t n) {
     if (r == WPA_INSTALL) {
         if (add_key(true, c.wpa.tk, 16, 0, MAC_CIPHER_CCMP, &c.ptk_idx) || add_gtk() ||
             rwnx_send_me_set_control_port_req(&hw, true, lk.sta)) { send_disconnect(1); retry_or_fail(E_REJECTED, "llaves"); return; }
-        memset(c.wpa.tk, 0, 16); begin_dhcp();
+        memset(c.wpa.tk, 0, 16); if (c.state != ST_ONLINE) begin_dhcp();     /* el router puede cambiar la llave ya conectados */
     } else if (r == WPA_GROUP_REKEY) add_gtk();
-    else if (r == WPA_BAD_MIC && !c.wpa.installed) { send_disconnect(1); link_down(); give_up(E_BAD_PASSWORD, ""); }
+    else if (r == WPA_BAD_MIC && !c.wpa.installed) { send_disconnect(1); handshake_failed(""); }
     else if (r == WPA_ERROR) { send_disconnect(1); link_down(); give_up(E_UNSUPPORTED_SEC, "EAPOL"); }
 }
 static void on_conn_ind(const u8 *d, size_t n) {
     struct sm_connect_ind i; memset(&i, 0, sizeof i); memcpy(&i, d, n < sizeof i ? n : sizeof i);
-    aic_log(LOGINFO, "respuesta del punto de acceso: %d, canal %d MHz, ancho %d", i.status_code, i.center_freq, i.width);
+    aic_log(LOGINFO, "respuesta del punto de acceso: %d, canal %d MHz, ancho %d MHz, WiFi %d", i.status_code, i.center_freq, 20 << (i.width & 3), c.cur.gen);
     if (!c.want && !i.status_code) { send_disconnect(3); return; }
     if (i.status_code) { char s[16]; snprintf(s, sizeof s, "%d", i.status_code); retry_or_fail(E_REJECTED, s); return; }
     pthread_mutex_lock(&link_mx); lk.assoc = true; lk.sta = i.ap_idx; lk.qos = i.qos; memcpy(lk.bssid, i.bssid.array, 6); pthread_mutex_unlock(&link_mx);
-    last_freq = i.center_freq; c.associated = true; c.drop_disc = false; c.conn_deadline = now_ms() + 10000;
+    last_freq = i.center_freq; last_rate = 0; c.associated = true; c.drop_disc = false; c.conn_deadline = now_ms() + 10000;
     if (c.cur.sec == SEC_OPEN) { if (rwnx_send_me_set_control_port_req(&hw, true, lk.sta)) retry_or_fail(E_REJECTED, ""); else begin_dhcp(); return; }
     set_state(ST_AUTH, 0, "");
     if (c.pending_len) { size_t k = c.pending_len; c.pending_len = 0; on_eapol(c.pending, k); }
@@ -619,7 +694,7 @@ static void on_disc_ind(const u8 *d, size_t n) {
     if (!c.associated && !c.conn_deadline) return;
     /* Si nos sacan a media presentacion casi siempre es la contrasena */
     bool handshake = c.associated && c.cur.sec == SEC_WPA2 && c.wpa.have_ptk && !c.wpa.installed;
-    if (handshake && (i.reason_code == 15 || i.reason_code == 2 || c.tries >= 1)) { link_down(); give_up(E_BAD_PASSWORD, s); return; }
+    if (handshake && (i.reason_code == 15 || i.reason_code == 2 || c.tries >= 1)) { handshake_failed(s); return; }
     retry_or_fail(E_DISCONNECTED, s);
 }
 static void dhcp_tick(int64_t t) {
@@ -647,7 +722,7 @@ static void on_dhcp(const u8 *p, size_t n) {
         u32 half = l.seconds / 2; if (half < 60) half = 60; if (half > 86400) half = 86400; c.renew_at = now_ms() + half * 1000LL;
         if (!fresh) return;
         pthread_mutex_lock(&link_mx); lk.ip = l.ip; memset(lk.arp, 0, sizeof lk.arp); lk.online = true; pthread_mutex_unlock(&link_mx);
-        c.tries = 0; if (l.ip.gw) send_arp(1, NULL, l.ip.gw);
+        c.tries = c.hs_fail = c.blind = c.probes = 0; c.insist = true; last_good = now_ms(); if (l.ip.gw) send_arp(1, NULL, l.ip.gw);
         if (ops.ip) ops.ip(ops.ctx, &l.ip);
         set_state(ST_ONLINE, 0, "");
     }
@@ -657,7 +732,7 @@ static void scan_done(void) {
     c.scanning = false; report_scan();
     if (c.scan_for_connect && c.want) {
         c.scan_for_connect = false;
-        if (pick_bss()) do_connect(); else if (c.want) { if (c.tries) retry_or_fail(E_NOT_FOUND, ""); else give_up(E_NOT_FOUND, ""); }
+        if (pick_bss()) do_connect(); else if (c.want) { if (c.tries || c.insist) retry_or_fail(E_NOT_FOUND, ""); else give_up(E_NOT_FOUND, ""); }
     } else if (c.state == ST_SCANNING) set_state(ST_READY, 0, "");
 }
 static void handle(struct ev *e) {
@@ -666,7 +741,7 @@ static void handle(struct ev *e) {
     case EV_INIT: {
         set_state(ST_LOADING, 0, ""); int r = bring_up();
         if (r) { set_state(ST_OFF, usb_dead ? E_UNPLUGGED : r, ""); break; }
-        c.fw_ready = true; set_state(ST_READY, 0, ""); break; }
+        cmd_fail = 0; c.fw_ready = true; set_state(ST_READY, 0, ""); break; }
     case EV_SCAN:
         if (c.scanning) break;
         if (c.associated && c.state != ST_ONLINE) break;
@@ -675,15 +750,15 @@ static void handle(struct ev *e) {
         if (c.state == ST_READY) set_state(ST_SCANNING, 0, "");
         break;
     case EV_CONNECT: {
-        const u8 *d = e->data; size_t sl = d[0];
+        const u8 *d = e->data; c.insist = *d++; size_t sl = d[0];
         if (c.associated || c.conn_deadline) { send_disconnect(3); link_down(); }
-        c.ssid_len = sl; memcpy(c.ssid, d + 1, sl); memset(c.pass, 0, sizeof c.pass); memcpy(c.pass, d + 1 + sl, e->len - 1 - sl);
+        c.ssid_len = sl; memcpy(c.ssid, d + 1, sl); memset(c.pass, 0, sizeof c.pass); memcpy(c.pass, d + 1 + sl, e->len - 2 - sl); c.hs_fail = c.blind = 0;
         c.want = true; c.tries = 0; c.retry_at = 0; set_state(ST_CONNECTING, 0, "");
         if (c.pass[0]) wpa_psk(c.pass, c.ssid, c.ssid_len, c.wpa.pmk);
         if (c.scanning) { c.scan_for_connect = true; break; }
         if (pick_bss()) do_connect(); else if (c.want && start_scan(true)) give_up(E_NOT_FOUND, ""); break; }
     case EV_DISCONNECT:
-        c.want = false; c.retry_at = 0; memset(c.pass, 0, sizeof c.pass);
+        c.want = c.insist = false; c.retry_at = 0; memset(c.pass, 0, sizeof c.pass);
         if (c.associated || c.conn_deadline) send_disconnect(3);
         link_down(); set_state(ST_READY, E_BY_USER, ""); break;
     case EV_CONN_IND: on_conn_ind(e->data, e->len); break;
@@ -696,13 +771,30 @@ static void handle(struct ev *e) {
     default: break;
     }
 }
+/* Cada pocos segundos sin recibir nada se le pregunta al router si sigue ahi. Si no contesta, se
+ * averigua quien fallo: con el chip vivo basta volver a entrar; si no, hay que reiniciarlo. */
+static void watch(int64_t t) {
+    if (c.state != ST_ONLINE || !lk.ip.gw) return;
+    pthread_mutex_lock(&link_mx); int64_t quiet = t - last_good; pthread_mutex_unlock(&link_mx);
+    if (quiet < 6000) { c.probes = 0; return; }
+    if (t < c.probe_at) return;
+    c.probe_at = t + 1000;
+    if (++c.probes <= 6) { send_arp(1, NULL, lk.ip.gw); return; }
+    struct dbg_mem_read_cfm r; c.probes = 0;
+    bool alive = !rwnx_send_dbg_mem_read_req(&hw, 0x40500000, &r);
+    aic_log(LOGERROR, "%d s sin saber del router; senal %d dBm, chip %s", (int)(quiet / 1000), last_rssi, alive ? "vivo" : "sin contestar");
+    if (!alive) { stuck("no contesta"); return; }
+    send_disconnect(3); retry_or_fail(E_DISCONNECTED, "sin respuesta");
+}
 static void tick(void) {
     if (!c.fw_ready) return;
     int64_t t = now_ms();
+    if (cmd_fail >= 2) { stuck("no contesta"); return; }
+    watch(t); if (!c.fw_ready) return;
     if (c.scanning && t > c.scan_deadline) { aic_log(LOGERROR, "la busqueda no termino"); scan_done(); }
     if (c.conn_deadline && t > c.conn_deadline) {
         c.conn_deadline = 0; bool hs = c.associated && c.cur.sec == SEC_WPA2 && c.wpa.have_ptk; send_disconnect(1);
-        if (hs) { link_down(); give_up(E_BAD_PASSWORD, ""); } else retry_or_fail(E_REJECTED, "tiempo");
+        if (hs) handshake_failed(""); else retry_or_fail(E_REJECTED, "tiempo");
     }
     if (c.retry_at && t > c.retry_at) { c.retry_at = 0; if (c.scanning) c.scan_for_connect = true; else if (start_scan(true)) give_up(E_NOT_FOUND, ""); }
     if (c.renew_at && t > c.renew_at && c.state == ST_ONLINE) { c.renew_at = 0; c.dhcp_type = 3; c.dhcp_try = 0; random_bytes(&c.xid, 4); c.dhcp_at = t; }
@@ -729,11 +821,17 @@ int drv_start(const struct drv_ops *o, int is_dw) {
         pthread_cond_init(&cmd_cv, &a); pthread_cond_init(&q_cv, &a); once = true;
     }
     ops = *o; udev.chipid = is_dw ? PRODUCT_ID_AIC8800DW : PRODUCT_ID_AIC8800DC;
-    memset(&c, 0, sizeof c); memset(&lk, 0, sizeof lk); memset(&cmd, 0, sizeof cmd); n_list = 0; n_rx = n_tx = 0; last_rssi = last_freq = 0;
+    memset(&c, 0, sizeof c); memset(&lk, 0, sizeof lk); memset(&cmd, 0, sizeof cmd); n_list = 0; n_rx = n_tx = 0; last_rssi = last_freq = last_rate = cmd_fail = 0;
+    drv_usb_rx(0, NULL, 0); drv_usb_rx(1, NULL, 0);
     usb_dead = stopping = false; running = true; post(EV_INIT, NULL, 0);
     if (pthread_create(&ctl_thread, NULL, ctl_main, NULL)) { running = false; return -1; }
     return 0;
 }
+static int order_reboot(void) {
+    struct dbg_start_app_req *r = NEW(dbg_start_app_req, DBG_START_APP_REQ, TASK_DBG); if (!r) return -ENOMEM;
+    r->bootaddr = 2000; r->boottype = HOST_START_APP_REBOOT; return rwnx_send_msg(&hw, r, 0, 0, NULL);
+}
+int drv_reboot_chip(const struct drv_ops *o) { if (running) return -1; ops = *o; usb_dead = false; int e = order_reboot(); usb_dead = true; return e; }
 static void abort_commands(void) { pthread_mutex_lock(&cmd_mx); usb_dead = true; pthread_cond_broadcast(&cmd_cv); pthread_mutex_unlock(&cmd_mx); }
 void drv_stop(bool reboot_chip) {
     if (!running) return;
@@ -742,19 +840,18 @@ void drv_stop(bool reboot_chip) {
     pthread_join(ctl_thread, NULL);
     if (reboot_chip && !gone) {
         usb_dead = false;
-        if (c.associated) send_disconnect(3);
+        if (c.associated && c.fw_ready) send_disconnect(3);
         /* Reinicio en 2 s, como rwnx_send_reboot: asi la proxima vez el chip empieza limpio */
-        struct dbg_start_app_req *r = NEW(dbg_start_app_req, DBG_START_APP_REQ, TASK_DBG);
-        if (r) { r->bootaddr = 2000; r->boottype = HOST_START_APP_REBOOT; rwnx_send_msg(&hw, r, 0, 0, NULL); }
+        order_reboot();
     }
     usb_dead = true; link_down(); memset(&c.wpa, 0, sizeof c.wpa); memset(c.pass, 0, sizeof c.pass);
     pthread_mutex_lock(&q_mx); while (q_head) { struct ev *e = q_head; q_head = e->next; free(e); } q_tail = &q_head; pthread_mutex_unlock(&q_mx);
     running = false;
 }
 void drv_scan(void) { if (running) post(EV_SCAN, NULL, 0); }
-void drv_connect(const uint8_t *ssid, size_t sl, const char *pass) {
+void drv_connect(const uint8_t *ssid, size_t sl, const char *pass, bool insist) {
     u8 b[128]; size_t pl = pass ? strlen(pass) : 0; if (!running || !sl || sl > 32 || pl > 64) return;
-    b[0] = (u8)sl; memcpy(b + 1, ssid, sl); if (pl) memcpy(b + 1 + sl, pass, pl); post(EV_CONNECT, b, 1 + sl + pl); memset(b, 0, sizeof b);
+    b[0] = insist; b[1] = (u8)sl; memcpy(b + 2, ssid, sl); if (pl) memcpy(b + 2 + sl, pass, pl); post(EV_CONNECT, b, 2 + sl + pl); memset(b, 0, sizeof b);
 }
 void drv_disconnect(void) { if (running) post(EV_DISCONNECT, NULL, 0); }
-void drv_get_stats(struct drv_stats *s) { pthread_mutex_lock(&link_mx); s->rx = n_rx; s->tx = n_tx; pthread_mutex_unlock(&link_mx); s->rssi = last_rssi; s->freq = last_freq; }
+void drv_get_stats(struct drv_stats *s) { pthread_mutex_lock(&link_mx); s->rx = n_rx; s->tx = n_tx; pthread_mutex_unlock(&link_mx); s->rssi = last_rssi; s->freq = last_freq; int r = last_rate; s->gen = r >> 24; s->width = r >> 12 & 0xfff; s->mbps = r & 0xfff; }

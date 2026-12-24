@@ -21,6 +21,14 @@ class Guardado(c: Context) {
         get() = p.getBoolean("auto", true)
         set(v) = p.edit().putBoolean("auto", v).apply()
 
+    /** El adaptador que quedó con el firmware andando. Si la app se cierra de golpe, sirve para saber que hay que reiniciarlo. */
+    var sucio: String?
+        get() = p.getString("sucio", null)
+        set(v) = p.edit().putString("sucio", v).apply()
+    var consejoVisto: Boolean
+        get() = p.getBoolean("consejo", false)
+        set(v) = p.edit().putBoolean("consejo", v).apply()
+
     private fun llave(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }

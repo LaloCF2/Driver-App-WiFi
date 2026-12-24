@@ -1,6 +1,7 @@
 /* Corre el driver en la PC contra el adaptador simulado (chip_simulado.py).
  * SPDX-License-Identifier: GPL-2.0-only */
 #include "../app/src/main/cpp/drv.h"
+#include "../app/src/main/cpp/net.h"
 #include <arpa/inet.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -22,7 +23,19 @@ static void sc(void *x, const char *l) { (void)x; printf("%s", l); scans++; }
 static void ipf(void *x, const struct drv_ip *i) { (void)x; ip = *i; char a[20], b[20]; inet_ntop(AF_INET, &i->ip, a, 20); inet_ntop(AF_INET, &i->gw, b, 20); printf("  ip=%s/%d gw=%s\n", a, i->prefix, b); }
 static uint32_t next_seq;
 static void pk(void *x, const uint8_t *p, size_t n) { (void)x; if (p[9] == 1) { if (p[20] == 0 && n == 20 + 8 + 56) pongs++; else bad++; } else if (p[9] == 253) { uint32_t s; memcpy(&s, p + 20, 4); if (s != next_seq || n != 20 + 4 + s % 1400) { bad++; } next_seq = s + 1; bulk++; } }
-static void *rx(void *x) { (void)x; uint8_t h[4], b[8192]; for (;;) { struct pollfd q = {fd, POLLIN, 0}; if (poll(&q, 1, 10) > 0) { if (xread(h, 4)) break; size_t n = h[0] | (size_t)h[1] << 8; if (xread(b, n)) break; drv_usb_rx(b, n); } drv_usb_tick(); } drv_usb_gone(); return NULL; }
+static void *rx(void *x) { (void)x; uint8_t h[4], b[8192]; for (;;) { struct pollfd q = {fd, POLLIN, 0}; if (poll(&q, 1, 10) > 0) { if (xread(h, 4)) break; size_t n = h[0] | (size_t)h[1] << 8; if (xread(b, n)) break; drv_usb_rx(0, b, n); } drv_usb_tick(); } drv_usb_gone(); return NULL; }
+static size_t ack(uint8_t *p, uint32_t n, int port, int flags, int sack, int data) {
+    size_t h = 20 + (sack ? 12 : 0), t = 20 + h + (size_t)data; memset(p, 0, t); p[0] = 0x45; p[2] = (uint8_t)(t >> 8); p[3] = (uint8_t)t; p[9] = 6; p[12] = 10; p[16] = 11;
+    p[21] = (uint8_t)port; n = htonl(n); memcpy(p + 28, &n, 4); p[32] = (uint8_t)(h / 4 << 4); p[33] = (uint8_t)flags; if (sack) { p[40] = p[41] = 1; p[42] = 5; p[43] = 10; } return t;
+}
+static int acks_ok(void) {
+    static uint8_t b[9][100]; struct pkt v[9] = {0}; int i = 0; uint32_t w = 0xffffff00u;
+    size_t n[9] = {ack(b[0], w, 1, 16, 0, 0), ack(b[1], w + 100, 1, 16, 0, 0), ack(b[2], w + 0x200, 1, 16, 0, 0) /* da la vuelta */, ack(b[3], 5, 2, 16, 0, 0), ack(b[4], w + 0x200, 1, 16, 0, 0) /* repetido */,
+        ack(b[5], 6, 2, 16, 1, 0) /* SACK */, ack(b[6], 7, 2, 16, 0, 10) /* con datos */, ack(b[7], 8, 2, 17, 0, 0) /* FIN */, ack(b[8], 9, 2, 16, 0, 0)};
+    for (i = 0; i < 9; i++) v[i] = (struct pkt){b[i], n[i], false};
+    thin_acks(v, 9); static const int want[9] = {1, 1, 0, 1, 0, 0, 0, 0, 0}; for (i = 0; i < 9; i++) if (v[i].skip != want[i]) return 0;
+    return 1;
+}
 static int wait_state(int s, int ms) { for (int i = 0; i < ms / 10; i++) { if (state == s) return 1; usleep(10000); } return 0; }
 #define CHECK(c, what) do { int ok_ = (c); printf("%s %s\n", ok_ ? "BIEN " : "FALLA", what); if (!ok_) fail++; } while (0)
 static void ping(uint32_t dst) { uint8_t p[84] = {0x45, 0, 0, 84, 0, 0, 0, 0, 64, 1}; memcpy(p + 12, (void *)&ip.ip, 4); memcpy(p + 16, &dst, 4); p[20] = 8; for (int i = 28; i < 84; i++) p[i] = (uint8_t)i; drv_send_ip(p, 84); }
@@ -33,23 +46,31 @@ int main(int argc, char **argv) {
     struct drv_ops o = {NULL, tx, asset, lg, st, pr, sc, ipf, pk}; pthread_t t;
     drv_start(&o, 0); pthread_create(&t, NULL, rx, NULL);
     if (!strcmp(mode, "mudo")) { CHECK(wait_state(0, 9000) && code == E_NO_ANSWER, "un chip que no contesta se reporta"); drv_stop(true); return fail; }
-    CHECK(wait_state(ST_READY, 20000), "el chip arranca"); drv_scan();
+    CHECK(wait_state(ST_READY, 20000), "el chip arranca");
+    if (!strcmp(mode, "trabado")) {
+        drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", true); CHECK(wait_state(ST_ONLINE, 15000), "se conecta");
+        ping(inet_addr("10.99.0.4")); CHECK(wait_state(ST_OFF, 40000) && code == E_STUCK, "nota que el chip se trabo y pide reiniciarlo"); drv_stop(true); usleep(200000); shutdown(fd, SHUT_RDWR); return fail;
+    }
+    drv_scan();
     for (int i = 0; i < 500 && !scans; i++) usleep(10000);
     CHECK(scans == 1 && wait_state(ST_READY, 1000), "encuentra redes");
     if (!strcmp(mode, "normal")) {
-        drv_connect((const uint8_t *)"Casa Lalo", 9, "contrasena mala"); CHECK(wait_state(ST_AUTH, 5000), "empieza el saludo"); CHECK(wait_state(ST_READY, 15000) && code == E_BAD_PASSWORD, "avisa si la contrasena esta mal");
-        drv_connect((const uint8_t *)"Solo WPA3", 9, "12345678"); usleep(300000); CHECK(state == ST_READY && code == E_UNSUPPORTED_SEC, "avisa si la red es solo WPA3");
-        drv_connect((const uint8_t *)"No existe", 9, "12345678"); usleep(100000); CHECK(wait_state(ST_READY, 6000) && code == E_NOT_FOUND, "avisa si la red no existe");
-        drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123"); CHECK(wait_state(ST_ONLINE, 15000), "se conecta con WPA2 y DHCP");
+        drv_connect((const uint8_t *)"Casa Lalo", 9, "contrasena mala", false); CHECK(wait_state(ST_AUTH, 5000), "empieza el saludo"); CHECK(wait_state(ST_READY, 15000) && code == E_BAD_PASSWORD, "avisa si la contrasena esta mal");
+        drv_connect((const uint8_t *)"Solo WPA3", 9, "12345678", false); usleep(300000); CHECK(state == ST_READY && code == E_UNSUPPORTED_SEC, "avisa si la red es solo WPA3");
+        drv_connect((const uint8_t *)"No existe", 9, "12345678", false); usleep(100000); CHECK(wait_state(ST_READY, 6000) && code == E_NOT_FOUND, "avisa si la red no existe");
+        drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false); CHECK(wait_state(ST_ONLINE, 15000), "se conecta con WPA2 y DHCP");
         usleep(200000); uint32_t gw = ip.gw, far = inet_addr("8.8.8.8"); for (int i = 0; i < 20; i++) { ping(i & 1 ? gw : far); usleep(5000); }
         usleep(300000); CHECK(pongs == 20 && !bad, "responde el ping (20 de 20)");
         uint32_t peer = inet_addr("192.168.50.77"); ping(peer); usleep(100000); ping(peer); usleep(200000); CHECK(pongs == 21, "encuentra por ARP a otro equipo de la red");
         ping(inet_addr("10.99.0.1")); for (int i = 0; i < 800 && bulk < 3000; i++) usleep(10000);
         printf("  recibidos %d, fuera de orden o danados %d\n", bulk, bad); CHECK(bulk == 3000 && !bad, "3000 paquetes revueltos y agrupados llegan en orden");
+        struct drv_stats q; drv_get_stats(&q); printf("  enlace WiFi %d, %d MHz, %d Mbps\n", q.gen, q.width, q.mbps); CHECK(q.gen == 6 && q.width == 40 && q.mbps == 286, "lee la velocidad WiFi 6 del enlace");
         ping(inet_addr("10.99.0.2")); usleep(600000); pongs = 0; ping(gw); usleep(200000); CHECK(pongs == 1 && state == ST_ONLINE, "aguanta el cambio de llave de grupo");
         ping(inet_addr("10.99.0.3")); CHECK(wait_state(ST_LOST, 3000), "nota cuando el router lo saca"); CHECK(wait_state(ST_ONLINE, 20000), "se reconecta solo");
+        CHECK(acks_ok(), "quita solo los acuses TCP que sobran");
+        ping(inet_addr("10.99.0.5")); CHECK(wait_state(ST_LOST, 20000), "nota que el router dejo de contestar sin avisar"); CHECK(wait_state(ST_ONLINE, 20000), "y vuelve a entrar solo");
         drv_disconnect(); CHECK(wait_state(ST_READY, 5000) && code == E_BY_USER, "se desconecta al pedirlo");
-        drv_connect((const uint8_t *)"Cafe Abierto", 12, ""); CHECK(wait_state(ST_ONLINE, 10000), "se conecta a una red abierta");
+        drv_connect((const uint8_t *)"Cafe Abierto", 12, "", false); CHECK(wait_state(ST_ONLINE, 10000), "se conecta a una red abierta");
         struct drv_stats s; drv_get_stats(&s); CHECK(s.freq == 2462, "reporta el canal");
     }
     drv_stop(true); usleep(200000); shutdown(fd, SHUT_RDWR); printf(fail ? "%d FALLAS\n" : "TODO BIEN\n", fail); return fail;

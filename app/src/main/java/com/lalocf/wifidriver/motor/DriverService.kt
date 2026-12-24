@@ -41,45 +41,85 @@ class DriverService : VpnService() {
     private var despierto: PowerManager.WakeLock? = null
     private val mano = Handler(Looper.getMainLooper())
     private var ultimaFase: Fase? = null
-    private val alCambiar: () -> Unit = { if (Motor.estado.fase != ultimaFase) { ultimaFase = Motor.estado.fase; notificar() } }
+    private lateinit var guardado: Guardado
+    private val alCambiar: () -> Unit = { val f = Motor.estado.fase; if (f != ultimaFase) { val antes = ultimaFase; ultimaFase = f; cambio(antes, f); notificar() } }
+
+    /** El adaptador se está reiniciando o se espera a que vuelva a aparecer. */
+    var recuperando = false
+        private set
+    private var espera = 0
+    private var estuvoEnLinea = false
+    private var laQuito = false
+    private var enPrimerPlano = false
+    private var simulador = 0
+    private val reinicios = ArrayDeque<Long>()
+
+    private fun cambio(antes: Fase?, f: Fase) {
+        if (f == Fase.LISTO && antes == Fase.CARGANDO) conectarGuardada()
+        if (f == Fase.EN_LINEA) { estuvoEnLinea = true; Motor.intento?.let { (red, clave) -> guardado.poner(red, clave); guardado.ultima = red } }
+        if (f == Fase.CONECTANDO) laQuito = false
+        if (f == Fase.LISTO && Motor.estado.codigo == 8) guardado.ultima = null
+        if (f == Fase.LISTO && Motor.estado.codigo == 12) laQuito = true
+    }
+
+    private fun conectarGuardada() {
+        val volver = recuperando && estuvoEnLinea; recuperando = false
+        if (laQuito) { Motor.buscar(); return }     // la persona se había desconectado a propósito
+        val u = guardado.ultima; val clave = if (guardado.autoconectar && u != null) guardado.sacar(u) else null
+        if (u != null && clave != null && prepare(this) == null) Motor.conectar(u.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), clave, volver)
+        else Motor.buscar()
+    }
 
     private val desconexion = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val d = dispositivo(i) ?: return
-            if (d.deviceName == equipo?.deviceName) terminar(reiniciar = false, porPersona = false)
+            if (d.deviceName == equipo?.deviceName) desenchufado()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
+        actual = this; guardado = Guardado(this); Adaptador.iniciar(this)
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CANAL, "Adaptador en uso", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         Motor.escuchar(alCambiar)
         Motor.alCambiarRed = { tunel(it) }
-        // Si falló, se le pide al chip que se reinicie para que el siguiente intento empiece limpio
-        Motor.alApagarse = { terminar(reiniciar = Motor.estado.codigo != DESCONECTADO, porPersona = false) }
+        Motor.alApagarse = { seApago() }
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         if (i?.action == PARAR) { terminar(reiniciar = true, porPersona = true); return START_NOT_STICKY }
         if (BuildConfig.DEBUG && i?.hasExtra(SIMULADOR) == true) {
-            startForeground(1, aviso())
-            Motor.fase(Fase.CARGANDO)
-            Motor.trabajo.execute { Motor.encenderSimulador(i.getIntExtra(SIMULADOR, 0), assets) }
+            startForeground(1, aviso()); enPrimerPlano = true; simulador = i.getIntExtra(SIMULADOR, 0)
+            abrirSimulador()
             return START_NOT_STICKY
         }
         val d = i?.let { dispositivo(it) }
         if (d == null || !Usb.manager(this).hasPermission(d)) { stopSelf(); return START_NOT_STICKY }
         runCatching {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, aviso(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) else startForeground(1, aviso())
+            enPrimerPlano = true
         }.onFailure { Motor.anotar("servicio en primer plano: $it") }
-        if (equipo == null) abrir(d)
+        abrir(d)
         return START_NOT_STICKY
     }
 
+    private fun abrirSimulador() { Motor.fase(Fase.CARGANDO); Motor.trabajo.execute { Motor.encenderSimulador(simulador, assets) } }
+
+    /** Mismo número mientras no lo desconecten ni se reinicie el teléfono. */
+    private fun marca(d: UsbDevice) = "${android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)}:${d.deviceName}"
+
     private fun abrir(d: UsbDevice) {
+        if (equipo != null || terminando) return
+        espera++
+        if (guardado.sucio == marca(d)) {
+            guardado.sucio = null; recuperando = true; val yo = espera
+            Motor.anotar("el adaptador se quedó encendido de otra vez: se reinicia primero"); Motor.fase(Fase.RECUPERANDO)
+            Motor.trabajo.execute { conPuerto(d) { con, e -> Motor.reiniciarChip(con.fileDescriptor, e) }; Motor.enPrincipal { esperarRegreso(d.deviceName, yo, 0, false) } }
+            return
+        }
         equipo = d
         Motor.estado.red = ""
         Motor.fase(Fase.CARGANDO)
@@ -93,7 +133,7 @@ class DriverService : VpnService() {
                 fallo()
                 return@execute
             }
-            usb = con
+            usb = con; guardado.sucio = marca(d)
             if (!Motor.encender(con.fileDescriptor, e, Usb.esDw(d), assets)) {
                 con.close(); usb = null
                 fallo()
@@ -101,7 +141,7 @@ class DriverService : VpnService() {
         }
     }
 
-    private fun fallo() = Motor.enPrincipal { Motor.estado.fase = Fase.APAGADO; Motor.estado.codigo = 1; Motor.avisar(); terminar(reiniciar = false, porPersona = false) }
+    private fun fallo() = Motor.enPrincipal { Motor.estado.fase = Fase.APAGADO; Motor.estado.codigo = 1; seApago(); Motor.avisar() }
 
     private fun tunel(ip: Ip?) {
         if (ip != null && ip.igual(activa)) { probarInternet(); return }
@@ -136,6 +176,17 @@ class DriverService : VpnService() {
         // Sin esto hay apps que creen que no hay red cuando el Wi-Fi y los datos están apagados
         mano.postDelayed({ redPropia(ip)?.let { setUnderlyingNetworks(arrayOf(it)) } }, 400)
         mano.postDelayed({ probarInternet() }, 900)
+        mano.removeCallbacks(bitacora); mano.postDelayed(bitacora, 30_000)
+    }
+
+    /** Una línea de vez en cuando, para saber cómo iba el enlace si algo falla después. */
+    private val bitacora = object : Runnable {
+        override fun run() {
+            if (activa == null) return
+            Motor.medir(); val e = Motor.estado
+            Motor.anotar("enlace: ${e.senal} dBm, ${e.enlace.ifEmpty { "sin datos" }}, ${e.bajada / 1_000_000} MB abajo, ${e.subida / 1_000_000} MB arriba")
+            mano.postDelayed(this, 180_000)
+        }
     }
 
     private fun redPropia(ip: Ip): Network? {
@@ -177,20 +228,79 @@ class DriverService : VpnService() {
     /** Android la apaga si la persona prende otra VPN. */
     override fun onRevoke() { Motor.anotar("otra VPN tomó el control"); Motor.desconectar() }
 
+    // ---- recuperación ----
+    private fun conPuerto(d: UsbDevice, f: (UsbDeviceConnection, Extremos) -> Int) {
+        val e = Usb.extremos(d); val con = if (e != null) runCatching { Usb.manager(this).openDevice(d) }.getOrNull() else null
+        if (e == null || con == null) { Motor.anotar("no se pudo abrir para reiniciar"); return }
+        try { con.claimInterface(e.interfaz, true); Motor.anotar("reinicio del adaptador: ${f(con, e)}") } finally { con.close() }
+    }
+
+    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null }
+
+    /** El driver se detuvo solo. */
+    private fun seApago() {
+        if (terminando) return
+        val viejo = equipo?.deviceName
+        when (Motor.estado.codigo) {
+            3 -> terminar(reiniciar = true, porPersona = false)
+            // Un corte de USB también se reporta así aunque siga enchufado
+            DESCONECTADO -> mano.postDelayed({ if (equipo != null) { if (Usb.buscar(this)?.equipo?.deviceName == viejo) recuperar() else desenchufado() } else if (simulador > 0) terminar(false, false) }, 500)
+            else -> recuperar()
+        }
+    }
+
+    /**
+     * Hace lo mismo que quitarlo y volverlo a poner: le pide al chip que se reinicie, si no hace
+     * caso reinicia el puerto USB, y cuando vuelve a aparecer lo arranca y se conecta a la misma red.
+     */
+    private fun recuperar() {
+        val t = SystemClock.elapsedRealtime(); reinicios.removeAll { t - it > 600_000 }
+        if (reinicios.size >= 3) { Motor.anotar("ya se reinició 3 veces en 10 minutos: se deja apagado"); terminar(reiniciar = true, porPersona = false); return }
+        reinicios.addLast(t); recuperando = true; val yo = ++espera; val viejo = equipo?.deviceName
+        Motor.anotar("reiniciando el adaptador (${reinicios.size} de 3), código ${Motor.estado.codigo}")
+        val con = usb; usb = null; equipo = null; soltar()
+        Motor.estado.apply { fase = Fase.RECUPERANDO; codigo = 0; ip = null; internet = null }; Motor.avisar()
+        Motor.trabajo.execute { Motor.apagar(true); con?.close(); guardado.sucio = null; Motor.enPrincipal { esperarRegreso(viejo, yo, 0, false) } }
+    }
+
+    /** Lo quitaron, o le faltó corriente un momento. Se le da un rato por si vuelve. */
+    private fun desenchufado() {
+        if (terminando || equipo == null) return
+        Motor.anotar("el adaptador se desconectó del USB"); recuperando = true; val yo = ++espera
+        val con = usb; usb = null; equipo = null; soltar()
+        Motor.estado.apply { fase = Fase.SIN_ADAPTADOR; codigo = 0; ip = null; internet = null; redes = emptyList() }; Motor.avisar()
+        Motor.trabajo.execute { Motor.apagar(false); con?.close(); guardado.sucio = null; Motor.enPrincipal { esperarRegreso(null, yo, 0, true) } }
+    }
+
+    private fun esperarRegreso(viejo: String?, yo: Int, t: Int, puertoListo: Boolean) {
+        if (yo != espera || terminando) return
+        if (simulador > 0) { mano.postDelayed({ if (yo == espera) abrirSimulador() }, 1500); return }
+        val h = Usb.buscar(this); var listo = puertoListo; var nombre = viejo
+        if (h == null) { nombre = null; if (t >= 20_000) { terminar(reiniciar = false, porPersona = false); return } }
+        else if (h.equipo.deviceName != viejo) {
+            Motor.anotar("el adaptador volvió a los $t ms"); Adaptador.revisar(false)
+            // Si falta el permiso se espera un rato a que la persona conteste
+            mano.postDelayed({ if (yo == espera && equipo == null) terminar(reiniciar = false, porPersona = false) }, 120_000)
+            return
+        }
+        else if (t >= 10_000) { Motor.anotar("no se reinició: se intenta arrancar así"); abrir(h.equipo); return }
+        else if (t >= 5_000 && !listo) { listo = true; Motor.trabajo.execute { conPuerto(h.equipo) { con, _ -> Motor.reiniciarPuerto(con.fileDescriptor) } } }
+        mano.postDelayed({ esperarRegreso(nombre, yo, t + 250, listo) }, 250)
+    }
+
     private var terminando = false
     private fun terminar(reiniciar: Boolean, porPersona: Boolean) {
         if (terminando) return
-        terminando = true
-        val con = usb; usb = null; activa = null
-        despierto?.let { if (it.isHeld) it.release() }; despierto = null
+        terminando = true; recuperando = false; espera++
+        val con = usb; usb = null; soltar()
         if (reiniciar) Motor.apagadoEn = SystemClock.elapsedRealtime()
         Motor.trabajo.execute {
             Motor.apagar(reiniciar)
-            con?.close()
+            con?.close(); guardado.sucio = null
             Motor.enPrincipal {
                 val e = Motor.estado
                 if (porPersona) { e.fase = Fase.APAGADO; e.codigo = 0 }
-                else if (e.fase != Fase.APAGADO || e.codigo == DESCONECTADO) { e.fase = Fase.SIN_ADAPTADOR; e.codigo = 0 }
+                else if (e.fase != Fase.APAGADO || e.codigo == DESCONECTADO) { e.fase = if (Usb.buscar(this) != null) Fase.APAGADO else Fase.SIN_ADAPTADOR; e.codigo = 0 }
                 e.redes = emptyList(); e.ip = null; e.internet = null
                 equipo = null
                 Motor.avisar()
@@ -203,7 +313,7 @@ class DriverService : VpnService() {
     override fun onDestroy() {
         Motor.dejar(alCambiar)
         unregisterReceiver(desconexion)
-        Motor.alCambiarRed = null; Motor.alApagarse = null
+        Motor.alCambiarRed = null; Motor.alApagarse = null; if (actual === this) actual = null
         super.onDestroy()
     }
 
@@ -216,7 +326,10 @@ class DriverService : VpnService() {
             Fase.EN_LINEA -> "Conectado a ${e.red}"
             Fase.CONECTANDO, Fase.VERIFICANDO, Fase.PIDIENDO_IP -> "Conectando a ${e.red}"
             Fase.PERDIDO -> "Volviendo a conectar a ${e.red}"
-            Fase.CARGANDO -> "Preparando el adaptador"
+            Fase.CARGANDO, Fase.CAMBIANDO_MODO -> "Preparando el adaptador"
+            Fase.RECUPERANDO -> "Reiniciando el adaptador"
+            Fase.SIN_ADAPTADOR -> "Esperando al adaptador"
+            Fase.SIN_PERMISO -> "Toca para dar permiso al adaptador"
             else -> "Adaptador listo"
         }
         val parar = PendingIntent.getService(this, 1, Intent(this, DriverService::class.java).setAction(PARAR), PendingIntent.FLAG_IMMUTABLE)
@@ -225,13 +338,17 @@ class DriverService : VpnService() {
             .addAction(Notification.Action.Builder(null, "Apagar", parar).build()).build()
     }
 
-    private fun notificar() { if (equipo != null && !terminando) getSystemService(NotificationManager::class.java).notify(1, aviso()) }
+    private fun notificar() { if (enPrimerPlano && !terminando) getSystemService(NotificationManager::class.java).notify(1, aviso()) }
 
     companion object {
         const val CANAL = "driver"
         const val PARAR = "parar"
         const val SIMULADOR = "simulador"
         const val SIN_VPN = 100
+
+        /** El servicio que está corriendo, si hay. */
+        var actual: DriverService? = null
+            private set
 
         /** E_UNPLUGGED en drv.h */
         const val DESCONECTADO = 4
@@ -243,6 +360,8 @@ class DriverService : VpnService() {
             else @Suppress("DEPRECATION") i.getParcelableExtra(UsbManager.EXTRA_DEVICE)
 
         fun encender(c: Context, d: UsbDevice) {
+            // Ya en marcha se le entrega directo: desde segundo plano Android no deja volver a iniciarlo
+            actual?.let { if (it.enPrimerPlano && !it.terminando) { it.abrir(d); return } }
             val i = Intent(c, DriverService::class.java).putExtra(UsbManager.EXTRA_DEVICE, d)
             c.startForegroundService(i)
         }

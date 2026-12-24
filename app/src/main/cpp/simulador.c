@@ -15,7 +15,7 @@ static void *loop(void *x) {
     (void)x; uint8_t h[4]; static uint8_t b[65536];
     while (!quit) {
         struct pollfd p = {fd, POLLIN, 0};
-        if (poll(&p, 1, 15) > 0) { if (rd(h, 4)) break; size_t n = h[0] | (size_t)h[1] << 8; if (rd(b, n)) break; drv_usb_rx(b, n); }
+        if (poll(&p, 1, 15) > 0) { if (rd(h, 4)) break; size_t n = h[0] | (size_t)h[1] << 8; if (rd(b, n)) break; drv_usb_rx(0, b, n); }
         drv_usb_tick();
     }
     if (!quit) drv_usb_gone();
@@ -23,7 +23,10 @@ static void *loop(void *x) {
 }
 int sim_start(int port) {
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port), .sin_addr.s_addr = inet_addr("127.0.0.1")};
-    fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); if (connect(fd, (void *)&a, sizeof a)) { close(fd); fd = -1; return -1; }
+    for (int i = 0;; i++) {     /* tras un reinicio el simulador tarda en volver, igual que el aparato */
+        fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); if (!connect(fd, (void *)&a, sizeof a)) break;
+        close(fd); fd = -1; if (i > 60) return -1; usleep(100000);
+    }
     quit = false; return pthread_create(&th, NULL, loop, NULL);
 }
 int sim_tx(void *x, int msg, const uint8_t *b, size_t n) {

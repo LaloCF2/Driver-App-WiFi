@@ -52,6 +52,7 @@ object Usb {
         return todos.firstOrNull { it.vendorId == AIC || it.vendorId == AIC2 }?.let { Hallazgo(it, Modo.OTRO_CHIP) }
     }
 
+    fun esMemoria(d: UsbDevice) = d.vendorId == AIC && d.productId in memoria
     fun esDw(d: UsbDevice) = wifi[d.vendorId to d.productId] ?: false
 
     fun pedirPermiso(c: Context, d: UsbDevice) {

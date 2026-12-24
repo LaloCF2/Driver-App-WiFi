@@ -7,7 +7,7 @@ $CC $F arnes.c $C/drv.c $C/net.c $C/wpa.c $C/crypto.c $C/vendor/*.c -lpthread -o
 printf '#include "rx_hdr_extract.h"\n#include <stdio.h>\nint main(void){printf("%%zu %%zu",sizeof(struct rx_vector_1),sizeof(((struct rx_vector_1*)0)->he));}' > "$O/t.c"
 $CC -I$C/shim -I$C/vendor "$O/t.c" -o "$O/t" 2>/dev/null; V=$("$O/t")
 bad=0
-for caso in "u02 normal" "h arranque" "u01 arranque" "mudo mudo"; do
+for caso in "u02 normal" "h arranque" "u01 arranque" "u02 trabado" "mudo mudo"; do
   set -- $caso; echo "=== chip $1, prueba $2"
   python3 chip_simulado.py "$O/s" ../app/src/main/assets/fw $C/vendor/lmac_msg.h $1 $V & P=$!
   for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$O/s" ] && break; sleep .3; done

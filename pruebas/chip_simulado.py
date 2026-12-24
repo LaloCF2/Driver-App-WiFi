@@ -50,8 +50,15 @@ def rd(k):
         if not r: raise EOFError
         b += r
     return b
+pend = b""; rnd_usb = random.Random(3)
 def usb_in(b):
-    with lock: con.sendall(struct.pack("<HH", len(b), 0) + b)
+    """Como el chip: lo que pasa de 2048 sale en pedazos, y a veces dos paquetes viajan pegados"""
+    global pend
+    if state.get("dead"): return
+    with lock:
+        if not pend and state.get("pega") and len(b) < 1400 and not b[2] & 0x10 and rnd_usb.random() < .2: pend = b; return
+        b = pend + b; pend = b""
+        for i in range(0, len(b), 2048): c = b[i:i + 2048]; con.sendall(struct.pack("<HH", len(c), 0) + c)
 def e2a(name, p=b""):
     m = struct.pack("<HHHHI", ids[name], 0, 0, len(p), 0) + p
     usb_in(struct.pack("<HBB", len(m), 0x11, 0) + m)
@@ -75,7 +82,7 @@ def frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=Non
     else: h += b"\xaa\xaa\x03\0\0\0" + struct.pack(">H", etype) + payload
     if enc: h += os.urandom(8)
     head = bytearray(60); struct.pack_into("<HB", head, 0, len(h), 0)
-    head[12 + 5 - 1] = 0; struct.pack_into("<b", head, HRSSI, -48)
+    head[12] = 5 | 1 << 4; struct.pack_into("<I", head, 12 + V1 - 4, 11 | 1 << 7); struct.pack_into("<b", head, HRSSI, -48)
     struct.pack_into("<I", head, HSTAT, (3 << 2) if enc else 0)
     struct.pack_into("<I", head, HFLAGS, (1 << 5 if reord else 0) | 1 << 6 | 0 << 8 | 5 << 16 | 0xff << 24)
     usb_in(bytes(head) + h)
@@ -139,6 +146,8 @@ def on_ip(p):
         if dst == bytes([10, 99, 0, 1]): threading.Thread(target=flood).start(); return
         if dst == bytes([10, 99, 0, 2]): gtk[2] = os.urandom(16); state["step"] = 5; eapol(0x1382, bytes(32), gtk_kde(2), True); return
         if dst == bytes([10, 99, 0, 3]): disc(4); return
+        if dst == bytes([10, 99, 0, 4]): state["dead"] = True; print("el chip se traba", flush=True); return
+        if dst == bytes([10, 99, 0, 5]): state["callado"] = True; return
         r = bytearray(b"\0" + body[1:]); r[2:4] = b"\0\0"; r += bytes(len(r) % 2)     # la suma cambia porque cambia el tipo
         s = sum(struct.unpack(f">{len(r) // 2}H", r)); s = (s & 0xffff) + (s >> 16); s += s >> 16; struct.pack_into(">H", r, 2, ~s & 0xffff)
         frame(MAC, GWMAC, 0x800, ip4(dst, src, 1, bytes(r)[:len(body)]))
@@ -146,16 +155,19 @@ def flood():
     """3000 paquetes: revueltos dentro de la ventana, unos en A-MSDU y con el contador dando la vuelta"""
     rnd = random.Random(7); pk = [ip4(GW, LEASE, 253, struct.pack("<I", i) + bytes(i % 1400)) for i in range(3000)]; units = []; i = 0
     while i < 3000:
-        if i % 7 == 0 and i + 3 <= 3000 and sum(len(x) for x in pk[i:i + 3]) < 1500: units.append(pk[i:i + 3]); i += 3
+        if i % 7 == 0 and i + 3 <= 3000 and sum(len(x) for x in pk[i:i + 3]) < 3800: units.append(pk[i:i + 3]); i += 3
         else: units.append([pk[i]]); i += 1
     sn0 = 3900; order = [(sn0 + k) & 0xfff for k in range(len(units))]; idx = list(range(len(units)))
     for a in range(1, len(idx) - 20, 20):
         w = idx[a:a + 20]; rnd.shuffle(w); idx[a:a + 20] = w
+    state["pega"] = True
     for k in idx:
         u = units[k]
         if len(u) == 1: frame(MAC, GWMAC, 0x800, u[0], tid=3, sn=order[k], reord=True)
         else: frame(MAC, GWMAC, 0, b"", tid=3, sn=order[k], reord=True, amsdu=[(0x800, x) for x in u])
+    state["pega"] = False; usb_in(b"")
 def on_data(b):
+    if state.get("dead") or state.get("callado"): return
     ln = b[0] | b[1] << 8; need(ln == len(b) and b[2] == 1, "cabecera USB de datos"); d = b[4:32]
     plen, _, cfm = struct.unpack("<HHI", d[:8]); da, sa = d[8:14], d[14:20]; et = struct.unpack(">H", d[20:22])[0]; ac, tid, vif, sta = d[22:26]; pl = b[32:32 + plen]
     need(len(pl) == plen and sa == MAC and vif == 0 and sta == 5 and ac == 1, "descriptor de envio %r" % d.hex())
@@ -175,7 +187,7 @@ def on_data(b):
 def beacon(ssid):
     bssid, freq, pw = AP[ssid]; akm = 8 if pw == "sae" else 2; cap = 0x01 | (0x10 if pw else 0)
     rsn = b"" if not pw else bytes([48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, akm, 0xc0 if akm == 8 else 0, 0])
-    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + bytes([1, 4, 0x82, 0x84, 0x8b, 0x96]) + rsn
+    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + bytes([1, 4, 0x82, 0x84, 0x8b, 0x96]) + rsn + (bytes([45, 26]) + bytes(26) + bytes([255, 5, 35]) + bytes(4) if ssid == b"Casa Lalo" else b"")
     return struct.pack("<HHHBBBb", len(f), 0x80, freq, 0, 0xff, 0, -40 - freq % 30) + b"\0\0" + f, rsn
 def do_scan():
     time.sleep(.2)
@@ -190,7 +202,8 @@ def on_msg(b):
     ln = b[0] | (b[1] & 15) << 8; need(ln + 4 == len(b) and b[2] == 0x11, "cabecera USB de orden")
     mid, dest, srcid, pl = struct.unpack("<HHHH", b[8:16]); p = b[16:]; need(len(p) == pl, "largo de la orden"); need(dest == mid >> 10 and srcid == 100, "destino de la orden")
     nm = name_of.get(mid, hex(mid)); log.append(nm); u = lambda k: struct.unpack("<%dI" % k, p[:4 * k])
-    if MUTE: return
+    if nm == "DBG_START_APP_REQ" and state.get("dead"): started.append(u(2))
+    if MUTE or state.get("dead"): return
     if nm == "DBG_MEM_READ_REQ": a = u(1)[0]; e2a("DBG_MEM_READ_CFM", struct.pack("<II", a, mem.get(a, 0)))
     elif nm == "DBG_MEM_WRITE_REQ": a, d = u(2); mem[a] = d; e2a("DBG_MEM_WRITE_CFM", struct.pack("<II", a, d))
     elif nm == "DBG_MEM_MASK_WRITE_REQ": a, m, d = u(3); mem[a] = mem.get(a, 0) & ~m | d & m; e2a("DBG_MEM_MASK_WRITE_CFM", struct.pack("<II", a, mem[a]))

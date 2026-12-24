@@ -6,3 +6,4 @@ struct usb_eps { int in_data, in_msg, out_data, out_msg; };     /* direcciones d
 int usbfs_start(int fd, const struct usb_eps *eps);
 int usbfs_tx(void *ctx, int msg, const uint8_t *buf, size_t len);
 void usbfs_stop(void);
+int usbfs_reset(int fd);     /* reinicia el puerto, como quitar y poner el aparato */

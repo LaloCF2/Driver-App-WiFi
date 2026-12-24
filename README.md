@@ -4,7 +4,7 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 0.1.0, primera prueba.** Pasa todas sus pruebas contra un adaptador simulado. Falta confirmarla con adaptadores reales.
+**Estado: 0.2.0.** Probada con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 

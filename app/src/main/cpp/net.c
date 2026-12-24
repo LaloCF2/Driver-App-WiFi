@@ -72,3 +72,22 @@ size_t arp_build(uint8_t b[28], int op, const uint8_t smac[6], uint32_t sip, con
     if (dmac) memcpy(b + 18, dmac, 6); else memset(b + 18, 0, 6);
     memcpy(b + 24, &dip, 4); return 28;
 }
+
+/* Acuse puro: IPv4 sin fragmentar, TCP con solo ACK, sin datos y sin SACK (esos llevan informacion propia) */
+static const uint8_t *pure_ack(const struct pkt *k) {
+    const uint8_t *p = k->p, *t; if (k->n < 40 || p[0] != 0x45 || p[9] != 6 || (p[6] & 0x3f) || p[7]) return NULL;
+    t = p + 20; size_t h = (size_t)(t[12] >> 4) * 4; if (h < 20 || r16(p + 2) != 20 + h || k->n < 20 + h || t[13] != 0x10) return NULL;
+    for (size_t i = 20; i < h;) { if (t[i] == 0) break; if (t[i] == 1) { i++; continue; } if (t[i] != 8 || i + 1 >= h || t[i + 1] < 2) return NULL; i += t[i + 1]; }
+    return t;
+}
+void thin_acks(struct pkt *v, int count) {
+    for (int i = 0; i + 1 < count; i++) {
+        const uint8_t *a = pure_ack(&v[i]), *b; if (!a) continue;
+        for (int j = i + 1; j < count; j++) {
+            if (!(b = pure_ack(&v[j])) || memcmp(v[i].p + 12, v[j].p + 12, 8) || memcmp(a, b, 4)) continue;
+            uint32_t x, y; memcpy(&x, a + 8, 4); memcpy(&y, b + 8, 4);
+            if ((int32_t)(ntohl(y) - ntohl(x)) > 0) v[i].skip = true;       /* los repetidos se quedan: avisan de perdidas */
+            break;
+        }
+    }
+}

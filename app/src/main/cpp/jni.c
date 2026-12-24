@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-only */
 #include "drv.h"
 #include "log.h"
+#include "net.h"
 #include "usbfs.h"
 #ifdef SIMULADOR
 #include "simulador.h"
@@ -18,6 +19,7 @@ static int simulated;
 #include <stdlib.h>
 #include <string.h>
 #include <sys/eventfd.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 static JavaVM *vm; static jobject cb; static AAssetManager *am; static jobject am_ref;
@@ -57,14 +59,23 @@ static void on_scan(void *x, const char *l) { (void)x; JNIEnv *e = env(); if (!e
 static void on_ip(void *x, const struct drv_ip *i) { (void)x; JNIEnv *e = env(); if (!e) return; (*e)->CallVoidMethod(e, cb, m_ip, (jint)i->ip, i->prefix, (jint)i->gw, (jint)i->dns1, (jint)i->dns2, i->mtu); done(e); }
 static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; pthread_mutex_lock(&tun_mx); if (tun >= 0) { ssize_t r = write(tun, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
 
+/* Lee todo lo que las apps tengan listo y lo manda en lote, sin los acuses que ya no hacen falta */
+enum { LOTE = 32 };
 static void *tun_loop(void *x) {
-    int f = (int)(intptr_t)x; uint8_t b[2048];
+    int f = (int)(intptr_t)x; static uint8_t b[LOTE][2048]; struct pkt v[LOTE]; setpriority(PRIO_PROCESS, 0, -10);
     for (;;) {
         struct pollfd p[2] = {{f, POLLIN, 0}, {wake, POLLIN, 0}};
         if (poll(p, 2, -1) < 0) { if (errno == EINTR) continue; break; }
         if (p[1].revents) break;
         if (p[0].revents & (POLLERR | POLLNVAL | POLLHUP)) break;
-        if (p[0].revents & POLLIN) { ssize_t n = read(f, b, sizeof b); if (n > 0) drv_send_ip(b, (size_t)n); else if (n == 0 || (errno != EAGAIN && errno != EINTR)) break; }
+        if (p[0].revents & POLLIN) {
+            int k = 0; ssize_t n = 0;
+            while (k < LOTE && (n = read(f, b[k], sizeof b[k])) > 0) { v[k] = (struct pkt){b[k], (size_t)n, false}; k++; }
+            int err = errno;
+            if (k > 1) thin_acks(v, k);
+            for (int i = 0; i < k; i++) if (!v[i].skip) drv_send_ip(v[i].p, v[i].n);
+            if (!k && (n == 0 || (err != EAGAIN && err != EINTR))) break;
+        }
     }
     return NULL;
 }
@@ -112,10 +123,17 @@ JNIEXPORT void F(nativeStop)(JNIEnv *e, jobject self, jboolean reboot) {
 JNIEXPORT void F(nativeSetTun)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; pthread_mutex_lock(&life); if (cb) set_tun(fd); else if (fd >= 0) close(fd); pthread_mutex_unlock(&life); }
 JNIEXPORT void F(nativeScan)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_scan(); }
 JNIEXPORT void F(nativeDisconnect)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_disconnect(); }
-JNIEXPORT void F(nativeConnect)(JNIEnv *e, jobject self, jbyteArray ssid, jbyteArray pass) {
+JNIEXPORT void F(nativeConnect)(JNIEnv *e, jobject self, jbyteArray ssid, jbyteArray pass, jboolean insist) {
     (void)self; jsize n = (*e)->GetArrayLength(e, ssid), m = (*e)->GetArrayLength(e, pass); jbyte s[32]; char p[65] = {0}; if (n < 1 || n > 32 || m > 64) return;
-    (*e)->GetByteArrayRegion(e, ssid, 0, n, s); (*e)->GetByteArrayRegion(e, pass, 0, m, (jbyte *)p); drv_connect((uint8_t *)s, (size_t)n, p); memset(p, 0, sizeof p);
+    (*e)->GetByteArrayRegion(e, ssid, 0, n, s); (*e)->GetByteArrayRegion(e, pass, 0, m, (jbyte *)p); drv_connect((uint8_t *)s, (size_t)n, p, insist); memset(p, 0, sizeof p);
 }
 JNIEXPORT jlongArray F(nativeStats)(JNIEnv *e, jobject self) {
-    (void)self; struct drv_stats s; drv_get_stats(&s); jlong v[4] = {(jlong)s.rx, (jlong)s.tx, s.rssi, s.freq}; jlongArray a = (*e)->NewLongArray(e, 4); if (a) (*e)->SetLongArrayRegion(e, a, 0, 4, v); return a;
+    (void)self; struct drv_stats s; drv_get_stats(&s); jlong v[7] = {(jlong)s.rx, (jlong)s.tx, s.rssi, s.freq, s.gen, s.width, s.mbps}; jlongArray a = (*e)->NewLongArray(e, 7); if (a) (*e)->SetLongArrayRegion(e, a, 0, 7, v); return a;
 }
+/* El chip quedo encendido de otra vez (Android cerro la app): se le pide que empiece de cero */
+JNIEXPORT jint F(nativeReboot)(JNIEnv *e, jobject self, jint fd, jint in_data, jint in_msg, jint out_data, jint out_msg) {
+    (void)e; (void)self; pthread_mutex_lock(&life); int r = -1;
+    if (!cb) { struct drv_ops o = {.usb_tx = usbfs_tx, .log = on_log}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg}; r = usbfs_start(fd, &ep); if (!r) r = drv_reboot_chip(&o); usbfs_stop(); }
+    pthread_mutex_unlock(&life); return r;
+}
+JNIEXPORT jint F(nativeResetUsb)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; return usbfs_reset(fd); }

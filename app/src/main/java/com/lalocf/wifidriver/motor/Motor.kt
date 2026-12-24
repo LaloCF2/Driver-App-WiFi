@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 
 enum class Seguridad { ABIERTA, WPA2, WPA3, OTRA, EMPRESA }
 
-class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val seguridad: Seguridad, val puntos: Int) {
+class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val seguridad: Seguridad, val generacion: Int = 0) {
     val nombre: String get() = String(ssid, Charsets.UTF_8)
     val clave: String get() = ssid.joinToString("") { "%02x".format(it) }
     val banda: String get() = if (frecuencia > 3000) "5 GHz" else "2.4 GHz"
@@ -24,7 +24,7 @@ class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val segurida
 }
 
 /** Mismos números que `drv_state` en drv.h, más los que solo existen en la app. */
-enum class Fase { APAGADO, CARGANDO, LISTO, BUSCANDO, CONECTANDO, VERIFICANDO, PIDIENDO_IP, EN_LINEA, PERDIDO, SIN_ADAPTADOR, CAMBIANDO_MODO, SIN_PERMISO }
+enum class Fase { APAGADO, CARGANDO, LISTO, BUSCANDO, CONECTANDO, VERIFICANDO, PIDIENDO_IP, EN_LINEA, PERDIDO, SIN_ADAPTADOR, CAMBIANDO_MODO, SIN_PERMISO, RECUPERANDO }
 
 class Ip(val direccion: Int, val prefijo: Int, val puerta: Int, val dns1: Int, val dns2: Int, val mtu: Int) {
     fun igual(o: Ip?) = o != null && direccion == o.direccion && prefijo == o.prefijo && puerta == o.puerta && dns1 == o.dns1 && mtu == o.mtu
@@ -51,6 +51,10 @@ class Estado {
     var senal = 0
     var frecuencia = 0
     var internet: String? = null
+    var generacion = 0
+    var ancho = 0
+    var mbps = 0
+    val enlace get() = if (generacion == 0) "" else "WiFi $generacion, $ancho MHz, $mbps Mbps"
 }
 
 object Motor {
@@ -112,9 +116,16 @@ object Motor {
     }
 
     fun buscar() = nativeScan()
-    fun conectar(red: ByteArray, contrasena: String) {
+
+    /** Con qué se está conectando, para guardarlo solo si funciona. */
+    var intento: Pair<String, String>? = null
+        private set
+
+    /** [insistir]: ya se había conectado antes, así que no se rinde hasta que la persona lo cancele. */
+    fun conectar(red: ByteArray, contrasena: String, insistir: Boolean = false) {
+        intento = red.joinToString("") { "%02x".format(it) } to contrasena
         estado.red = String(red, Charsets.UTF_8)
-        nativeConnect(red, contrasena.toByteArray())
+        nativeConnect(red, contrasena.toByteArray(), insistir)
     }
     fun desconectar() = nativeDisconnect()
     fun tunel(fd: Int) = nativeSetTun(fd)
@@ -123,6 +134,7 @@ object Motor {
         if (!encendido) return
         val v = nativeStats()
         estado.bajada = v[0]; estado.subida = v[1]; estado.senal = v[2].toInt(); estado.frecuencia = v[3].toInt()
+        estado.generacion = v[4].toInt(); estado.ancho = v[5].toInt(); estado.mbps = v[6].toInt()
     }
 
     // ---- avisos del driver: llegan en hilos de C ----
@@ -145,12 +157,12 @@ object Motor {
             val p = l.split('|')
             if (p.size < 5 || p[4].isEmpty()) return@mapNotNull null
             val ssid = p[4].chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-            Red(ssid, p[2].toInt(), p[1].toInt(), Seguridad.entries.getOrElse(p[3].toInt()) { Seguridad.OTRA }, 1)
+            Red(ssid, p[2].toInt(), p[1].toInt(), Seguridad.entries.getOrElse(p[3].toInt()) { Seguridad.OTRA }, p.getOrNull(5)?.toInt() ?: 0)
         }.toList()
         // Un mismo nombre puede salir de varias antenas: se muestra una vez, con la mejor que se pueda usar
         val juntas = vistas.groupBy { it.clave }.values.map { g ->
             val m = g.sortedWith(compareByDescending<Red> { it.compatible }.thenByDescending { it.senal }).first()
-            Red(m.ssid, m.senal, m.frecuencia, m.seguridad, g.size)
+            Red(m.ssid, m.senal, m.frecuencia, m.seguridad, g.maxOf { it.generacion })
         }.sortedWith(compareByDescending<Red> { it.compatible }.thenByDescending { it.senal })
         enPrincipal { estado.redes = juntas; avisar() }
     }
@@ -165,8 +177,14 @@ object Motor {
     private external fun nativeSetTun(fd: Int)
     private external fun nativeScan()
     private external fun nativeDisconnect()
-    private external fun nativeConnect(ssid: ByteArray, pass: ByteArray)
+    private external fun nativeConnect(ssid: ByteArray, pass: ByteArray, insist: Boolean)
     private external fun nativeStats(): LongArray
+    private external fun nativeReboot(fd: Int, inData: Int, inMsg: Int, outData: Int, outMsg: Int): Int
+    private external fun nativeResetUsb(fd: Int): Int
+
+    /** Se llaman desde [trabajo], con el motor apagado. */
+    fun reiniciarChip(fd: Int, e: Extremos) = nativeReboot(fd, e.entradaDatos, e.entradaOrdenes, e.salidaDatos, e.salidaOrdenes)
+    fun reiniciarPuerto(fd: Int) = nativeResetUsb(fd)
 
     /** Cuándo se apagó a propósito: el chip se reinicia y vuelve a aparecer solo, y eso no es que lo hayan conectado. */
     @Volatile var apagadoEn = -60_000L
