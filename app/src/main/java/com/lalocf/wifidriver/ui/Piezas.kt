@@ -156,3 +156,19 @@ fun colorPing(x: Float?) = when { x == null -> Color.ROJO; x < 60 -> Color.VERDE
 fun colorSenal(d: Int) = when { d >= -65 -> Color.VERDE; d >= -77 -> Color.AMBAR; else -> Color.ROJO }
 /** Para que los lectores de pantalla brinquen de título en título. */
 fun View.encabezado() { if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
+
+/** Campo de clave con el ojo para verla. */
+class CampoClave(c: Context, pista: String) : LinearLayout(c) {
+    private val campo = c.campo(pista, secreto = true).apply { background = null; typeface = android.graphics.Typeface.DEFAULT }
+    val texto get() = campo.text.toString()
+    init {
+        gravity = Gravity.CENTER_VERTICAL; background = placa(Color.FONDO, dp(16).toFloat(), Color.LINEA, dp(1)); addView(campo, medidas(0, JUSTO, 1f)); var ver = false
+        addView(c.icono(R.drawable.ic_ojo, Color.SUAVE).apply {
+            setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = "Mostrar clave"
+            tocable(0, 24) {
+                ver = !ver; val s = campo.selectionStart; campo.inputType = InputType.TYPE_CLASS_TEXT or if (ver) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+                campo.typeface = android.graphics.Typeface.DEFAULT; campo.setSelection(s); imageTintList = ColorStateList.valueOf(if (ver) Color.VERDE else Color.SUAVE)
+            }
+        }, medidas(dp(48), dp(48), der = dp(4)))
+    }
+}
