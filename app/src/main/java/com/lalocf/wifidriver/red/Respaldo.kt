@@ -28,13 +28,18 @@ object Respaldo {
         val r = JSONArray(); g.todas().forEach { (red, pass) -> r.put(JSONObject().put("r", red).put("p", pass)) }
         val o = JSONObject().put("redes", r).put("ultima", g.ultima ?: "").toString().toByteArray()
         val sal = ByteArray(16).also { SecureRandom().nextBytes(it) }; val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, llave(clave, sal)); updateAAD(MARCA) }
-        return MARCA + sal + c.iv + c.doFinal(o)
+        val b = MARCA + sal + c.iv + c.doFinal(o)
+        check(leer(b, clave)?.contentEquals(o) == true) { "la copia no se puede volver a abrir" }
+        return b
     }
+    private fun leer(b: ByteArray, clave: String): ByteArray? = runCatching {
+        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, llave(clave, b.copyOfRange(4, 20)), GCMParameterSpec(128, b, 20, 12)); c.updateAAD(MARCA); c.doFinal(b, 32, b.size - 32)
+    }.onFailure { com.lalocf.wifidriver.motor.Motor.anotar("copia: ${it.javaClass.simpleName} ${it.message}") }.getOrNull()
     fun esCopia(b: ByteArray) = b.size > 48 && b.copyOf(4).contentEquals(MARCA)
 
     /** Cuántas redes trajo, o null si la clave no es. */
     fun abrir(g: Guardado, b: ByteArray, clave: String): Int? {
-        val t = runCatching { Cipher.getInstance("AES/GCM/NoPadding").run { init(Cipher.DECRYPT_MODE, llave(clave, b.copyOfRange(4, 20)), GCMParameterSpec(128, b, 20, 12)); updateAAD(MARCA); String(doFinal(b, 32, b.size - 32)) } }.getOrNull() ?: return null
+        val t = leer(b, clave)?.let { String(it) } ?: return null
         val o = JSONObject(t); val r = o.getJSONArray("redes")
         for (k in 0 until r.length()) r.getJSONObject(k).let { g.poner(it.getString("r"), it.getString("p")) }
         if (g.ultima == null) o.optString("ultima").takeIf { it.isNotEmpty() }?.let { g.ultima = it }

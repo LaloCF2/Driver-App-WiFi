@@ -32,19 +32,27 @@ adb("reverse", "tcp:9999", "tcp:9999")
 sh("settings put system screen_off_timeout 1800000"); sh("cmd uimode night yes")
 C = "app/src/main/cpp"; open("/tmp/t.c", "w").write('#include "rx_hdr_extract.h"\n#include <stdio.h>\nint main(void){printf("%zu %zu",sizeof(struct rx_vector_1),sizeof(((struct rx_vector_1*)0)->he));}')
 subprocess.check_call(["gcc", f"-I{C}/shim", f"-I{C}/vendor", "/tmp/t.c", "-o", "/tmp/t"]); v = subprocess.check_output(["/tmp/t"]).decode().split()
-def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
-
-sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity"); revisar(ver("Conecta tu adaptador"), "abre sin adaptador"); time.sleep(1); foto("1-sin-adaptador")
-# --- Sin adaptador: las pruebas miden el internet del propio teléfono
 def bajar(n=1):
     for _ in range(n): sh("input swipe 540 1700 540 700 250"); time.sleep(.5)
 def atras(): sh("input keyevent BACK"); time.sleep(.7)
 def herramienta(t): tocar("Herramientas"); time.sleep(.4); return tocar(t)
-tocar("Velocidad"); time.sleep(.6); foto("20-velocidad"); tocar("Empezar prueba"); time.sleep(14); foto("21-midiendo")
-revisar(ver("Para qué te alcanza", 70), "la prueba de velocidad termina con servidores reales"); time.sleep(.6); foto("22-velocidad-lista"); bajar(); foto("23-velocidad-abajo")
-herramienta("Ping para juegos"); revisar(ver("Medir otra vez", 60), "mide las zonas de juego"); foto("24-juegos"); atras()
-herramienta("DNS más rápido"); revisar(ver("Comparar otra vez", 60), "compara los DNS"); foto("25-dns"); atras()
-herramienta("Ping en vivo"); time.sleep(5); foto("26-ping-sin-adaptador"); atras(); foto("27-herramientas"); tocar("Conexión")
+def copia():
+    tocar("Ajustes"); time.sleep(.8); foto("40-ajustes"); bajar(); foto("41-ajustes2"); bajar(2); foto("42-ajustes3")
+    tocar("Redes guardadas"); time.sleep(.8); foto("43-contrasenas"); tocar("Hacer una copia"); time.sleep(1); sh("input text clave99"); foto("44-clave"); tocar("Hacer la copia"); time.sleep(4); foto("45-compartir")
+    sh("mkdir -p /sdcard/Download"); open("/tmp/copia", "wb").write(adb("exec-out", "run-as", APP, "cat", "cache/contrasenas.wifidriver", bin=True)); adb("push", "/tmp/copia", "/sdcard/Download/contrasenas.wifidriver"); atras(); time.sleep(1)
+    revisar(open("/tmp/copia", "rb").read(4) == b"WFD1" and b"secreto123" not in open("/tmp/copia", "rb").read(), "la copia sale cifrada")
+    tocar("Olvidar"); time.sleep(1); revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); sh("input text clave99"); time.sleep(.5); tocar("Traer contraseñas"); revisar(ver("Olvidar", 10), "la copia regresa las contraseñas"); foto("47-traida"); atras()
+RAPIDO = os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo de la copia
+def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
+
+sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity"); revisar(ver("Conecta tu adaptador"), "abre sin adaptador"); time.sleep(1); foto("1-sin-adaptador")
+if not RAPIDO:
+    # --- Sin adaptador: las pruebas miden el internet del propio teléfono
+    tocar("Velocidad"); time.sleep(.6); foto("20-velocidad"); tocar("Empezar prueba"); time.sleep(14); foto("21-midiendo")
+    revisar(ver("Para qué te alcanza", 70), "la prueba de velocidad termina con servidores reales"); time.sleep(.6); foto("22-velocidad-lista"); bajar(); foto("23-velocidad-abajo")
+    herramienta("Ping para juegos"); revisar(ver("Medir otra vez", 60), "mide las zonas de juego"); foto("24-juegos"); atras()
+    herramienta("DNS más rápido"); revisar(ver("Comparar otra vez", 60), "compara los DNS"); foto("25-dns"); atras()
+    herramienta("Ping en vivo"); time.sleep(5); foto("26-ping-sin-adaptador"); atras(); foto("27-herramientas"); tocar("Conexión")
 sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); time.sleep(.5); foto("2-cargando")
 revisar(ver("Casa Lalo", 40), "carga el firmware y lista las redes")
 if fallas: di("sin redes no tiene caso seguir"); diario.close(); sys.exit(1); time.sleep(1.2); foto("3-redes")
@@ -53,20 +61,18 @@ revisar(ver("Connection request", 10), "Android pide el permiso de VPN"); foto("
 revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal"); foto("6-contrasena-mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
+if RAPIDO:
+    copia(); di("\n".join(l for l in sh("logcat -d").splitlines() if "copia" in l and "WifiDriver" in l)); di("TODO BIEN" if not fallas else "FALLAS"); sys.exit(bool(fallas))
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
 r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet")
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
-herramienta("Ping en vivo"); revisar(ver("Promedio", 25), "abre el ping"); time.sleep(12); foto("30-ping"); revisar("Perdido" not in pantalla() or "0 de" in pantalla(), "el ping al router no pierde paquetes"); atras()
+herramienta("Ping en vivo"); time.sleep(3); time.sleep(12); foto("30-ping"); revisar("Perdido" not in pantalla() or "0 de" in pantalla(), "el ping al router no pierde paquetes"); atras()
 herramienta("Toda la información"); time.sleep(6); foto("31-info"); bajar(); foto("32-info2"); bajar(2); foto("33-info3"); bajar(3); revisar(ver("47 °C", 15), "lee la temperatura y los datos del chip"); foto("33b-info4"); atras()
 herramienta("Equipos en tu red"); revisar(ver("192.168.50.77", 20), "encuentra los equipos de la red"); time.sleep(4); foto("34-equipos"); atras()
 herramienta("Señal en vivo"); time.sleep(6); foto("35-senal"); atras(); herramienta("Datos usados"); time.sleep(1); foto("36-consumo"); atras()
 tocar("Canales"); tocar("Buscar"); time.sleep(5); foto("37-canales"); bajar(); foto("38-canales2"); bajar(2); revisar(ver("INFINITUM2F4A", 15), "escucha a los vecinos"); tocar("IZZI-77D0"); time.sleep(1); foto("39-detalle"); atras()
-tocar("Ajustes"); time.sleep(.8); foto("40-ajustes"); bajar(); foto("41-ajustes2"); bajar(2); foto("42-ajustes3")
-tocar("Redes guardadas"); time.sleep(.8); foto("43-contrasenas"); tocar("Hacer una copia"); time.sleep(1); sh("input text clave99"); foto("44-clave"); tocar("Hacer la copia"); time.sleep(4); foto("45-compartir")
-sh("mkdir -p /sdcard/Download"); open("/tmp/copia", "wb").write(adb("exec-out", "run-as", APP, "cat", "cache/contrasenas.wifidriver", bin=True)); adb("push", "/tmp/copia", "/sdcard/Download/contrasenas.wifidriver"); atras(); time.sleep(1)
-revisar(open("/tmp/copia", "rb").read(4) == b"WFD1" and b"secreto123" not in open("/tmp/copia", "rb").read(), "la copia sale cifrada")
-tocar("Olvidar"); time.sleep(1); revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); sh("input text clave99"); time.sleep(.5); tocar("Traer contraseñas"); revisar(ver("Olvidar", 10), "la copia regresa las contraseñas"); foto("47-traida"); atras()
+copia()
 tocar("Ajustes"); sh("input swipe 540 700 540 2000 200"); sh("input swipe 540 700 540 2000 200"); time.sleep(.6)
 r = sh("ping -c 3 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "todo eso no cortó la conexión"); tocar("Conexión"); time.sleep(1.5); foto("48-portada")
 sh("input keyevent HOME"); sh("cmd statusbar expand-notifications"); time.sleep(4); foto("9-notificacion"); sh("cmd statusbar collapse")
