@@ -244,7 +244,7 @@ class DriverService : VpnService() {
         when (Motor.estado.codigo) {
             3 -> terminar(reiniciar = true, porPersona = false)
             // Un corte de USB también se reporta así aunque siga enchufado
-            DESCONECTADO -> mano.postDelayed({ if (equipo != null) { if (Usb.buscar(this)?.equipo?.deviceName == viejo) recuperar() else desenchufado() } else if (simulador > 0) terminar(false, false) }, 500)
+            DESCONECTADO -> mano.postDelayed({ if (equipo != null) { if (Usb.buscar(this)?.equipo?.deviceName == viejo) recuperar() else desenchufado() } else if (simulador > 0) { if (recuperando) recuperar() else terminar(false, false) } }, 500)
             else -> recuperar()
         }
     }
@@ -274,7 +274,7 @@ class DriverService : VpnService() {
 
     private fun esperarRegreso(viejo: String?, yo: Int, t: Int, puertoListo: Boolean) {
         if (yo != espera || terminando) return
-        if (simulador > 0) { mano.postDelayed({ if (yo == espera) abrirSimulador() }, 1500); return }
+        if (simulador > 0) { mano.postDelayed({ if (yo == espera) abrirSimulador() }, 6000); return }
         val h = Usb.buscar(this); var listo = puertoListo; var nombre = viejo
         if (h == null) { nombre = null; if (t >= 20_000) { terminar(reiniciar = false, porPersona = false); return } }
         else if (h.equipo.deviceName != viejo) {

@@ -55,11 +55,11 @@ try: sim.wait(10)
 except Exception: sim.kill()
 revisar(sim.returncode == 0, "el simulador no tuvo quejas")
 sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); revisar(ver("Conectado a Casa Lalo", 40), "la segunda vez se conecta sola")
-revisar(ver("WiFi 6, 40 MHz, 286 Mbps", 10), "muestra la velocidad WiFi 6 del enlace"); foto("13-enlace")
+sh("ping -c 3 -i 0.3 -s 1200 192.168.50.1"); revisar(ver("WiFi 6, 40 MHz, 286 Mbps", 10), "muestra la velocidad WiFi 6 del enlace"); foto("13-enlace")
 sh("ping -c 1 -W 1 10.99.0.4"); revisar(ver("Reiniciando el adaptador", 45), "nota que el chip se trabo y lo reinicia"); foto("14-reiniciando"); sh("input keyevent HOME")
 try: sim.wait(15)
 except Exception: sim.kill()
-sim = simular(); fin = time.time() + 45; volvio = False
+sim = simular(); fin = time.time() + 75; volvio = False
 while time.time() < fin and not volvio: volvio = " 0% packet loss" in sh("ping -c 1 -W 1 192.168.50.1")
 revisar(volvio, "vuelve a dar internet sola, sin abrir la app"); sh(f"am start -n {APP}/.MainActivity"); revisar(ver("Conectado a Casa Lalo", 10), "y al abrirla sigue conectada"); foto("15-recuperada")
 sim.kill(); revisar(ver("Conecta tu adaptador", 10), "nota si lo desconectan de golpe")
