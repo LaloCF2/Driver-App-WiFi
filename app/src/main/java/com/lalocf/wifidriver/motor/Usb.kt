@@ -109,9 +109,13 @@ object Usb {
         try {
             while (t() < 30_000 && sigue()) {
                 vuelta++
+                // Cada tercer intento se deja que Android la salude, porque algunos chips no obedecen hasta
+                // entonces, y se recupera antes de que alcance a abrirla
+                if (vuelta % 3 == 0) con?.let { runCatching { it.releaseInterface(i) }; Thread.sleep(1300) }
                 val k = con ?: runCatching { m.openDevice(d) }.getOrNull().also { con = it }
                 if (k == null || !k.claimInterface(i, true)) { Thread.sleep(150); continue }
                 val s = Scsi(k, i, sale, entra)
+                if (vuelta > 1) s.saludar()
                 var listo = s.orden(LISTO)
                 if (listo < 0) { s.limpiar(); listo = s.orden(LISTO) }
                 if (listo > 0) s.orden(SENTIDO, 18)                      // recoge el motivo, si no algunos no siguen
@@ -148,13 +152,16 @@ object Usb {
             if (leer > 0 && con.bulkTransfer(entra, ByteArray(512), 512, 1000) < 0) Motor.limpiarExtremo(con.fileDescriptor, entra.address)
             val r = ByteArray(512)
             repeat(3) {
-                val n = con.bulkTransfer(entra, r, 512, 1200)
+                val n = con.bulkTransfer(entra, r, 512, 500)
                 if (n < 0) { Motor.limpiarExtremo(con.fileDescriptor, entra.address); return@repeat }
                 val suya = n >= 13 && String(r, 0, 4) == "USBS" && (0..3).all { k -> r[4 + k] == (id ushr 8 * k).toByte() }
                 if (suya) return if (r[12].toInt() == 0) 0 else 1    // lo que no sea suyo era de la orden anterior
             }
             return -1
         }
+
+        /** Lo mismo que pregunta un sistema al encontrar una memoria nueva. */
+        fun saludar() { con.controlTransfer(0xA1, 0xFE, 0, i.id, ByteArray(1), 1, 500); orden(byteArrayOf(0x12, 0, 0, 0, 36, 0), 36); orden(byteArrayOf(0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0), 8) }
 
         fun limpiar() {
             con.controlTransfer(0x21, 0xFF, 0, i.id, null, 0, 500)

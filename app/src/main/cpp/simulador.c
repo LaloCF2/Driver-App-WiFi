@@ -4,6 +4,7 @@
 #include "drv.h"
 #include "simulador.h"
 #include <arpa/inet.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <pthread.h>
 #include <sys/socket.h>
@@ -27,6 +28,7 @@ int sim_start(int port) {
         fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); if (!connect(fd, (void *)&a, sizeof a)) break;
         close(fd); fd = -1; if (i > 60) return -1; usleep(100000);
     }
+    int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
     quit = false; return pthread_create(&th, NULL, loop, NULL);
 }
 int sim_tx(void *x, int msg, const uint8_t *b, size_t n) {

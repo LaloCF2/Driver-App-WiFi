@@ -143,7 +143,7 @@ class CanalesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Canal
         fun sec(s: String) = context.texto(s, 16f, Color.TEXTO, true)
         tabla.addView(sec("Qué tan ocupado está cada canal"), medidas(TODO, JUSTO, arriba = dp(24), abajo = dp(10), izq = dp(4)))
         tabla.addView(context.tarjeta { setPadding(dp(18), dp(10), dp(18), dp(10)); (if (cinco) canales else (1..13).toList()).forEach { k ->
-            val x = estorbo(l.filter { it !== yo }, k); val nivel = (x / 60f).coerceIn(.02f, 1f); val col = if (nivel < .3f) Color.VERDE else if (nivel < .65f) Color.AMBAR else Color.ROJO
+            val x = estorbo(l.filter { it !== yo }, k); val nivel = (x / 170f).coerceIn(.02f, 1f); val col = if (nivel < .3f) Color.VERDE else if (nivel < .65f) Color.AMBAR else Color.ROJO
             addView(context.fila { addView(context.texto("$k", 14f, if (k == yo?.canal) Color.VERDE else Color.TEXTO, k == yo?.canal).apply { fontFeatureSettings = "tnum" }, medidas(dp(34), JUSTO)); addView(View(context).apply { background = placa(col, dp(4).toFloat()) }, medidas(0, dp(8), nivel)); addView(View(context), medidas(0, dp(8), 1.02f - nivel)); addView(context.texto(if (k == yo?.canal) "el tuyo" else if (k == mejor) "el mejor" else "", 13f, Color.SUAVE).apply { gravity = Gravity.END }, medidas(dp(62), JUSTO)) }, medidas(TODO, dp(26)))
         } })
         lista.addView(sec("${l.size} puntos de acceso"), medidas(TODO, JUSTO, arriba = dp(24), abajo = dp(10), izq = dp(4)))
