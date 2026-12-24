@@ -94,6 +94,13 @@ class PruebaVelocidad(private val fijo: Servidor?, private val red: String, priv
         } catch (e: Exception) { Motor.anotar("prueba de velocidad: $e"); aviso(Etapa.FALLO, 0f, 0f); fin(null, if (sigue) e.message ?: "falló la conexión" else "") }
     }
 
+    /** Solo lo necesario para comparar: bajada, subida y ping con carga. Null si no llegó nada. */
+    fun corta(s: Servidor): FloatArray? {
+        val carga = java.util.Collections.synchronizedList(mutableListOf<Float>()); val b = medir(Etapa.BAJADA, 6, s, carga, 8_000); if (!sigue || b <= 0f) return null
+        val con = synchronized(carga) { if (carga.isEmpty()) 0f else carga.sorted()[carga.size / 2] }
+        val u = medir(Etapa.SUBIDA, 4, s, carga, 6_000); return if (sigue) floatArrayOf(b, u, con) else null
+    }
+
     private fun pings(s: Servidor, n: Int): List<Float> = (0..n).mapNotNull { i ->
         if (!sigue) return@mapNotNull null
         val t = System.nanoTime(); val ok = runCatching { Web.abrir(s.ping, 3000).run { val c = responseCode; inputStream.use { it.readBytes() }; c in 200..299 } }.getOrDefault(false)
@@ -101,8 +108,8 @@ class PruebaVelocidad(private val fijo: Servidor?, private val red: String, priv
     }
 
     /** Mbps promedio después del arranque. */
-    private fun medir(e: Etapa, hilos: Int, s: Servidor, carga: MutableList<Float>): Float {
-        val propios = AtomicLong(); val fin = SystemClock.elapsedRealtime() + 11_000; val uid = Process.myUid(); val vivo = java.util.concurrent.atomic.AtomicBoolean(true)
+    private fun medir(e: Etapa, hilos: Int, s: Servidor, carga: MutableList<Float>, dura: Long = 11_000): Float {
+        val propios = AtomicLong(); val fin = SystemClock.elapsedRealtime() + dura; val uid = Process.myUid(); val vivo = java.util.concurrent.atomic.AtomicBoolean(true)
         val h = (1..hilos).map { k -> thread(name = "medir$k") {
             Thread.sleep(k * 120L)
             while (vivo.get() && sigue && SystemClock.elapsedRealtime() < fin) runCatching {
@@ -126,7 +133,7 @@ class PruebaVelocidad(private val fijo: Servidor?, private val red: String, priv
             Thread.sleep(200); val t = SystemClock.elapsedRealtime(); val b = cuenta()
             val x = (b - ba) * 8f / 1000f / (t - ta).coerceAtLeast(1); ta = t; ba = b; suave = if (suave == 0f) x else suave * .7f + x * .3f
             if (tb == 0L && t - t0 > 2500) { tb = t; b0 = b }
-            aviso(e, if (tb > 0 && t > tb + 1500) (b - b0) * 8f / 1000f / (t - tb) * .5f + suave * .5f else suave, (t - t0) / 11_000f)
+            aviso(e, if (tb > 0 && t > tb + 1500) (b - b0) * 8f / 1000f / (t - tb) * .5f + suave * .5f else suave, (t - t0) / dura.toFloat())
         }
         vivo.set(false); val r = if (tb == 0L || ta <= tb) suave else (ba - b0) * 8f / 1000f / (ta - tb)
         h.forEach { it.join(1500) }; otro.join(1500); return r

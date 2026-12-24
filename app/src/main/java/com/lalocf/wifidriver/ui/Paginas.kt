@@ -401,7 +401,7 @@ class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi con
         return Triple(prom, jitter, perdida)
     }
     private fun revisarDns(): Pair<Float?, Pair<Pair<String, String>, Float>?> {
-        val actuales = Motor.estado.ip?.let { listOf(Ip.texto(it.dns1), Ip.texto(it.dns2)) }?.filter { it != "0.0.0.0" }
+        val actuales = (if (Motor.estado.fase == Fase.EN_LINEA) Ajustes.dnsElegidos() else emptyList()).ifEmpty { null } ?: Motor.estado.ip?.let { listOf(Ip.texto(it.dns1), Ip.texto(it.dns2)) }?.filter { it != "0.0.0.0" }
             ?: Enlaces.leer(context).let { listOfNotNull(it.puerta) + it.dns }
         val actual = actuales.firstNotNullOfOrNull { Sondas.dns(it).first }
         val medido = candidatos.mapNotNull { cns -> Sondas.dns(cns.second).first?.let { cns to it } }

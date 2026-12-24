@@ -30,6 +30,25 @@ object Conocidos {
     fun olvidar(mac: String) { val x = k(mac); p.edit().remove("n_$x").remove("mio_$x").remove("v_$x").apply() }
 }
 
+/**
+ * Decide qué equipos ameritan un aviso. Recuerda los de cada red aunque se apague la app; la primera
+ * hora en una red solo aprende, porque los teléfonos dormidos tardan en aparecer.
+ */
+object Guardian {
+    private const val APRENDE = 3_600_000L
+    private lateinit var p: SharedPreferences
+    fun iniciar(c: Context) { if (!::p.isInitialized) p = c.applicationContext.getSharedPreferences("guardian", Context.MODE_PRIVATE) }
+
+    /** Los que no se habían visto nunca en esta red y la persona no conoce. */
+    fun revisar(red: String, macs: List<String>, ahora: Long = System.currentTimeMillis()): List<String> {
+        if (red.isEmpty() || macs.isEmpty()) return emptyList()
+        val desde = p.getLong("t_$red", 0); val vistos = p.getStringSet("v_$red", emptySet())!!; val faltan = macs.filter { it !in vistos }
+        if (faltan.isNotEmpty() || desde == 0L) p.edit().putStringSet("v_$red", vistos + faltan).putLong("t_$red", if (desde == 0L) ahora else desde).apply()
+        if (desde == 0L || ahora - desde < APRENDE) return emptyList()
+        return faltan.filter { !Conocidos.mio(it) && Conocidos.etiqueta(it) == null && Conocidos.nuevo(it) }
+    }
+}
+
 /** Lleva la cuenta de cuándo se cae el internet y por cuánto, aunque la app no esté en pantalla. */
 object Cortes {
     private lateinit var p: SharedPreferences

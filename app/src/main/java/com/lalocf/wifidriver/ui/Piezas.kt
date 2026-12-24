@@ -1,8 +1,12 @@
 package com.lalocf.wifidriver.ui
 
+import android.animation.ValueAnimator
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.text.InputType
 import android.view.Gravity
@@ -10,7 +14,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -18,19 +24,49 @@ import android.widget.TextView
 import com.lalocf.wifidriver.R
 
 /** En tablet y DeX el contenido no se estira de lado a lado. */
-class Centrado(c: Context, hijo: View) : FrameLayout(c) {
+class Centrado(c: Context, hijo: View, private val maximo: Int = 620) : FrameLayout(c) {
     init { addView(hijo, LayoutParams(TODO, JUSTO)) }
     override fun onMeasure(w: Int, h: Int) {
-        val lado = ((MeasureSpec.getSize(w) - dp(620)) / 2).coerceAtLeast(0)
+        val lado = ((MeasureSpec.getSize(w) - dp(maximo)) / 2).coerceAtLeast(0)
         if (paddingLeft != lado) setPadding(lado, 0, lado, 0)
         super.onMeasure(w, h)
     }
 }
 
+/** Acomoda grupos en una columna, o en dos si la pantalla es ancha, siempre en la más corta. */
+class Columnas(c: Context) : ViewGroup(c) {
+    override fun onMeasure(w: Int, h: Int) {
+        val an = MeasureSpec.getSize(w); val dos = an >= dp(760); val hueco = dp(24); val cada = if (dos) (an - hueco) / 2 else an; val alto = IntArray(2)
+        for (i in 0 until childCount) getChildAt(i).let { v -> v.measure(MeasureSpec.makeMeasureSpec(cada, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)); val k = if (dos && alto[1] < alto[0]) 1 else 0; v.tag = k * (cada + hueco) to alto[k]; alto[k] += v.measuredHeight }
+        setMeasuredDimension(an, maxOf(alto[0], alto[1]))
+    }
+    override fun onLayout(cambio: Boolean, l: Int, t: Int, r: Int, b: Int) { for (i in 0 until childCount) getChildAt(i).let { v -> val (x, y) = v.tag as Pair<*, *>; v.layout(x as Int, y as Int, x + v.measuredWidth, y + v.measuredHeight) } }
+}
+
+/** La pantalla de inicio: todo en una columna, o el dibujo a la izquierda y los datos a la derecha si cabe. */
+class DosPartes(c: Context, private val una: View, private val otra: View) : ViewGroup(c) {
+    init { addView(una); addView(otra) }
+    override fun onMeasure(w: Int, h: Int) {
+        val an = MeasureSpec.getSize(w); val libre = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED); val uno = minOf(an, dp(620)); val lado = minOf((an - dp(24)) / 2, dp(540))
+        fun mide(v: View, x: Int) = v.measure(MeasureSpec.makeMeasureSpec(x, MeasureSpec.EXACTLY), libre)
+        mide(otra, if (an >= dp(840)) lado else uno); partido = an >= dp(840) && otra.measuredHeight > dp(90); if (!partido) mide(otra, uno); mide(una, if (partido) lado else uno)
+        setMeasuredDimension(an, maxOf(if (partido) maxOf(una.measuredHeight, otra.measuredHeight) else una.measuredHeight + otra.measuredHeight, if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else 0))
+    }
+    private var partido = false
+    override fun onLayout(cambio: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val an = r - l
+        if (partido) { val x = (an - una.measuredWidth * 2 - dp(24)) / 2; una.layout(x, 0, x + una.measuredWidth, una.measuredHeight); val y = dp(40); val x2 = x + una.measuredWidth + dp(24); otra.layout(x2, y, x2 + otra.measuredWidth, y + otra.measuredHeight) }
+        else { val x = (an - una.measuredWidth) / 2; una.layout(x, 0, x + una.measuredWidth, una.measuredHeight); otra.layout(x, una.measuredHeight, x + otra.measuredWidth, una.measuredHeight + otra.measuredHeight) }
+    }
+}
+
 /** Una pantalla completa: título y contenido que se desliza. Con [atras] lleva flecha y tapa a las demás. */
-abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit)? = null) : LinearLayout(c) {
+abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit)? = null, ancha: Boolean = false) : LinearLayout(c) {
     val cuerpo = c.columna()
-    private val desliza = ScrollView(c).apply { isFillViewport = true; clipToPadding = false; addView(Centrado(c, cuerpo)) }
+    private val desliza = ScrollView(c).apply { isFillViewport = true; clipToPadding = false; addView(Centrado(c, cuerpo, if (ancha) 1160 else 620)) }
+    /** Donde caen [seccion], [tarjeta] y [parrafo]. */
+    private var destino: LinearLayout = cuerpo
+    fun Columnas.grupo(f: () -> Unit) { val g = context.columna(); addView(g); val a = destino; destino = g; f(); destino = a }
     protected val cabeza = c.fila()
 
     init {
@@ -40,7 +76,7 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
             if (atras != null) addView(context.icono(R.drawable.ic_atras, Color.TEXTO).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = "Regresar"; tocable(0, 24) { atras.invoke() } }, medidas(dp(48), dp(48), izq = dp(8)))
             addView(context.texto(titulo, if (atras == null) 22f else 18f, Color.TEXTO, true).apply { encabezado() }, medidas(0, JUSTO, 1f, izq = dp(if (atras == null) 20 else 6), der = dp(12)))
         }
-        addView(Centrado(c, cabeza), medidas(TODO, JUSTO)); addView(desliza, medidas(TODO, 0, 1f)); margenes(0, 0)
+        addView(Centrado(c, cabeza, if (ancha) 1160 else 620), medidas(TODO, JUSTO)); addView(desliza, medidas(TODO, 0, 1f)); margenes(0, 0)
         cuerpo.setPadding(dp(20), dp(6), dp(20), dp(24))
     }
     open fun margenes(arriba: Int, abajo: Int) { setPadding(0, arriba + dp(6), 0, 0); desliza.setPadding(0, 0, 0, abajo) }
@@ -50,11 +86,11 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
     /** Cambió algo del adaptador. */
     open fun alCambiar() {}
     fun arriba() = desliza.smoothScrollTo(0, 0)
-    fun salir(f: () -> Unit) { animate().alpha(0f).translationY(dp(14).toFloat()).setStartDelay(0).setDuration(180).withEndAction(f).start() }
+    fun salir(f: () -> Unit) { animate().alpha(0f).translationX(dp(56).toFloat()).setStartDelay(0).setDuration(200).setInterpolator(android.view.animation.AccelerateInterpolator(1.4f)).withEndAction(f).start() }
 
-    fun parrafo(s: String, arriba: Int = 0, color: Int = Color.SUAVE) = context.texto(s, 15f, color).apply { setLineSpacing(0f, 1.18f) }.also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(arriba))) }
-    fun seccion(s: String) = context.texto(s, 16f, Color.TEXTO, true).apply { encabezado() }.also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(26), abajo = dp(10), izq = dp(4))) }
-    fun tarjeta(arriba: Int = 0, f: LinearLayout.() -> Unit) = context.tarjeta(f).also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(arriba))) }
+    fun parrafo(s: String, arriba: Int = 0, color: Int = Color.SUAVE) = context.texto(s, 15f, color).apply { setLineSpacing(0f, 1.18f) }.also { destino.addView(it, medidas(TODO, JUSTO, arriba = dp(arriba))) }
+    fun seccion(s: String) = context.texto(s, 16f, Color.TEXTO, true).apply { encabezado() }.also { destino.addView(it, medidas(TODO, JUSTO, arriba = dp(26), abajo = dp(10), izq = dp(4))) }
+    fun tarjeta(arriba: Int = 0, f: LinearLayout.() -> Unit) = context.tarjeta(f).also { destino.addView(it, medidas(TODO, JUSTO, arriba = dp(arriba))) }
 }
 
 fun Context.tarjeta(f: LinearLayout.() -> Unit = {}) = columna { background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(6), 0, dp(6)); clipToOutline = true; f() }
@@ -127,23 +163,46 @@ fun Context.campo(pista: String, valor: String = "", secreto: Boolean = false) =
     background = placa(Color.FONDO, dp(16).toFloat(), Color.LINEA, dp(1)); setPadding(dp(18), dp(15), dp(18), dp(15)); inputType = InputType.TYPE_CLASS_TEXT or if (secreto) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_URI
 }
 
-/** Barra de abajo. */
+/** Barra de abajo. La pastilla se desliza hasta la parte escogida. */
 class Barra(c: Context, private val partes: List<Pair<Int, String>>, private val f: (Int) -> Unit) : LinearLayout(c) {
-    private var puesto = 0
-    init { setBackgroundColor(Color.PIEZA); gravity = Gravity.CENTER_HORIZONTAL; pintar() }
-    fun poner(i: Int) { puesto = i; pintar() }
-    private fun pintar() {
-        removeAllViews()
+    private var puesto = 0; private var lugar = 0f; private var estira = 0f; private var viaje: ValueAnimator? = null; private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val iconos = ArrayList<ImageView>(); private val letras = ArrayList<TextView>()
+    init {
+        setBackgroundColor(Color.PIEZA); gravity = Gravity.CENTER_HORIZONTAL; setWillNotDraw(false)
         partes.forEachIndexed { i, (ic, t) ->
-            val col = if (i == puesto) Color.VERDE else Color.SUAVE
-            addView(context.columna {
-                gravity = Gravity.CENTER; tocable(0, 16) { f(i) }; isSelected = i == puesto; contentDescription = t
-                addView(context.icono(ic, col), medidas(dp(24), dp(24))); addView(context.texto(t, 12f, col, i == puesto).apply { gravity = Gravity.CENTER; maxLines = 1; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, medidas(JUSTO, JUSTO, arriba = dp(3)))
-            }, medidas(0, dp(62), 1f).apply { })
+            val a = context.icono(ic, Color.SUAVE); val b = context.texto(t, 12f, Color.SUAVE).apply { gravity = Gravity.CENTER; maxLines = 1; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }; iconos += a; letras += b
+            addView(context.columna { gravity = Gravity.CENTER; tocable(0, 16) { f(i) }; contentDescription = t; addView(a, medidas(dp(24), dp(24))); addView(b, medidas(JUSTO, JUSTO, arriba = dp(6))) }, medidas(0, dp(66), 1f))
         }
-        for (i in 0 until childCount) (getChildAt(i).layoutParams as LayoutParams).let { it.width = 0 }
+        pintar()
+    }
+    fun poner(i: Int) {
+        if (i == puesto) return
+        puesto = i; pintar(); viaje?.cancel(); val de = lugar
+        iconos[i].apply { scaleX = .78f; scaleY = .78f; animate().scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(OvershootInterpolator(2.6f)).start() }
+        viaje = ValueAnimator.ofFloat(0f, 1f).apply { duration = 340; interpolator = android.view.animation.PathInterpolator(.3f, 0f, .1f, 1f); addUpdateListener { val t = it.animatedValue as Float; lugar = de + (i - de) * t; estira = kotlin.math.sin(t * Math.PI).toFloat() * minOf(kotlin.math.abs(i - de), 1.5f); invalidate() }; start() }
+    }
+    private fun pintar() { for (i in partes.indices) { val si = i == puesto; val col = if (si) Color.VERDE else Color.SUAVE; iconos[i].imageTintList = ColorStateList.valueOf(col); letras[i].setTextColor(col); letras[i].typeface = Typeface.create(if (si) "sans-serif-medium" else "sans-serif", Typeface.NORMAL); getChildAt(i).isSelected = si } }
+    override fun onDraw(cv: Canvas) {
+        if (childCount == 0) return
+        val a = getChildAt(lugar.toInt().coerceIn(0, childCount - 1)); val x = a.left + a.width * (lugar - lugar.toInt().coerceIn(0, childCount - 1)) + a.width / 2f; val y = a.top + iconos[0].top + dp(12).toFloat(); val m = dp(27) + estira * dp(12)
+        p.color = 0x2639D353; cv.drawRoundRect(x - m, y - dp(16), x + m, y + dp(16), dp(16).toFloat(), dp(16).toFloat(), p)
     }
     override fun onMeasure(w: Int, h: Int) { val lado = ((MeasureSpec.getSize(w) - dp(620)) / 2).coerceAtLeast(dp(4)); if (paddingLeft != lado) setPadding(lado, paddingTop, lado, paddingBottom); super.onMeasure(w, h) }
+}
+
+/** Escoge entre el dibujo plano y el de volumen. */
+class Interruptor3D(c: Context, puesto: Boolean, private val f: (Boolean) -> Unit) : LinearLayout(c) {
+    private var tres = puesto; private var lugar = if (puesto) 1f else 0f; private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val t = listOf("2D", "3D").mapIndexed { i, s -> c.texto(s, 13f, Color.SUAVE, true).apply { gravity = Gravity.CENTER; contentDescription = if (i == 0) "Dibujo plano" else "Dibujo en 3D"; isClickable = true; isFocusable = true; setOnClickListener { cambiar(i == 1) } } }
+    init { setWillNotDraw(false); t.forEach { addView(it, LayoutParams(dp(42), dp(48))) }; pintar() }
+    fun cambiar(a: Boolean, avisar: Boolean = true) {
+        if (a == tres) return
+        tres = a; pintar(); ValueAnimator.ofFloat(lugar, if (a) 1f else 0f).apply { duration = 300; interpolator = OvershootInterpolator(1.4f); addUpdateListener { lugar = it.animatedValue as Float; invalidate() }; start() }; if (avisar) f(a)
+    }
+    private fun pintar() = t.forEachIndexed { i, v -> val si = (i == 1) == tres; v.setTextColor(if (si) Color.VERDE_TINTA else Color.SUAVE); v.isSelected = si }
+    override fun onDraw(cv: Canvas) {
+        val arr = dp(8).toFloat(); val aba = height - arr; val r = (aba - arr) / 2; p.color = Color.PIEZA; cv.drawRoundRect(0f, arr, width.toFloat(), aba, r, r, p)
+        val m = dp(3).toFloat(); val an = width / 2f; val x = an * lugar.coerceIn(-.05f, 1.05f); p.color = Color.VERDE; cv.drawRoundRect(x + m, arr + m, x + an - m, aba - m, r - m, r - m, p)
+    }
 }
 
 fun ViewGroup.vaciar() = removeAllViews()

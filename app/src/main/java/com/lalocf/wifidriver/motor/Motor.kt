@@ -201,6 +201,29 @@ object Motor {
     private external fun nativeWatch(on: Boolean)
     private external fun nativeInfo(): String
     private external fun nativeHosts(): String?
+    @Suppress("unused") private fun onOwner(proto: Int, ip: Int, puerto: Int, otraIp: Int, otroPuerto: Int) = Filtro.dueno(proto, ip, puerto, otraIp, otroPuerto)
+
+    // ---- filtro ----
+    fun filtro(anuncios: Boolean, dnsVisible: Boolean, sinQuic: Boolean, topeKbps: Int, uid: Int) = nativeFilter(anuncios, dnsVisible, sinQuic, topeKbps, uid)
+    /** Regresa cuántos nombres quedaron. */
+    fun lista(b: ByteArray) = nativeList(b)
+    fun excepciones(si: String, no: String) = nativeExceptions(si.toByteArray(), no.toByteArray())
+    fun reglas(uid: IntArray, modo: IntArray) = nativeRules(uid, modo)
+    /** Corta las conexiones de una app; con -1, las descargas pesadas de todas. */
+    fun cortar(uid: Int) = nativeCut(uid)
+    fun gastos(): List<Gasto> { val v = nativeApps(); return (0 until v.size / 6).map { k -> val i = k * 6; Gasto(v[i].toInt(), v[i + 1], v[i + 2], v[i + 3].toInt(), v[i + 4], v[i + 5]) } }
+    /** Preguntas, bloqueadas, nombres en la lista y conexiones cortadas. */
+    fun cuentasFiltro(): LongArray = nativeFilterStats()
+    fun ultimosBloqueados(): List<Triple<String, Int, Long>> = nativeBlocked().lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size == 3 }?.let { Triple(it[0], it[1].toInt(), it[2].toLong()) } }.toList()
+    private external fun nativeFilter(ads: Boolean, plainDns: Boolean, noQuic: Boolean, slowKbps: Int, uid: Int)
+    private external fun nativeList(b: ByteArray): Int
+    private external fun nativeExceptions(ok: ByteArray, bad: ByteArray)
+    private external fun nativeRules(uid: IntArray, mode: IntArray)
+    private external fun nativeCut(uid: Int): Int
+    private external fun nativeApps(): LongArray
+    private external fun nativeFilterStats(): LongArray
+    private external fun nativeBlocked(): String
+
     private external fun nativeReboot(fd: Int, inData: Int, inMsg: Int, outData: Int, outMsg: Int): Int
     private external fun nativeResetUsb(fd: Int): Int
     private external fun nativeClearHalt(fd: Int, ep: Int): Int

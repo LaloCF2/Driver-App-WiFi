@@ -1,5 +1,8 @@
 package com.lalocf.wifidriver.ui
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.StateListAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -39,8 +42,14 @@ fun placa(color: Int, radio: Float, borde: Int = 0, ancho: Int = 0) = GradientDr
 fun View.tocable(color: Int, radio: Int, borde: Int = 0, onda: Int = 0x33FFFFFF, accion: () -> Unit) {
     val r = dp(radio).toFloat()
     background = RippleDrawable(ColorStateList.valueOf(onda), placa(color, r, borde, dp(1)), placa(-1, r))
-    isClickable = true; isFocusable = true
+    isClickable = true; isFocusable = true; if (color != 0) stateListAnimator = hundir()
     setOnClickListener { accion() }
+}
+
+/** Los botones se hunden un poquito al tocarlos y regresan con rebote. */
+private fun View.hundir() = StateListAnimator().apply {
+    fun a(e: Float, ms: Long, i: android.animation.TimeInterpolator) = ObjectAnimator.ofPropertyValuesHolder(this@hundir, PropertyValuesHolder.ofFloat(View.SCALE_X, e), PropertyValuesHolder.ofFloat(View.SCALE_Y, e)).apply { duration = ms; interpolator = i }
+    addState(intArrayOf(android.R.attr.state_pressed), a(.965f, 110, android.view.animation.DecelerateInterpolator())); addState(intArrayOf(), a(1f, 320, android.view.animation.OvershootInterpolator(2.4f)))
 }
 
 fun Context.texto(s: String, tam: Float, color: Int = Color.TEXTO, negrita: Boolean = false) = TextView(this).apply {
@@ -67,6 +76,14 @@ fun View.entrar(retraso: Long = 0) {
     alpha = 0f; translationY = dp(14).toFloat()
     animate().alpha(1f).translationY(0f).setStartDelay(retraso).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator(1.8f)).start()
 }
+
+/** Entra deslizándose desde un lado. [desde] en dp; negativo es desde la izquierda. */
+fun View.deLado(desde: Int, ms: Long = 280) {
+    alpha = 0f; translationX = dp(desde).toFloat(); translationY = 0f
+    animate().alpha(1f).translationX(0f).setStartDelay(0).setDuration(ms).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+}
+/** Las piezas aparecen una tras otra. */
+fun ViewGroup.enCascada() { for (i in 0 until minOf(childCount, 9)) getChildAt(i).let { if (it is Columnas) it.enCascada() else it.entrar(i * 38L) } }
 
 fun tamano(b: Long): String = when {
     b < 1000 -> "$b B"

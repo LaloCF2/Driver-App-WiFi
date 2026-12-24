@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 /** Lo que la persona escoge. Se lee en cualquier hilo. */
 object Ajustes {
     private lateinit var p: SharedPreferences
-    fun iniciar(c: Context) { if (!::p.isInitialized) p = c.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE) }
+    fun iniciar(c: Context) { if (!::p.isInitialized) { p = c.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE); Afinador.recuperar() } }
 
     private fun n(k: String, d: Int) = p.getInt(k, d)
     private fun pon(k: String, v: Int) = p.edit().putInt(k, v).apply()
@@ -34,11 +34,10 @@ object Ajustes {
     // Solo de la app
     var velocidadEnAviso get() = b("aviso", true); set(v) = pon("aviso", v)
     var avisarEquipos get() = b("avisarEquipos", true); set(v) = pon("avisarEquipos", v)
-    /** Índice de AdGuard en [listaDns], el DNS que quita anuncios. */
-    val idxAdGuard get() = listaDns.indexOfFirst { it.a == "94.140.14.14" }
-    var bloquearAnuncios: Boolean
-        get() = dns == idxAdGuard
-        set(v) { dns = if (v) idxAdGuard else if (dns == idxAdGuard) 0 else dns }
+    /** El dibujo de Conexión en volumen. */
+    var vista3d get() = b("vista3d", false); set(v) = pon("vista3d", v)
+    /** Los ajustes de antes mientras el afinador prueba otros. */
+    var afinando: String? get() = p.getString("afinando", null); set(v) = p.edit().putString("afinando", v).apply()
     var hostPing: String get() = p.getString("hostPing", "") ?: ""; set(v) = p.edit().putString("hostPing", v).apply()
     var pruebas: String get() = p.getString("pruebas", "[]") ?: "[]"; set(v) = p.edit().putString("pruebas", v).apply()
 

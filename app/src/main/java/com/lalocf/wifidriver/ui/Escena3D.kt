@@ -1,0 +1,257 @@
+package com.lalocf.wifidriver.ui
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/*
+ * Los mismos dibujos de la pantalla de Conexión, en volumen. Este archivo no usa nada de Android:
+ * arma las piezas y dice dónde va cada una; Vista3D las pinta. Las medidas son las del dibujo
+ * plano (300 x 272), así de frente se ven del mismo tamaño y en el mismo lugar.
+ */
+
+/** Vértices de 8 números: posición, normal y dos coordenadas. */
+class Malla(val v: FloatArray, val i: ShortArray)
+
+/** Matriz de 4x4 por columnas, como la espera OpenGL. */
+class Mat4(val a: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) {
+    operator fun times(o: Mat4): Mat4 { val r = FloatArray(16); for (c in 0..3) for (f in 0..3) { var s = 0f; for (k in 0..3) s += a[k * 4 + f] * o.a[c * 4 + k]; r[c * 4 + f] = s }; return Mat4(r) }
+    fun mover(x: Float, y: Float, z: Float) = this * Mat4(floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, x, y, z, 1f))
+    fun escalar(x: Float, y: Float = x, z: Float = x) = this * Mat4(floatArrayOf(x, 0f, 0f, 0f, 0f, y, 0f, 0f, 0f, 0f, z, 0f, 0f, 0f, 0f, 1f))
+    fun girarX(g: Float): Mat4 { val c = cos(g); val s = sin(g); return this * Mat4(floatArrayOf(1f, 0f, 0f, 0f, 0f, c, s, 0f, 0f, -s, c, 0f, 0f, 0f, 0f, 1f)) }
+    fun girarY(g: Float): Mat4 { val c = cos(g); val s = sin(g); return this * Mat4(floatArrayOf(c, 0f, -s, 0f, 0f, 1f, 0f, 0f, s, 0f, c, 0f, 0f, 0f, 0f, 1f)) }
+    fun girarZ(g: Float): Mat4 { val c = cos(g); val s = sin(g); return this * Mat4(floatArrayOf(c, s, 0f, 0f, -s, c, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) }
+}
+
+private class Taller {
+    val v = ArrayList<Float>(); val i = ArrayList<Short>(); val n get() = v.size / 8
+    fun p(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, s: Float = 0f, t: Float = 0f): Int { val l = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f); for (q in floatArrayOf(x, y, z, nx / l, ny / l, nz / l, s, t)) v.add(q); return n - 1 }
+    fun tri(a: Int, b: Int, c: Int) { i.add(a.toShort()); i.add(b.toShort()); i.add(c.toShort()) }
+    /** Une dos anillos seguidos de [k] puntos. */
+    fun coser(a: Int, b: Int, k: Int, cerrado: Boolean = true) { for (j in 0 until if (cerrado) k else k - 1) { val q = (j + 1) % k; tri(a + j, a + q, b + j); tri(b + j, a + q, b + q) } }
+    fun malla() = Malla(v.toFloatArray(), i.toShortArray())
+}
+
+object Formas {
+    private const val G = (PI / 180).toFloat()
+
+    /** Caja de esquinas redondas [r] y orillas suavizadas [b]. */
+    fun caja(an: Float, al: Float, fo: Float, r: Float, b: Float): Malla {
+        val t = Taller(); val e = 7; val k = (e + 1) * 4
+        fun anillo(dentro: Float, z: Float, lado: Float, frente: Float): Int {
+            val ini = t.n; val rr = (r - dentro).coerceAtLeast(.01f)
+            for (c in 0..3) for (j in 0..e) {
+                val g = (c * 90f + 90f * j / e) * G; val cx = (an / 2 - r) * (if (c == 0 || c == 3) 1 else -1); val cy = (al / 2 - r) * (if (c < 2) 1 else -1)
+                t.p(cx + cos(g) * rr, cy + sin(g) * rr, z, cos(g) * lado, sin(g) * lado, frente)
+            }
+            return ini
+        }
+        val m = 5; var antes = -1
+        for (s in 0..m) { val g = 90f * s / m * G; val a = anillo(b * (1 - sin(g)), -fo / 2 + b * (1 - cos(g)), sin(g), -cos(g)); if (antes >= 0) t.coser(antes, a, k); antes = a }
+        for (s in 0..m) { val g = 90f * s / m * G; val a = anillo(b * (1 - cos(g)), fo / 2 - b * (1 - sin(g)), cos(g), sin(g)); t.coser(antes, a, k); antes = a }
+        for (lado in intArrayOf(-1, 1)) { val c = t.p(0f, 0f, lado * fo / 2, 0f, 0f, lado.toFloat()); val a = anillo(b, lado * fo / 2, 0f, lado.toFloat()); for (j in 0 until k) if (lado > 0) t.tri(c, a + j, a + (j + 1) % k) else t.tri(c, a + (j + 1) % k, a + j) }
+        return t.malla()
+    }
+
+    /** Perfil girado alrededor de Y: pares (radio, altura). */
+    fun torno(perfil: List<Pair<Float, Float>>, k: Int = 28): Malla {
+        val t = Taller()
+        for (s in perfil.indices) {
+            val (r, y) = perfil[s]; val (ra, ya) = perfil[max(0, s - 1)]; val (rb, yb) = perfil[min(perfil.size - 1, s + 1)]; val nr = yb - ya; val ny = ra - rb
+            for (j in 0 until k) { val g = 2 * PI.toFloat() * j / k; t.p(cos(g) * r, y, sin(g) * r, cos(g) * nr, ny, sin(g) * nr, j / k.toFloat(), s / (perfil.size - 1f)) }
+            if (s > 0) t.coser(s * k, (s - 1) * k, k)
+        }
+        return t.malla()
+    }
+    fun esfera(r: Float) = torno((0..12).map { val g = (it * 15f - 90f) * G; max(cos(g) * r, .001f) to sin(g) * r }, 24)
+    /** Antena: base ancha, cuerpo que se adelgaza y punta redonda. Sale del origen hacia arriba. */
+    fun antena(l: Float, g: Float) = torno(listOf(.01f to -g * .9f, g * .7f to -g * .7f, g to 0f, g * 1.04f to l * .1f, g * 1.04f to l * .17f, g * .9f to l * .185f, g * .88f to l * .2f, g * .86f to l * .6f) + (0..6).map { val q = it * 15f * G; max(cos(q), .002f) * g * .8f to l - g * .8f + sin(q) * g * .8f }, 28)
+    fun cilindro(r: Float, l: Float, b: Float) = torno(listOf(.01f to -l / 2, r - b to -l / 2, r - b * .3f to -l / 2 + b * .3f, r to -l / 2 + b, r to l / 2 - b, r - b * .3f to l / 2 - b * .3f, r - b to l / 2, .01f to l / 2), 28)
+
+    /** Tubo por una curva plana o en el espacio, con puntas redondas. */
+    fun tubo(c: List<FloatArray>, r: Float, k: Int = 14): Malla {
+        val t = Taller(); val n = c.size
+        fun anillo(o: FloatArray, d: FloatArray, rr: Float, inclina: Float, s: Float) {
+            var ux = -d[1]; var uy = d[0]; var uz = 0f; var l = sqrt(ux * ux + uy * uy); if (l < 1e-4f) { ux = 1f; uy = 0f; l = 1f }; ux /= l; uy /= l
+            val wx = d[1] * uz - d[2] * uy; val wy = d[2] * ux - d[0] * uz; val wz = d[0] * uy - d[1] * ux
+            for (j in 0 until k) { val g = 2 * PI.toFloat() * j / k; val a = cos(g); val b = sin(g); val nx = ux * a + wx * b; val ny = uy * a + wy * b; val nz = uz * a + wz * b
+                t.p(o[0] + nx * rr, o[1] + ny * rr, o[2] + nz * rr, nx * (1 - abs(inclina)) + d[0] * inclina, ny * (1 - abs(inclina)) + d[1] * inclina, nz * (1 - abs(inclina)) + d[2] * inclina, s, j / k.toFloat()) }
+        }
+        fun dir(a: FloatArray, b: FloatArray): FloatArray { val x = b[0] - a[0]; val y = b[1] - a[1]; val z = b[2] - a[2]; val l = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6f); return floatArrayOf(x / l, y / l, z / l) }
+        val d0 = dir(c[0], c[1]); val d1 = dir(c[n - 2], c[n - 1]); var anillos = 0
+        fun uno(o: FloatArray, d: FloatArray, rr: Float, inc: Float, s: Float) { anillo(o, d, rr, inc, s); if (anillos > 0) t.coser(anillos * k, (anillos - 1) * k, k); anillos++ }
+        for (q in 4 downTo 1) { val g = q * 22.4f * G; uno(FloatArray(3) { c[0][it] - d0[it] * sin(g) * r }, d0, cos(g) * r, -sin(g), 0f) }
+        for (q in 0 until n) uno(c[q], if (q == 0) d0 else if (q == n - 1) d1 else dir(c[q - 1], c[q + 1]), r, 0f, q / (n - 1f))
+        for (q in 1..4) { val g = q * 22.4f * G; uno(FloatArray(3) { c[n - 1][it] + d1[it] * sin(g) * r }, d1, cos(g) * r, sin(g), 1f) }
+        return t.malla()
+    }
+    fun arco(radio: Float, grueso: Float, desde: Float = 45f, hasta: Float = 135f) = tubo((0..26).map { val g = (desde + (hasta - desde) * it / 26f) * G; floatArrayOf(cos(g) * radio, sin(g) * radio, 0f) }, grueso)
+    /** Casquete de esfera de radio 1 que mira hacia arriba: una onda. */
+    fun casquete(medio: Float) = Taller().run { val k = 36; for (s in 0..10) { val g = medio * s / 10 * G; for (j in 0 until k) { val q = 2 * PI.toFloat() * j / k; p(sin(g) * cos(q), cos(g), sin(g) * sin(q), sin(g) * cos(q), cos(g), sin(g) * sin(q), s / 10f, 0f) }; if (s > 0) coser(s * k, (s - 1) * k, k) }; malla() }
+    fun cuadro() = Taller().run { p(-1f, -1f, 0f, 0f, 0f, 1f, 0f, 0f); p(1f, -1f, 0f, 0f, 0f, 1f, 1f, 0f); p(1f, 1f, 0f, 0f, 0f, 1f, 1f, 1f); p(-1f, 1f, 0f, 0f, 0f, 1f, 0f, 1f); tri(0, 1, 2); tri(0, 2, 3); malla() }
+}
+
+enum class Figura { ADAPTADOR, WIFI, CABLE }
+
+/** Lo que hay que dibujar. Lo cambia la pantalla y lo lee el hilo que pinta. */
+class Estado3D {
+    @Volatile var figura = Figura.ADAPTADOR
+    @Volatile var conectado = false; @Volatile var antenas = false; @Volatile var ondas = AdaptadorOndas.NINGUNA
+    @Volatile var trafico = 0f; @Volatile var nivel = 4
+}
+/** Igual que AdaptadorView.Ondas, sin depender de Android. */
+enum class AdaptadorOndas { NINGUNA, BUSCAR, CONECTAR, EN_LINEA, FALLA }
+
+/** [tipo]: 0 sólida, 1 onda, 2 resplandor, 3 cable con datos. [fantasma]: 1 es solo la silueta. */
+class Pieza(val malla: Int, val m: Mat4, val color: Int, val metal: Float = 0f, val rugoso: Float = .5f, val luz: Float = 0f, val alfa: Float = 1f, val tipo: Int = 0, val fantasma: Float = 0f, val fase: Float = 0f)
+
+class Escena3D {
+    val mallas: List<Malla> = listOf(
+        Formas.caja(62f, 104f, 21f, 9f, 4.5f), Formas.caja(33f, 34f, 12.5f, 2.2f, 1.2f), Formas.caja(28f, 3f, 8f, .8f, .5f), Formas.caja(6f, 6f, 1f, .8f, .3f),
+        Formas.antena(98f, 5.6f), Formas.cilindro(7f, 13f, 1.6f), Formas.esfera(1f), Formas.casquete(40f), Formas.cuadro(),
+        Formas.arco(9f, 2f), Formas.arco(18f, 2f), Formas.tubo((0..20).map { val x = it / 20f; floatArrayOf(-29f + 58f * x, 20f * x * (1 - x), 0f) }, 1.1f, 10),
+        Formas.arco(28f, 5f), Formas.arco(72f, 4.5f), Formas.arco(116f, 4f), Formas.arco(160f, 3.5f),
+        Formas.caja(86f, 128f, 34f, 12f, 5f), Formas.caja(34f, 19f, 22f, 2.5f, 1.2f), Formas.caja(31f, 30f, 25f, 3f, 2f), Formas.caja(2f, 8f, 1.2f, .4f, .3f), Formas.caja(12f, 3f, 9f, 1f, .8f),
+        Formas.tubo((0..30).map { val x = it / 30f; floatArrayOf(-170f + 170f * x, -46f * (1 - x) * (1 - x), -30f * (1 - x) * (1 - x)) }, 6.4f, 18), Formas.caja(16f, 17f, 17f, 5f, 3f),
+        Formas.caja(24f, 4f, 2f, 1f, .6f), Formas.caja(54f, 2.2f, 1.6f, .8f, .4f),
+    )
+    private companion object {
+        const val CUERPO = 0; const val USB = 1; const val LENGUA = 2; const val HOYO = 3; const val ANTENA = 4; const val BISAGRA = 5; const val BOLA = 6; const val ONDA = 7; const val CUADRO = 8
+        const val ICONO1 = 9; const val ICONO2 = 10; const val RANURA = 11; const val ARCO = 12; const val EQUIPO = 16; const val BOCA = 17; const val CLAVIJA = 18; const val PUNTA = 19; const val PESTANA = 20; const val CABLE = 21; const val FUNDA = 22; const val MARCA = 23; const val REJILLA = 24
+        const val VERDE = 0x39D353; const val ROJO = 0xFF7A6B; const val NEGRO = 0x1C211E; const val FILO = 0x2A302C; const val METAL = 0xC3CBC5; const val HUECO = 0x050606; const val ORO = 0xD6B24A
+        const val G = (PI / 180).toFloat()
+    }
+
+    // Lo que se va moviendo
+    private var abierto = 0f; private var vAbierto = 0f; private var cuerpo = 0f; private var fase = 0f; private var entrada = 0f; private var ondaViva = 0f; private var figura: Figura? = null
+    private var entra = 0f; private var vEntra = 0f; private var nivel = 0f; private var antes = AdaptadorOndas.NINGUNA
+    var giro = -.42f; var alza = .16f; private var vGiro = 0f; private var vAlza = 0f; private var suelto = 9f; private var reloj = 0f; var tocando = false
+
+    fun arrastrar(dx: Float, dy: Float, dt: Float) { giro += dx; alza = (alza + dy).coerceIn(-1.1f, 1.1f); if (dt > 0) { vGiro = vGiro * .6f + dx / dt * .4f; vAlza = vAlza * .6f + dy / dt * .4f }; suelto = 0f }
+    fun soltar() { tocando = false; suelto = 0f; vGiro = vGiro.coerceIn(-14f, 14f); vAlza = vAlza.coerceIn(-6f, 6f) }
+    fun vuelta() { vGiro = 11f; suelto = 0f }
+
+    /** true si algo se mueve y hay que seguir pintando a todo. */
+    fun avanzar(dt: Float, e: Estado3D, quieto: Boolean): Boolean {
+        if (figura != e.figura) { figura = e.figura; entra = if (quieto) 1f else 0f; vEntra = 0f }
+        fun va(x: Float, a: Float, r: Float) = if (quieto) a else x + (a - x) * (1 - exp(-dt * r))
+        if (quieto) { abierto = if (e.antenas) 1f else 0f; entra = 1f } else {
+            // Resortes: las antenas se pasan un poquito y regresan
+            vAbierto += ((if (e.antenas) 1f else 0f) - abierto) * 95f * dt - vAbierto * 11f * dt; abierto += vAbierto * dt
+            vEntra += (1f - entra) * 80f * dt - vEntra * 12f * dt; entra += vEntra * dt
+        }
+        cuerpo = va(cuerpo, if (e.conectado) 1f else 0f, 7f); nivel = va(nivel, e.nivel.toFloat(), 6f)
+        val conOndas = e.ondas != AdaptadorOndas.NINGUNA && e.ondas != AdaptadorOndas.FALLA
+        ondaViva = va(ondaViva, if (conOndas) 1f else 0f, 5f); if (conOndas) antes = e.ondas
+        val vel = if (e.figura != Figura.ADAPTADOR) .5f + e.trafico * .8f else when (e.ondas) { AdaptadorOndas.BUSCAR -> .75f; AdaptadorOndas.CONECTAR -> 1.25f; AdaptadorOndas.EN_LINEA -> .28f + e.trafico * .9f; else -> .2f }
+        if (!quieto) { fase += dt * vel; reloj += dt }
+        if (!tocando) {
+            suelto += dt; giro += vGiro * dt; alza = (alza + vAlza * dt).coerceIn(-1.1f, 1.1f); val f = exp(-dt * 2.6f); vGiro *= f; vAlza *= f
+            // Pasado un rato regresa al frente y se mece despacio
+            val k = ((suelto - 1.6f) / 1.5f).coerceIn(0f, 1f); val meta = if (quieto) -.42f else sin(reloj * .55f) * .5f; val vueltas = Math.round((giro - meta) / (2 * PI.toFloat())) * 2 * PI.toFloat()
+            giro += (meta + vueltas - giro) * (1 - exp(-dt * 2.2f * k)); alza += ((if (quieto) .16f else .15f + sin(reloj * .4f) * .06f) - alza) * (1 - exp(-dt * 2.2f * k))
+        }
+        return tocando || abs(vGiro) > .3f || abs(vAbierto) > .02f || abs(vEntra) > .02f || abs(cuerpo - (if (e.conectado) 1f else 0f)) > .02f || (e.figura == Figura.ADAPTADOR && e.ondas != AdaptadorOndas.EN_LINEA && conOndas)
+    }
+
+    fun piezas(e: Estado3D): List<Pieza> {
+        val l = ArrayList<Pieza>(64); val raiz = Mat4().mover(0f, if (e.figura == Figura.ADAPTADOR) -40f else 0f, 0f)
+        when (e.figura) { Figura.ADAPTADOR -> adaptador(l, raiz, e); Figura.WIFI -> wifi(l, raiz); Figura.CABLE -> cable(l, raiz) }
+        return l
+    }
+    private fun latido() = .5f + .5f * sin(fase * 6.283f)
+
+    private fun adaptador(l: ArrayList<Pieza>, raiz: Mat4, e: Estado3D) {
+        // Gira alrededor del centro del cuerpo, un poco más arriba para que las antenas no se salgan
+        val b = raiz.mover(0f, 24f, 0f).girarX(alza).girarY(giro).mover(0f, -24f, 0f); val f = 1f - cuerpo
+        if (cuerpo > .05f && ondaViva > .05f) l += Pieza(CUADRO, raiz.mover(0f, 24f, -60f).escalar(170f), VERDE, alfa = .10f * ondaViva * cuerpo, tipo = 2)
+        l += Pieza(CUERPO, b, NEGRO, 0f, .38f, fantasma = f)
+        l += Pieza(USB, b.mover(0f, -63f, 0f), METAL, 1f, .26f, fantasma = f); l += Pieza(LENGUA, b.mover(0f, -79.4f, 0f).escalar(1f, .7f, 1.05f), HUECO, 0f, .8f, alfa = cuerpo)
+        for (z in intArrayOf(-1, 1)) for (s in intArrayOf(-1, 1)) l += Pieza(HOYO, b.mover(s * 8f, -66f, z * 6f), HUECO, 0f, .8f, alfa = cuerpo)
+        for (z in intArrayOf(-1, 1)) l += Pieza(RANURA, b.mover(0f, 26f, z * 10.4f), HUECO, 0f, .5f, alfa = cuerpo)
+        // Luz y señal, por delante
+        val falla = e.ondas == AdaptadorOndas.FALLA; val viva = if (falla) 1f else if (ondaViva > .02f) (.55f + .45f * sin(fase * 6.283f)) * ondaViva else 0f; val tinta = if (falla) ROJO else VERDE
+        l += Pieza(BOLA, b.mover(0f, 10f, 9.7f).escalar(3.6f, 3.6f, 2f), if (viva > .02f) tinta else 0x101412, 0f, .2f, luz = viva * 2.2f, alfa = cuerpo)
+        if (viva > .02f) l += Pieza(CUADRO, b.mover(0f, 10f, 12.6f).escalar(15f), tinta, alfa = viva * .55f * cuerpo, tipo = 2)
+        l += Pieza(ICONO1, b.mover(0f, -34f, 10.3f).escalar(1f, 1f, .55f), VERDE, 0f, .35f, luz = .75f * cuerpo, fantasma = f); l += Pieza(ICONO2, b.mover(0f, -34f, 10.3f).escalar(1f, 1f, .55f), VERDE, 0f, .35f, luz = .75f * cuerpo, fantasma = f)
+        l += Pieza(BOLA, b.mover(0f, -34f, 10.3f).escalar(3.2f, 3.2f, 1.4f), VERDE, 0f, .35f, luz = .75f * cuerpo, fantasma = f)
+        // Por detrás, la placa de datos
+        for (k in 0..2) l += Pieza(MARCA, b.mover(0f, 8f - k * 9f, -10.4f).escalar(1.4f - k * .25f, .6f, .6f), FILO, 0f, .55f, alfa = cuerpo)
+        // Antenas
+        for (s in intArrayOf(-1, 1)) {
+            val p = b.mover(s * 35f, 40f, 0f); l += Pieza(BISAGRA, p.girarX(90 * G), FILO, 0f, .42f, fantasma = f)
+            val a = p.girarZ(-s * (180 - 152 * abierto) * G); l += Pieza(ANTENA, a, NEGRO, 0f, .44f, fantasma = f)
+            if (ondaViva > .01f && abierto > .05f) for (k in 0..2) {
+                val t = ((fase + k / 3f) % 1f + 1f) % 1f; val barre = if (antes == AdaptadorOndas.BUSCAR) sin(fase * 3.4f + k) * 26f * s * G else 0f
+                l += Pieza(ONDA, a.mover(0f, 98f, 0f).girarZ(-s * 17 * G - barre).escalar(10 + 38 * t), VERDE, alfa = (1 - t) * .95f * ondaViva * abierto.coerceIn(0f, 1f) * cuerpo, tipo = 1)
+            }
+        }
+    }
+
+    private fun wifi(l: ArrayList<Pieza>, raiz: Mat4) {
+        val b = raiz.mover(0f, -70f, 0f).mover(0f, 78f, 0f).girarX(alza * .8f).girarY(giro).mover(0f, -78f, 0f)
+        l += Pieza(CUADRO, raiz.mover(0f, -10f, -70f).escalar(170f), VERDE, alfa = .09f * entra.coerceIn(0f, 1f), tipo = 2)
+        for (k in 0..3) {
+            val si = (nivel - k).coerceIn(0f, 1f); val brillo = sin((fase - k * .22f) * 6.283f) * .5f + .5f; val sale = ((entra * 1.9f - k * .22f)).coerceIn(0f, 1.05f)
+            if (sale > .01f) l += Pieza(ARCO + k, b.mover(0f, 0f, (1 - sale) * -40f).escalar(sale), if (si > .5f) VERDE else FILO, 0f, .3f, luz = si * (.28f + brillo * .55f))
+        }
+        l += Pieza(BOLA, b.escalar(9.5f * entra.coerceAtLeast(.01f)), VERDE, 0f, .25f, luz = .55f + latido() * .6f); l += Pieza(CUADRO, b.mover(0f, 0f, 4f).girarY(-giro).escalar(30f), VERDE, alfa = .4f * entra.coerceIn(0f, 1f), tipo = 2)
+    }
+
+    private fun cable(l: ArrayList<Pieza>, raiz: Mat4) {
+        val b = raiz.mover(8f, 0f, 0f).girarX(alza).girarY(giro * .75f + .30f); val x = 2f - (1f - entra) * 150f
+        l += Pieza(CUADRO, raiz.mover(20f, 0f, -90f).escalar(170f), VERDE, alfa = .08f, tipo = 2)
+        val eq = b.mover(45f, 0f, 0f); l += Pieza(EQUIPO, eq, NEGRO, 0f, .38f)
+        l += Pieza(BOCA, eq.mover(-43f, 0f, 0f).girarZ(90 * G).girarX(90 * G).escalar(1f, 1.6f, .18f).girarX(0f), HUECO, 0f, .7f)
+        for (k in 0..3) l += Pieza(REJILLA, eq.mover(0f, -30f - k * 7f, 17f), HUECO, 0f, .7f)
+        l += Pieza(BOLA, eq.mover(27f, 48f, 16.4f).escalar(3.6f, 3.6f, 2f), VERDE, 0f, .2f, luz = .6f + latido() * 1.6f); l += Pieza(CUADRO, eq.mover(27f, 48f, 19.5f).escalar(15f), VERDE, alfa = .2f + .35f * latido(), tipo = 2)
+        val c = b.mover(x, 0f, 0f); l += Pieza(CLAVIJA, c.mover(-13f, 0f, 0f), 0x55605D, 0f, .18f)
+        for (k in 0..5) l += Pieza(PUNTA, c.mover(-6f, 14.9f, (k - 2.5f) * 3.6f).girarZ(90 * G), ORO, 1f, .25f)
+        l += Pieza(PESTANA, c.mover(-16f, -17.5f, 0f).girarZ(.16f), 0x55605D, 0f, .25f); l += Pieza(FUNDA, c.mover(-33f, 0f, 0f), FILO, 0f, .5f)
+        l += Pieza(CABLE, c.mover(-36f, 0f, 0f), 0x2C332F, 0f, .5f, luz = entra.coerceIn(0f, 1f), tipo = 3, fase = fase)
+    }
+}
+
+object Sombras {
+    const val VERTICE = """
+attribute vec3 aP; attribute vec3 aN; attribute vec2 aU;
+uniform mat4 uM; uniform mat4 uV;
+varying vec3 vP; varying vec3 vN; varying vec2 vU;
+void main() { vec4 p = uM * vec4(aP, 1.0); vP = p.xyz; vN = mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * aN; vU = aU; gl_Position = uV * p; }
+"""
+    /* Un estudio de fotos inventado: caja de luz arriba a la izquierda, tira a la derecha y un filo verde por detrás */
+    const val PIXEL = """
+precision highp float;
+varying vec3 vP; varying vec3 vN; varying vec2 vU;
+uniform vec3 uO; uniform vec3 uC; uniform vec4 uQ; uniform vec4 uE;
+vec3 estudio(vec3 d, float r) {
+  float k = .06 + r * .75;
+  vec3 c = mix(vec3(.012, .015, .014), vec3(.085, .10, .095), smoothstep(-.7, 1., d.y));
+  c += vec3(.30, .33, .32) * smoothstep(-.25, 1., d.z) * (.55 + .45 * smoothstep(-.5, .5, d.y + d.x * .35));
+  c += vec3(1.55, 1.62, 1.58) * smoothstep(.80 - k, .86 + k * .25, dot(d, normalize(vec3(-.55, .62, .60)))) * (1. - r * .55);
+  c += vec3(.75, .85, .82) * smoothstep(.17 + k * .6, .02, abs(d.x - .80)) * smoothstep(-.75, .1, d.y + .3) * step(-.45, d.z) * (1. - r * .6);
+  c += vec3(.05, .42, .12) * smoothstep(.55 - k, 1., dot(d, normalize(vec3(-.75, -.25, -.62)))) * (1. - r * .4);
+  return c;
+}
+void main() {
+  vec3 v = normalize(uO - vP);
+  if (uE.x > 1.5 && uE.x < 2.5) { float q = length(vU * 2. - 1.); float a = pow(max(0., 1. - q), 2.2) * uQ.w; a = max(0., a + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .012 * step(.001, a)); gl_FragColor = vec4(uC * a, a * .25); return; }
+  vec3 n = normalize(vN); if (dot(n, v) < 0.) n = -n;
+  float nv = max(dot(n, v), 0.);
+  if (uE.x > .5 && uE.x < 1.5) { float a = (.10 + .95 * pow(1. - nv, 1.9)) * smoothstep(1., .72, vU.x) * uQ.w; vec3 c = pow(uC, vec3(1. / 2.2)); gl_FragColor = vec4(c * a, a * .5); return; }
+  float r = uQ.y; vec3 f0 = mix(vec3(.045), uC, uQ.x);
+  vec3 luz = vec3(.16, .18, .17) * (.6 + .4 * n.y) + vec3(1.25, 1.28, 1.25) * max(dot(n, normalize(vec3(-.45, .65, .62))), 0.) + vec3(.30, .34, .33) * max(dot(n, normalize(vec3(.8, .1, .5))), 0.);
+  vec3 fr = f0 + (max(vec3(1. - r), f0) - f0) * pow(1. - nv, 5.);
+  vec3 c = uC * luz * (1. - uQ.x) + estudio(reflect(-v, n), r) * fr * (1.35 - uQ.x * .35) + uC * uQ.z * (uE.x > 2.5 ? 0. : 1.);
+  if (uE.x > 2.5) { float p = fract(vU.x * 2.4 - uE.z * 1.2); c += vec3(.04, .65, .09) * pow(smoothstep(.0, .5, p) * smoothstep(1., .5, p), 5.) * uQ.z * 1.4; }
+  c = pow(c / (1. + c * .22), vec3(1. / 2.2)); float a = uQ.w;
+  if (uE.y > .003) { float s = pow(1. - nv, 1.6); vec3 g = mix(vec3(.20, .235, .215), vec3(.34, .42, .37), s); float ga = .10 + .75 * s; c = mix(c * a, g * ga, uE.y); a = mix(a, ga, uE.y); gl_FragColor = vec4(c, a); return; }
+  gl_FragColor = vec4(c * a, a);
+}
+"""
+}

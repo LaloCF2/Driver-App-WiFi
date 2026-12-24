@@ -26,6 +26,7 @@ import com.lalocf.wifidriver.red.Enlace
 import com.lalocf.wifidriver.red.Enlaces
 import com.lalocf.wifidriver.red.Transporte
 import com.lalocf.wifidriver.motor.DriverService
+import com.lalocf.wifidriver.motor.Filtro
 import com.lalocf.wifidriver.motor.Fase
 import com.lalocf.wifidriver.motor.Guardado
 import com.lalocf.wifidriver.motor.Hallazgo
@@ -43,6 +44,9 @@ class MainActivity : Activity(), Anfitrion {
 
     private lateinit var dibujo: AdaptadorView
     private lateinit var redDibujo: RedView
+    private lateinit var escenario: FrameLayout
+    private lateinit var cambio3d: Interruptor3D
+    private var volumen: Vista3D? = null
     private var enModoTel = false
     private var telClave: String? = null
     private lateinit var titulo: TextView
@@ -72,7 +76,7 @@ class MainActivity : Activity(), Anfitrion {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Adaptador.alConectar(intent)      // lo primero: le gana a Android a abrir la memoria
-        guardado = Guardado(this)
+        guardado = Guardado(this); Filtro.iniciar(this)
         armar()
         Motor.escuchar(alCambiar)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && b == null)
@@ -97,7 +101,7 @@ class MainActivity : Activity(), Anfitrion {
         val cm = getSystemService(android.net.ConnectivityManager::class.java)
         runCatching { if (si && !vigilando) { cm.registerDefaultNetworkCallback(redCambios); vigilando = true } else if (!si && vigilando) { cm.unregisterNetworkCallback(redCambios); vigilando = false } }
     }
-    override fun onDestroy() { Motor.dejar(alCambiar); mano.removeCallbacksAndMessages(null); super.onDestroy() }
+    override fun onDestroy() { volumen?.cerrar(); Motor.dejar(alCambiar); mano.removeCallbacksAndMessages(null); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -148,15 +152,20 @@ class MainActivity : Activity(), Anfitrion {
     // ---------- pantalla ----------
     private fun armar() {
         window.setDecorFitsSystemWindowsCompat()
-        val col = columna {
+        val una = columna {
             addView(fila {
                 addView(texto("WiFi Driver", 18f, Color.TEXTO, true), medidas(0, JUSTO, 1f))
                 addView(icono(R.drawable.ic_registro, Color.SUAVE).apply {
                     tocable(0, 24) { abrirRegistro() }; contentDescription = "Ver registro"; setPadding(dp(12), dp(12), dp(12), dp(12))
                 }, medidas(dp(48), dp(48)))
             }, medidas(TODO, JUSTO, izq = dp(20), der = dp(8)))
-            dibujo = AdaptadorView(context); addView(dibujo, medidas(TODO, dp(272)))
-            redDibujo = RedView(context).apply { visibility = View.GONE }; addView(redDibujo, medidas(TODO, dp(272)))
+            dibujo = AdaptadorView(context); redDibujo = RedView(context).apply { visibility = View.GONE }
+            cambio3d = Interruptor3D(context, Ajustes.vista3d) { Ajustes.vista3d = it; cambiarDibujo(it) }
+            escenario = FrameLayout(context).apply {
+                addView(dibujo, FrameLayout.LayoutParams(TODO, TODO)); addView(redDibujo, FrameLayout.LayoutParams(TODO, TODO))
+                addView(cambio3d, FrameLayout.LayoutParams(JUSTO, JUSTO, Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(20) })
+            }
+            addView(escenario, medidas(TODO, dp(272)))
             titulo = texto("", 27f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
             addView(titulo, medidas(TODO, JUSTO, arriba = dp(16), izq = dp(24), der = dp(24)))
             subtitulo = texto("", 16f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }
@@ -166,6 +175,8 @@ class MainActivity : Activity(), Anfitrion {
             }
             addView(barra, medidas(TODO, dp(6), arriba = dp(20), izq = dp(48), der = dp(48)))
             botones = columna(); addView(botones, medidas(TODO, JUSTO, arriba = dp(22), izq = dp(20), der = dp(20)))
+        }
+        val otra = columna {
             datos = columna(); addView(datos, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(20), der = dp(20)))
             consejo = columna {
                 background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(18), dp(14), dp(8), dp(4)); visibility = View.GONE
@@ -181,12 +192,31 @@ class MainActivity : Activity(), Anfitrion {
             addView(cabezaRedes, medidas(TODO, JUSTO, arriba = dp(20), izq = dp(24), der = dp(12)))
             lista = columna(); addView(lista, medidas(TODO, JUSTO, izq = dp(12), der = dp(12)))
         }
-        portada = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(Centrado(context, col)) }
+        portada = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(DosPartes(context, una, otra)) }
         marco = FrameLayout(this).apply { addView(portada) }
         nav = Barra(this, listOf(R.drawable.ic_antena to "Conexión", R.drawable.ic_velocidad to "Velocidad", R.drawable.ic_canales to "Canales", R.drawable.ic_herramientas to "Herramientas", R.drawable.ic_ajustes to "Ajustes")) { ir(it) }
         raiz = FrameLayout(this).apply { setBackgroundColor(Color.FONDO); addView(columna { addView(marco, medidas(TODO, 0, 1f)); addView(nav, medidas(TODO, JUSTO)) }, FrameLayout.LayoutParams(TODO, TODO)) }
         raiz.setOnApplyWindowInsetsListener { _, i -> orillas = i.bordes(); acomodar(); i }
         setContentView(raiz)
+    }
+
+    // ---------- dibujo plano o en volumen ----------
+    private fun enVolumen(): Vista3D? {
+        if (!Ajustes.vista3d) return null
+        return volumen ?: Vista3D(this) { // este equipo no puede con OpenGL
+            Ajustes.vista3d = false; cambio3d.cambiar(false, false); volumen?.let { escenario.removeView(it); it.cerrar() }; volumen = null; telClave = null; pintar()
+            android.widget.Toast.makeText(this, "Este dispositivo no pudo mostrar el 3D", android.widget.Toast.LENGTH_SHORT).show()
+        }.also { volumen = it; escenario.addView(it, 0, FrameLayout.LayoutParams(TODO, TODO)) }
+    }
+    private fun cambiarDibujo(tres: Boolean) {
+        val sale = if (tres) (if (enModoTel) redDibujo else dibujo) else volumen; telClave = null; pintar(); val entra = if (tres) volumen else if (enModoTel) redDibujo else dibujo
+        // Uno se va girando y el otro llega del mismo giro
+        sale?.apply { visibility = View.VISIBLE; animate().cancel(); animate().alpha(0f).scaleX(.72f).setDuration(170).withEndAction { alpha = 1f; scaleX = 1f; mostrarDibujo(enModoTel) }.start() }
+        entra?.apply { animate().cancel(); alpha = 0f; scaleX = .72f; animate().alpha(1f).scaleX(1f).setStartDelay(130).setDuration(320).setInterpolator(android.view.animation.OvershootInterpolator(1.4f)).start() }
+    }
+    private fun mostrarDibujo(tel: Boolean) {
+        val v = enVolumen(); volumen?.visibility = if (v != null) View.VISIBLE else View.GONE
+        dibujo.visibility = if (v == null && !tel) View.VISIBLE else View.GONE; redDibujo.visibility = if (v == null && tel) View.VISIBLE else View.GONE
     }
 
     private fun acomodar() {
@@ -200,12 +230,14 @@ class MainActivity : Activity(), Anfitrion {
     private fun ir(i: Int) {
         if (i == parte) { if (i == 0) portada.smoothScrollTo(0, 0) else secciones[i]?.arriba(); return }
         if (pila.isEmpty()) secciones[parte]?.alOcultar()
-        parte = i; nav.poner(i); marco.removeAllViews()
-        val v: View = if (i == 0) portada else secciones.getOrPut(i) { when (i) { 1 -> VelocidadSeccion(this); 2 -> CanalesSeccion(this, this); 3 -> HerramientasSeccion(this, this); else -> AjustesSeccion(this, this) } }
-        marco.addView(v); acomodar(); (v as? Pagina)?.alMostrar(); v.alpha = 0f; v.animate().alpha(1f).setDuration(180).start()
+        val lado = if (i > parte) 26 else -26; parte = i; nav.poner(i); marco.removeAllViews(); val nueva = i != 0 && i !in secciones
+        val v: View = if (i == 0) portada else secciones.getOrPut(i) { when (i) { 1 -> VelocidadSeccion(this, this); 2 -> CanalesSeccion(this, this); 3 -> HerramientasSeccion(this, this); else -> AjustesSeccion(this, this) } }
+        marco.addView(v); acomodar(); (v as? Pagina)?.alMostrar(); v.deLado(lado); if (nueva) (v as? Pagina)?.cuerpo?.enCascada()
     }
-    override fun abrir(p: Pagina) { aLaVista()?.alOcultar(); pila += p; raiz.addView(p, FrameLayout.LayoutParams(TODO, TODO)); acomodar(); p.entrar(); p.alMostrar() }
-    override fun cerrar() { val p = pila.removeLastOrNull() ?: return; p.alOcultar(); p.salir { raiz.removeView(p) }; ocultarTeclado(); aLaVista()?.alMostrar() }
+    override fun abrir(p: Pagina) { val d = debajo(); aLaVista()?.alOcultar(); pila += p; raiz.addView(p, FrameLayout.LayoutParams(TODO, TODO)); acomodar(); p.deLado(56, 320); p.cuerpo.enCascada(); d.animate().scaleX(.95f).scaleY(.95f).setDuration(300).start(); p.alMostrar() }
+    /** Lo que queda atrás de la página que se abre o se cierra: se aleja y regresa. */
+    private fun debajo(): View = pila.lastOrNull() ?: raiz.getChildAt(0)
+    override fun cerrar() { val p = pila.removeLastOrNull() ?: return; p.alOcultar(); p.salir { raiz.removeView(p) }; debajo().animate().scaleX(1f).scaleY(1f).setDuration(260).start(); ocultarTeclado(); aLaVista()?.alMostrar() }
     override fun registro() = abrirRegistro()
     private fun ocultarTeclado() { getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(raiz.windowToken, 0) }
 
@@ -229,7 +261,7 @@ class MainActivity : Activity(), Anfitrion {
         val tel = if (e.fase == Fase.SIN_ADAPTADOR) Enlaces.leer(this).takeIf { it.transporte == Transporte.WIFI || it.transporte == Transporte.CABLE } else null
         if (tel != null) { pintarTelefono(tel); return }
         if (enModoTel) { enModoTel = false; telClave = null; clavesBotones = ""; ipVista = null; redesVistas = null; botones.removeAllViews(); datos.removeAllViews() }
-        redDibujo.visibility = View.GONE; dibujo.visibility = View.VISIBLE
+        mostrarDibujo(false)
 
         val (t, s) = textos()
         if (titulo.text != t) { titulo.text = t; titulo.entrar() }
@@ -244,7 +276,9 @@ class MainActivity : Activity(), Anfitrion {
             Fase.APAGADO -> if (e.codigo != 0) AdaptadorView.Ondas.FALLA else AdaptadorView.Ondas.NINGUNA
             else -> AdaptadorView.Ondas.NINGUNA
         }
-        dibujo.poner(conectado, conectado && e.fase !in setOf(Fase.SIN_PERMISO, Fase.APAGADO, Fase.CAMBIANDO_MODO, Fase.CARGANDO, Fase.RECUPERANDO), ondas)
+        val antenas = conectado && e.fase !in setOf(Fase.SIN_PERMISO, Fase.APAGADO, Fase.CAMBIANDO_MODO, Fase.CARGANDO, Fase.RECUPERANDO)
+        dibujo.poner(conectado, antenas, ondas)
+        volumen?.estado?.let { it.figura = Figura.ADAPTADOR; it.conectado = conectado; it.antenas = antenas; it.ondas = AdaptadorOndas.valueOf(ondas.name) }
 
         val cargando = e.fase == Fase.CARGANDO
         barra.visibility = if (cargando) View.VISIBLE else View.GONE
@@ -261,7 +295,7 @@ class MainActivity : Activity(), Anfitrion {
 
     private fun pintarTelefono(tel: Enlace) {
         val wifi = tel.transporte == Transporte.WIFI
-        dibujo.visibility = View.GONE; redDibujo.visibility = View.VISIBLE
+        mostrarDibujo(true); volumen?.estado?.let { it.figura = if (wifi) Figura.WIFI else Figura.CABLE; it.nivel = tel.barras; it.trafico = 0f }
         redDibujo.poner(if (wifi) RedView.Clase.WIFI else RedView.Clase.CABLE, tel.barras)
         val clave = "$wifi|${tel.nombre}|${tel.senal}|${tel.velocidadMbps}|${tel.frecuencia}|${tel.generacion}|${tel.ip}|${tel.puerta}|${tel.dns}|${tel.faltaPermiso}"
         if (enModoTel && clave == telClave) return
@@ -379,7 +413,7 @@ class MainActivity : Activity(), Anfitrion {
     }
 
     // ---------- datos en vivo ----------
-    private var vBaja: TextView? = null; private var vSube: TextView? = null; private var vSenal: TextView? = null; private var vTotal: TextView? = null; private var vEnlace: TextView? = null; private var mBaja: TextView? = null; private var mSube: TextView? = null; private var vivo: LineaView? = null
+    private var vBaja: TextView? = null; private var vSube: TextView? = null; private var vSenal: TextView? = null; private var vTotal: TextView? = null; private var vEnlace: TextView? = null; private var mBaja: TextView? = null; private var mSube: TextView? = null; private var vivo: LineaView? = null; private var vAnuncios: TextView? = null
     private var ipVista: Ip? = null
 
     private fun pintarDatos() {
@@ -396,7 +430,7 @@ class MainActivity : Activity(), Anfitrion {
         })
         datos.addView(columna {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
-            addView(LineaView(context, 60, 0f, null, 1f) { if (it < 10) "%.1f Mbps".format(it) else "%.0f Mbps".format(it) }.also { vivo = it }, medidas(TODO, dp(110)))
+            addView(LineaView(context, 60, 0f, null, 1f) { if (it < 10) "%.1f Mbps".format(it) else "%.0f Mbps".format(it) }.also { it.fluida = true; vivo = it }, medidas(TODO, dp(110)))
         }, medidas(TODO, JUSTO, arriba = dp(10)))
         fun renglon(n: String, v: String) = fila {
             setPadding(dp(18), dp(11), dp(18), dp(11)); addView(texto(n, 15f, Color.SUAVE), medidas(0, JUSTO, 1f))
@@ -406,6 +440,7 @@ class MainActivity : Activity(), Anfitrion {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(5), 0, dp(5))
             addView(renglon("Señal", "").also { vSenal = it.findViewWithTag("v") }); addView(renglon("Enlace", "").also { vEnlace = it.findViewWithTag("v") }); addView(renglon("Usado", "").also { vTotal = it.findViewWithTag("v") })
             addView(renglon("Tu dirección", Ip.texto(ip.direccion)))
+            addView(renglon("Anuncios bloqueados hoy", "").also { r -> vAnuncios = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(AnunciosPagina(context, this@MainActivity)) } })
             addView(enlace("Ver toda la información") { abrir(InfoPagina(context, this@MainActivity)) }, medidas(TODO, dp(48)))
         }, medidas(TODO, JUSTO, arriba = dp(10)))
         datos.entrar(); medirYPintar()
@@ -416,7 +451,8 @@ class MainActivity : Activity(), Anfitrion {
     private fun medirYPintar() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) return
         val b = e.bajadaPs; val u = e.subidaPs
-        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f)
+        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.trafico = dibujo.trafico
+        vAnuncios?.text = if (Filtro.anuncios) "%,d".format(java.util.Locale("es", "MX"), Filtro.bloqueadosEn(1)) else "Apagado"
         vivo?.poner(LineaView.Trazo(Historial.subida.ultimos(60), PALETA[0], false), LineaView.Trazo(Historial.bajada.ultimos(60), Color.VERDE))
         val banda = if (e.frecuencia > 3000) "5 GHz" else "2.4 GHz"
         vSenal?.text = if (e.senal < 0) "${e.senal} dBm, $banda" else banda

@@ -52,6 +52,10 @@ class DriverService : VpnService() {
     private var laQuito = false
     private var enPrimerPlano = false
     private var simulador = 0
+    val esSimulador get() = simulador > 0
+    /** Cuántas veces se pidió reiniciar desde Ajustes o el afinador. */
+    @Volatile var reiniciosPedidos = 0
+        private set
     private val reinicios = ArrayDeque<Long>()
 
     private fun cambio(antes: Fase?, f: Fase) {
@@ -79,7 +83,7 @@ class DriverService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this)
+        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this)
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).apply {
@@ -177,7 +181,7 @@ class DriverService : VpnService() {
         val n = fd.detachFd()
         Motor.trabajo.execute { Motor.tunel(n) }
         // Sin esto hay apps que creen que no hay red cuando el Wi-Fi y los datos están apagados
-        mano.postDelayed({ redPropia(ip)?.let { setUnderlyingNetworks(arrayOf(it)) } }, 400)
+        mano.postDelayed({ redPropia(ip)?.let { setUnderlyingNetworks(arrayOf(it)) }; Filtro.revisarDnsPrivado() }, 400)
         mano.postDelayed({ probarInternet() }, 900)
         mano.removeCallbacks(bitacora); mano.postDelayed(bitacora, 30_000)
         mano.removeCallbacks(segundero); mano.post(segundero)
@@ -189,13 +193,13 @@ class DriverService : VpnService() {
     fun rehacerTunel() { val ip = activa ?: return; activa = null; tunel(ip) }
 
     /** Para que tomen efecto los ajustes que el chip solo lee al arrancar. */
-    fun reiniciarPorAjustes() { if (equipo != null || simulador > 0) { Motor.anotar("reinicio pedido desde Ajustes"); recuperar(); reinicios.clear() } }
+    fun reiniciarPorAjustes() { reiniciosPedidos++; if (equipo != null || simulador > 0) { Motor.anotar("reinicio pedido desde Ajustes"); recuperar(); reinicios.clear() } }
 
     private var mb = 0L; private var ms = 0L; private var mt = 0L; private var vuelta = 0
     private val segundero = object : Runnable {
         override fun run() {
             if (activa == null) { mt = 0; Consumo.cerrar(); return }
-            Motor.medir(); val e = Motor.estado; val t = SystemClock.elapsedRealtime()
+            Motor.medir(); Filtro.latido(); val e = Motor.estado; val t = SystemClock.elapsedRealtime()
             if (mt > 0 && e.bajada >= mb && e.subida >= ms) {
                 val d = (t - mt).coerceAtLeast(1); e.bajadaPs = (e.bajada - mb) * 1000 / d; e.subidaPs = (e.subida - ms) * 1000 / d; Consumo.sumar(e.bajada - mb, e.subida - ms)
                 Historial.bajada.mas(e.bajadaPs * 8 / 1e6f); Historial.subida.mas(e.subidaPs * 8 / 1e6f); Historial.senal.mas(if (e.senal < 0) e.senal.toFloat() else Float.NaN); Historial.enlace.mas(e.mbps.toFloat())
@@ -212,7 +216,7 @@ class DriverService : VpnService() {
             if (activa == null) return
             val e = Motor.estado
             Motor.anotar("enlace: ${e.senal} dBm, ${e.enlace.ifEmpty { "sin datos" }}, ${e.bajada / 1_000_000} MB abajo, ${e.subida / 1_000_000} MB arriba")
-            mano.postDelayed(this, 180_000)
+            Filtro.revisarDnsPrivado(); mano.postDelayed(this, 180_000)
         }
     }
 
@@ -249,7 +253,7 @@ class DriverService : VpnService() {
                 Thread.sleep(1500)
             }
             val hayNet = texto.startsWith("Internet funcionando")
-            Motor.enPrincipal { if (activa === para) { Motor.estado.internet = texto; Cortes.reporte(hayNet); Motor.avisar() } }
+            Motor.enPrincipal { if (activa === para) { Motor.estado.internet = texto; Cortes.reporte(hayNet); if (hayNet) Filtro.renovarSiToca(); Motor.avisar() } }
         }
     }
 
@@ -266,17 +270,12 @@ class DriverService : VpnService() {
     private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar() }
 
     /** Guardián: cada rato mira quién hay en la red y avisa si aparece un equipo que no se había visto. */
-    private val avisados = HashSet<String>(); private var baseIntrusos = false
     private val ronda = object : Runnable {
         override fun run() {
             if (activa == null) return
             if (Ajustes.avisarEquipos) Motor.trabajo.execute {
                 val macs = Motor.equipos().lineSequence().filter { '|' in it }.map { it.substringAfter('|') }.toList()
-                Motor.enPrincipal {
-                    if (activa == null) return@enPrincipal
-                    if (!baseIntrusos) { avisados += macs; baseIntrusos = true }
-                    else { val nuevos = macs.filter { it !in avisados }; if (nuevos.isNotEmpty()) { avisados += nuevos; avisarIntrusos(nuevos) } }
-                }
+                Motor.enPrincipal { if (activa != null) Guardian.revisar(Motor.estado.red, macs).let { if (it.isNotEmpty()) avisarIntrusos(it) } }
             }
             mano.postDelayed(this, 300_000)
         }

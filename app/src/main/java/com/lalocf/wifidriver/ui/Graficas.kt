@@ -26,18 +26,21 @@ class LineaView(c: Context, private val largo: Int, private val piso: Float?, pr
     private var trazos: List<Trazo> = emptyList()
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.SUAVE; textSize = c.resources.displayMetrics.scaledDensity * 12f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
     private val ruta = Path(); private var arribaVisto = 0f
-    fun poner(vararg x: Trazo) { trazos = x.toList(); invalidate() }
+    /** Con un dato por segundo, la línea corre pareja en vez de avanzar a brincos. */
+    var fluida = false; private var llego = 0L
+    fun poner(vararg x: Trazo) { trazos = x.toList(); llego = android.os.SystemClock.uptimeMillis(); invalidate() }
 
     override fun onDraw(cv: Canvas) {
-        val izq = 0f; val der = width.toFloat(); val arr = t.textSize + dp(8); val aba = height - dp(4).toFloat()
+        val correr = if (fluida && android.animation.ValueAnimator.areAnimatorsEnabled()) (1f - (android.os.SystemClock.uptimeMillis() - llego) / 1000f).coerceIn(0f, 1f) else 0f
+        val izq = 0f; val ancho = width.toFloat(); val der = ancho * (1 + correr / (largo - 1)); val arr = t.textSize + dp(8); val aba = height - dp(4).toFloat()
         val todos = trazos.flatMap { it.datos.asIterable() }.filter { !it.isNaN() }
         val lo = piso ?: ((todos.minOrNull() ?: 0f) - 2f); val meta = techo ?: max(redondo((todos.maxOrNull() ?: 0f) * 1.1f), minimo)
         // La escala cambia suave para que la línea no brinque
         arribaVisto = if (arribaVisto == 0f || techo != null) meta else arribaVisto + (meta - arribaVisto) * .35f
         val hi = max(arribaVisto, lo + .1f); fun y(v: Float) = aba - (v.coerceIn(lo, hi) - lo) / (hi - lo) * (aba - arr)
         p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.color = Color.LINEA; p.shader = null
-        for (k in 0..2) { val v = lo + (hi - lo) * k / 2; cv.drawLine(izq, y(v), der, y(v), p) }
-        val paso = (der - izq) / (largo - 1)
+        for (k in 0..2) { val v = lo + (hi - lo) * k / 2; cv.drawLine(izq, y(v), ancho, y(v), p) }
+        val paso = ancho / (largo - 1)
         for (s in trazos) {
             val n = s.datos.size; if (n < 2) continue
             var i = 0
@@ -51,7 +54,7 @@ class LineaView(c: Context, private val largo: Int, private val piso: Float?, pr
             }
         }
         cv.drawText(rotulo(meta), 0f, t.textSize * .9f, t)
-        if (kotlin.math.abs(arribaVisto - meta) > meta * .01f && techo == null) postInvalidateOnAnimation()
+        if ((kotlin.math.abs(arribaVisto - meta) > meta * .01f && techo == null) || (correr > 0f && isShown && todos.any { it > hi * .01f })) postInvalidateOnAnimation()
     }
     private fun redondo(v: Float): Float { if (v <= 0) return 1f; val b = Math.pow(10.0, Math.floor(Math.log10(v.toDouble()))).toFloat(); return listOf(1f, 2f, 5f, 10f).first { it * b >= v } * b }
 }

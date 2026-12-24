@@ -1,0 +1,75 @@
+/* Pruebas del filtro: anuncios, conteo por app, freno, bloqueo y corte.
+ * SPDX-License-Identifier: GPL-2.0-only */
+#include "../app/src/main/cpp/filtro.h"
+#include <arpa/inet.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static int fail, preguntas_dueno;
+#define CHECK(c, what) do { int ok_ = (c); printf("%s %s\n", ok_ ? "BIEN " : "FALLA", what); if (!ok_) fail++; } while (0)
+static int dueno(int proto, uint32_t s, int sp, uint32_t d, int dp) { (void)proto; (void)s; (void)d; (void)dp; preguntas_dueno++; return sp >= 40000 ? sp / 1000 * 1000 : -1; }
+static void w16(uint8_t *p, unsigned v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
+static unsigned r16(const uint8_t *p) { return (unsigned)p[0] << 8 | p[1]; }
+static unsigned suma(uint32_t s, const uint8_t *p, size_t n) { for (size_t i = 0; i + 1 < n; i += 2) s += r16(p + i); if (n & 1) s += (uint32_t)p[n - 1] << 8; while (s >> 16) s = (s & 0xffff) + (s >> 16); return s; }
+static uint8_t p[2048], r[FILTRO_RESP]; static size_t rn;
+static size_t ip(int proto, const char *a, const char *b, int sp, int dp, size_t carga) {
+    size_t h = proto == 6 ? 20 : 8, t = 20 + h + carga; memset(p, 0, t); p[0] = 0x45; w16(p + 2, (unsigned)t); p[8] = 64; p[9] = (uint8_t)proto;
+    uint32_t x = inet_addr(a), y = inet_addr(b); memcpy(p + 12, &x, 4); memcpy(p + 16, &y, 4); w16(p + 20, (unsigned)sp); w16(p + 22, (unsigned)dp);
+    if (proto == 6) { p[32] = 0x50; p[33] = 0x10; p[27] = 100; p[31] = 200; } else w16(p + 24, (unsigned)(8 + carga));
+    return t;
+}
+static size_t pregunta(const char *s, int tipo) {
+    size_t t = ip(17, "192.168.50.23", "192.168.50.1", 5353, 53, 12); uint8_t *q = p + 28; q[0] = 0x12; q[1] = 0x34; q[2] = 1; q[5] = 1; q[11] = 1;     /* con EDNS, como Android */
+    size_t k = t; while (*s) { const char *f = strchr(s, '.'); size_t l = f ? (size_t)(f - s) : strlen(s); p[k++] = (uint8_t)l; memcpy(p + k, s, l); k += l; s += l + !!f; }
+    p[k++] = 0; w16(p + k, (unsigned)tipo); w16(p + k + 2, 1); k += 4; memset(p + k, 0, 11); p[k + 2] = 41; k += 11; w16(p + 2, (unsigned)k); w16(p + 24, (unsigned)(k - 20)); return k;
+}
+static bool sale(size_t n) { return filtro_sale(p, n, r, &rn); }
+static bool bloquea(const char *s) { return !sale(pregunta(s, 1)) && rn; }
+static bool ipv4_ok(void) { return rn >= 20 && r16(r + 2) == rn && suma(0, r, 20) == 0xffff && !memcmp(r + 12, p + 16, 4) && !memcmp(r + 16, p + 12, 4); }
+static int64_t *app(int uid) { static int64_t v[256 * FILTRO_CAMPOS]; int k = filtro_apps(v, 256); for (int i = 0; i < k; i++) if (v[i * FILTRO_CAMPOS] == uid) return v + i * FILTRO_CAMPOS; return NULL; }
+static char *archivo(const char *n, size_t *l) { FILE *f = fopen(n, "rb"); if (!f) return NULL; fseek(f, 0, SEEK_END); *l = (size_t)ftell(f); rewind(f); char *b = malloc(*l + 1); *l = fread(b, 1, *l, f); b[*l] = 0; fclose(f); return b; }
+
+int main(int argc, char **argv) {
+    struct filtro_opts o = {true, true, false, 2000, 40000}; filtro_iniciar(dueno); filtro_opciones(&o);
+    static const char l[] = "# nota\n0.0.0.0 0.0.0.0\n127.0.0.1 localhost\n0.0.0.0 ads.ejemplo.com # x\r\n||rastreo.net^\n||otra.net^$third-party\n/regla[0-9]/\nDoble.Com\ndoble.com\n0.0.0.0 a..b\n\nsinpunto\nfinal.mx";
+    CHECK(filtro_lista(l, sizeof l - 1) == 5, "lee la lista en sus tres formatos");
+    CHECK(bloquea("ads.ejemplo.com") && ipv4_ok() && r16(r + 20) == 53 && r16(r + 22) == 5353 && r[28] == 0x12 && r[30] == 0x81 && r[31] == 0x80 && r[35] == 1 && !r[39], "contesta el anuncio con una direccion vacia");
+    CHECK(rn == 28 + 12 + 21 + 16 && !memcmp(r + rn - 4, "\0\0\0\0", 4), "la respuesta mide lo justo");
+    CHECK(bloquea("x.y.ADS.Ejemplo.com") && bloquea("doble.com") && bloquea("final.mx"), "tambien los subdominios y las mayusculas");
+    CHECK(sale(pregunta("ejemplo.com", 1)) && sale(pregunta("noads.ejemplo.com", 1)) && sale(pregunta("com", 1)), "deja pasar lo que no esta en la lista");
+    CHECK(!sale(pregunta("rastreo.net", 28)) && ipv4_ok() && r[35] == 1 && r16(r + rn - 18) == 16, "contesta IPv6 vacio"); CHECK(!sale(pregunta("rastreo.net", 65)) && ipv4_ok() && !r[35], "y a los demas tipos, sin datos");
+    CHECK(bloquea("use-application-dns.net") && (r[31] & 15) == 3 && bloquea("chrome.cloudflare-dns.com"), "Firefox y Chrome regresan al DNS normal");
+    filtro_excepciones("ads.ejemplo.com\n", "molesto.com\n"); CHECK(!bloquea("ads.ejemplo.com") && !bloquea("z.ads.ejemplo.com") && bloquea("www.molesto.com"), "lo que permite o bloquea la persona gana");
+    { int64_t v[4]; filtro_cuentas(v); char b[4000]; filtro_bloqueados(b, sizeof b); CHECK(v[1] == 7 && v[2] == 5 && !strncmp(b, "www.molesto.com|1|0\n", 20) && strstr(b, "rastreo.net|2|") && !strstr(b, "cloudflare"), "lleva la cuenta y los nombres"); filtro_bloqueados(b, 30); CHECK(strlen(b) == 20, "no se pasa del espacio"); }
+    o.anuncios = false; filtro_opciones(&o); CHECK(sale(pregunta("doble.com", 1)), "apagado no toca nada"); CHECK(sale(ip(6, "192.168.50.23", "1.1.1.1", 41000, 853, 0)), "ni el DNS cifrado"); o.anuncios = true; filtro_opciones(&o);
+
+    size_t n = ip(6, "192.168.50.23", "1.1.1.1", 41000, 853, 0); CHECK(!sale(n) && rn == 40 && ipv4_ok() && r[33] == 0x14 && r[27] == 200 && r[31] == 100 && suma(6 + 20, r + 12, 28) == 0xffff, "cierra el DNS cifrado con un RST valido");
+    n = ip(6, "192.168.50.23", "20.0.0.1", 42000, 443, 0); p[33] = 2; p[31] = 0; int antes = preguntas_dueno; CHECK(sale(n) && preguntas_dueno == antes + 1, "pregunta de quien es la conexion"); for (int i = 0; i < 9; i++) { n = ip(6, "192.168.50.23", "20.0.0.1", 42000, 443, 60); sale(n); } CHECK(preguntas_dueno == antes + 1, "solo una vez");
+    n = ip(6, "20.0.0.1", "192.168.50.23", 443, 42000, 1400); for (int i = 0; i < 10; i++) if (!filtro_entra(p, n)) fail++;
+    { int64_t *a = app(42000); CHECK(a && a[1] == 40 + 900 && a[2] == 14400 && a[3] == 1, "cuenta lo que gasta cada app"); }
+    { int u[] = {42000, 43000, 40000}, m[] = {MODO_FRENO, MODO_BLOQUEO, MODO_BLOQUEO}; filtro_reglas(u, m, 3); }
+    int64_t pasaron = 0; for (int i = 0; i < 1000; i++) { n = ip(6, "20.0.0.1", "192.168.50.23", 443, 42000, 1400); if (filtro_entra(p, n)) pasaron += (int64_t)n; usleep(900); }
+    printf("  frenada a 2000 kbps, pasaron %lld KB en un segundo\n", (long long)pasaron / 1000); CHECK(pasaron > 200000 && pasaron < 480000, "frena una app a su tope");
+    n = ip(6, "20.0.0.1", "192.168.50.23", 443, 42000, 0); CHECK(filtro_entra(p, n) && app(42000)[5] > 100, "sin tirar los acuses");
+    n = ip(17, "192.168.50.23", "20.0.0.2", 43000, 5000, 100); CHECK(!sale(n) && rn == 56 && ipv4_ok() && r[20] == 3 && r[21] == 3 && suma(0, r + 20, rn - 20) == 0xffff && !memcmp(r + 28, p, 28), "deja sin internet a una app y le avisa");
+    n = ip(6, "192.168.50.23", "20.0.0.2", 43001, 443, 0); p[33] = 2; CHECK(!sale(n) && rn == 40 && r[31] == 101, "tambien en TCP"); p[33] = 4; CHECK(sale(n), "pero deja salir la despedida");
+    n = ip(6, "192.168.50.23", "20.0.0.3", 40000, 443, 10); CHECK(sale(n), "la propia app nunca se bloquea");
+    n = ip(17, "192.168.50.23", "20.0.0.4", 44000, 443, 500); CHECK(sale(n), "QUIC pasa"); o.sin_quic = true; filtro_opciones(&o); CHECK(!sale(n) && rn, "y se rechaza si la persona lo pide"); o.sin_quic = false; filtro_opciones(&o);
+    for (int i = 0; i < 300; i++) { n = ip(6, "20.0.0.5", "192.168.50.23", 443, 45000, 1400); if (!i) { size_t k = ip(6, "192.168.50.23", "20.0.0.5", 45000, 443, 0); sale(k); ip(17, "192.168.50.23", "20.0.0.6", 45001, 9000, 100); sale(128); n = ip(6, "20.0.0.5", "192.168.50.23", 443, 45000, 1400); } filtro_entra(p, n); size_t k = ip(17, "20.0.0.6", "192.168.50.23", 9000, 45001, 1000); filtro_entra(p, k); usleep(4000); }
+    CHECK(app(45000)[4] > 100000, "mide la velocidad de cada app"); CHECK(filtro_cortar(-1) == 2, "corta las dos descargas pesadas y no el juego");
+    n = ip(6, "192.168.50.23", "20.0.0.5", 45000, 443, 0); CHECK(!sale(n) && rn == 40 && !filtro_entra(p, ip(6, "20.0.0.5", "192.168.50.23", 443, 45000, 1400)), "la app se entera del corte"); CHECK(sale(ip(17, "192.168.50.23", "20.0.0.6", 45001, 9000, 100)), "el juego sigue");
+    CHECK(sale(ip(1, "192.168.50.23", "8.8.8.8", 0, 0, 40)), "el ping no se toca");
+
+    size_t ln; char *b; if (argc > 1 && (b = archivo(argv[1], &ln))) {
+        int k = filtro_lista(b, ln); free(b); printf("  %d nombres en la lista incluida\n", k); filtro_excepciones("", ""); CHECK(k > 40000, "la lista incluida carga");
+        static const char *const bien[] = {"connectivitycheck.gstatic.com", "www.google.com", "youtube.com", "i.ytimg.com", "rr1---sn-abc.googlevideo.com", "whatsapp.net", "g.whatsapp.net", "graph.facebook.com", "instagram.com", "api.telegram.org", "github.com", "raw.githubusercontent.com", "librespeed.org", "firebaseio.com", "lalocf-ports.xubi.org", "firestore.googleapis.com", "fcm.googleapis.com", "play.googleapis.com", "android.clients.google.com", "roblox.com", "epicgames.com", "samsungcloud.com", "netflix.com", "nflxvideo.net", "spotify.com", "tiktokcdn.com", "discord.com", "gamebanana.com", "mercadolibre.com.mx", "bbva.mx", "sat.gob.mx"};
+        int mal = 0; for (size_t i = 0; i < sizeof bien / sizeof *bien; i++) if (bloquea(bien[i])) { printf("  bloquearia %s\n", bien[i]); mal++; } CHECK(!mal, "no bloquea paginas ni apps comunes");
+        CHECK(bloquea("googleads.g.doubleclick.net") && bloquea("pagead2.googlesyndication.com") && bloquea("app-measurement.com"), "bloquea los anuncios mas comunes");
+    }
+    srand(7); for (int i = 0; i < 400000; i++) {        /* basura: que nunca lea ni escriba de mas */
+        size_t t = i & 1 ? pregunta("a.rastreo.net", rand() % 70) : ip(rand() & 1 ? 6 : 17, "192.168.50.23", "20.0.0.9", rand() & 0xffff, rand() % 900, (size_t)(rand() % 60)); for (int k = rand() % 5; k; k--) p[(size_t)rand() % t] = (uint8_t)rand();
+        size_t m = (size_t)rand() % 9 ? t : (size_t)rand() % (t + 1); uint8_t *q = malloc(m ? m : 1); memcpy(q, p, m); size_t x; if (filtro_sale(q, m, r, &x) && x) fail++; if (x > FILTRO_RESP) fail++; filtro_entra(q, m); free(q);
+    }
+    CHECK(1, "aguanta 400000 paquetes con basura"); printf(fail ? "%d FALLAS\n" : "TODO BIEN\n", fail); return !!fail;
+}
