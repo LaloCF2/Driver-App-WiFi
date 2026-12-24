@@ -11,9 +11,13 @@ import com.lalocf.wifidriver.motor.*
 import com.lalocf.wifidriver.red.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import com.lalocf.wifidriver.R
+import android.widget.LinearLayout
 
 private val ES = Locale("es", "MX")
 
@@ -162,24 +166,93 @@ class RutaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Ruta", casa::cerrar) 
 }
 
 // ------------------------------------------------------------------ Equipos en la red
-class EquiposPagina(c: Context, casa: Anfitrion) : Pagina(c, "Equipos en tu red", casa::cerrar) {
+class EquiposPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Equipos en tu red", casa::cerrar) {
     private val l = c.columna(); private val nota: TextView; private val b: TextView; private var buscando = false
-    init { nota = parrafo("", 4); cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(14))); b = c.boton("Buscar otra vez") { buscar() }; cuerpo.addView(b, medidas(TODO, dp(50), arriba = dp(14))); parrafo("Si ves un equipo que no conoces, cambia la contraseña del Wi-Fi en la página del router. Los teléfonos dormidos pueden no aparecer.", 12) }
-    override fun alMostrar() { if (l.childCount == 0) buscar() }
+    private var ultimos: List<Equipo> = emptyList(); private var ipActual: Ip? = null
+    init { nota = parrafo("", 4); cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(14))); b = c.boton("Buscar otra vez") { buscar() }; cuerpo.addView(b, medidas(TODO, dp(50), arriba = dp(14))); parrafo("Toca un equipo para ver todo y poder despertarlo, abrir su página o bloquearlo. Los equipos dormidos pueden no aparecer.", 12) }
+    override fun alMostrar() { if (l.childCount == 0) buscar() else ipActual?.let { pintar(ultimos, it) } }
     private fun buscar() {
         val ip = Motor.estado.ip; if (Motor.estado.fase != Fase.EN_LINEA || ip == null) { nota.text = "Conéctate a una red con el adaptador para ver quién está en ella."; return }
         if (buscando) return
-        buscando = true; nota.text = "Preguntando a toda la red. Tarda unos segundos."; b.text = "Buscando…"
-        thread { Equipos.buscar(context.applicationContext, Ip.texto(ip.puerta)) { e, fin -> post { pintar(e, ip); if (fin) { buscando = false; b.text = "Buscar otra vez" } } } }
+        buscando = true; ipActual = ip; nota.text = "Preguntando a toda la red. Tarda unos segundos."; b.text = "Buscando…"
+        thread { Equipos.buscar(context.applicationContext, Ip.texto(ip.puerta)) { e, fin -> post { ultimos = e; pintar(e, ip); if (fin) { if (!Conocidos.hayHistoria()) { e.forEach { Conocidos.registrar(it.mac) }; Conocidos.marcarHistoria() }; buscando = false; b.text = "Buscar otra vez" } } } }
     }
     private fun pintar(e: List<Equipo>, ip: Ip) {
         nota.text = if (e.isEmpty()) "Ningún equipo contestó. Algunos routers no dejan que se vean entre sí." else "${e.size + 1} equipos, contando este"; l.vaciar()
         l.addView(context.tarjeta {
-            fun uno(n: String, d: String, ms: Float?, col: Int = Color.TEXTO) = context.fila { setPadding(dp(18), dp(10), dp(18), dp(10)); addView(context.columna { addView(context.texto(n, 16f, col, true)); addView(context.texto(d, 14f, Color.SUAVE).apply { setTextIsSelectable(true) }) }, medidas(0, JUSTO, 1f, der = dp(8))); addView(context.texto(ms?.let(::mseg) ?: "", 14f, Color.SUAVE).apply { fontFeatureSettings = "tnum" }) }
-            addView(uno("Este dispositivo", Ip.texto(ip.direccion), null, Color.VERDE))
-            e.forEach { x -> val esRouter = x.ip == Ip.texto(ip.puerta); addView(uno(if (esRouter) "Router" + (x.nombre?.let { " · $it" } ?: "") else x.nombre ?: x.marca ?: if (x.privada) "Teléfono o equipo con dirección privada" else "Equipo", listOfNotNull(x.ip, x.mac, if (x.nombre != null || esRouter) x.marca else null).joinToString(" · "), x.ms)) }
+            addView(renglonEquipo("Este dispositivo", "Tu teléfono · ${Ip.texto(ip.direccion)}", null, Color.VERDE, null))
+            e.forEach { x ->
+                val esRouter = x.ip == Ip.texto(ip.puerta); val etq = Conocidos.etiqueta(x.mac)
+                val nom = etq ?: x.nombre ?: (if (esRouter) "Router" else x.tipo ?: x.marca ?: if (x.privada) "Equipo (dirección privada)" else "Equipo")
+                val sub = listOfNotNull(if (esRouter) "Router" else x.tipo, x.ip).joinToString(" · ")
+                val tag = when { Conocidos.mio(x.mac) -> "Tuyo" to Color.VERDE; Conocidos.hayHistoria() && Conocidos.nuevo(x.mac) -> "Nuevo" to Color.AMBAR; else -> null }
+                addView(renglonEquipo(nom, sub, x.ms, Color.TEXTO, tag) { casa.abrir(EquipoPagina(context, x, ip, casa)) })
+            }
         })
     }
+    private fun renglonEquipo(n: String, d: String, ms: Float?, col: Int, tag: Pair<String, Int>?, tocar: (() -> Unit)? = null) = context.fila {
+        setPadding(dp(18), dp(11), dp(14), dp(11)); if (tocar != null) tocable(0, 12) { tocar() }
+        addView(context.columna { addView(context.texto(n, 16f, col, true)); addView(context.texto(d, 14f, Color.SUAVE)) }, medidas(0, JUSTO, 1f, der = dp(8)))
+        if (tag != null) addView(context.texto(tag.first, 13f, tag.second, true).apply { background = placa(Color.FONDO, dp(8).toFloat()); setPadding(dp(8), dp(3), dp(8), dp(3)) }, medidas(JUSTO, JUSTO, der = dp(8)))
+        addView(context.texto(ms?.let(::mseg) ?: "", 14f, Color.SUAVE).apply { fontFeatureSettings = "tnum" }, medidas(JUSTO, JUSTO))
+        if (tocar != null) addView(context.icono(R.drawable.ic_sigue, Color.SUAVE, 18), medidas(dp(20), dp(20), izq = dp(4)))
+    }
+}
+
+// ------------------------------------------------------------------ Un equipo de la red
+class EquipoPagina(c: Context, private val e: Equipo, private val ip: Ip, private val casa: Anfitrion) : Pagina(c, Conocidos.etiqueta(e.mac) ?: e.nombre ?: e.tipo ?: "Equipo", casa::cerrar) {
+    private val esRouter = e.ip == Ip.texto(ip.puerta); private lateinit var ping: LinearLayout
+    init { Conocidos.registrar(e.mac); armar() }
+    private fun servicio(p: Int) = when (p) { 80, 8080 -> "página web"; 443 -> "web segura"; 22 -> "SSH"; 445, 139 -> "archivos Windows"; 3389 -> "escritorio remoto"; 62078 -> "sincronía Apple"; 9100, 631, 515 -> "impresión"; 554, 8554, 37777 -> "cámara"; 8008, 8009 -> "Chromecast"; 32400 -> "Plex"; 8096 -> "video"; 2049, 548 -> "archivos en red"; 21 -> "FTP"; 23 -> "Telnet"; 5000 -> "servidor"; else -> "$p" }
+    private fun armar() {
+        cuerpo.vaciar()
+        tarjeta(4) {
+            fun x(n: String, v: String?, col: Int = Color.TEXTO) { if (!v.isNullOrEmpty()) addView(context.renglon(n, v, col)) }
+            val etq = Conocidos.etiqueta(e.mac)
+            x("Nombre", etq ?: e.nombre, if (etq != null) Color.VERDE else Color.TEXTO)
+            x("Tipo", if (esRouter) "Router" else e.tipo); x("Modelo", e.modelo)
+            x("IP", e.ip); x("Dirección física (MAC)", e.mac)
+            x("Fabricante", if (e.privada) "Dirección privada del aparato" else e.marca ?: "No está en la lista")
+            x("Servicios abiertos", if (e.puertos.isEmpty()) null else e.puertos.joinToString(", ") { servicio(it) })
+            ping = context.renglon("Respuesta", e.ms?.let(::mseg) ?: "Sin respuesta al ping", if (e.ms != null) colorPing(e.ms) else Color.SUAVE); addView(ping)
+            if (Conocidos.mio(e.mac)) addView(context.renglon("Marca", "Tuyo", Color.VERDE))
+        }
+        val web = when { 443 in e.puertos -> "https://${e.ip}/"; 80 in e.puertos -> "http://${e.ip}/"; 8080 in e.puertos -> "http://${e.ip}:8080/"; else -> null }
+        if (web != null) cuerpo.addView(context.boton("Abrir su página", true) { abrirWeb(context, web) }, medidas(TODO, dp(52), arriba = dp(14)))
+        cuerpo.addView(context.boton("Despertarlo (Wake-on-LAN)") { despertar() }, medidas(TODO, dp(52), arriba = dp(10)))
+        cuerpo.addView(context.boton("Hacer ping") { medirPing() }, medidas(TODO, dp(52), arriba = dp(10)))
+        if (!esRouter) cuerpo.addView(context.boton("Bloquearlo en el router") { bloquear() }, medidas(TODO, dp(52), arriba = dp(10)))
+
+        seccion("De este equipo")
+        tarjeta { addView(context.interruptor("Es mío", "Para reconocerlo y poder despertarlo desde Herramientas.", Conocidos.mio(e.mac)) { Conocidos.ponerMio(e.mac, it) }) }
+        tarjeta(10) {
+            addView(accion("Ponerle un nombre") { renombrar() })
+            addView(accion("Copiar la IP") { copiar(context, "IP", e.ip) })
+            addView(accion("Copiar la MAC") { copiar(context, "MAC", e.mac) })
+            addView(accion("Olvidar lo que sé de él") { Conocidos.olvidar(e.mac); casa.cerrar() })
+        }
+    }
+    private fun accion(t: String, f: () -> Unit) = context.fila { setPadding(dp(18), dp(13), dp(14), dp(13)); minimumHeight = dp(52); tocable(0, 12) { f() }; addView(context.texto(t, 16f, Color.TEXTO), medidas(0, JUSTO, 1f)); addView(context.icono(R.drawable.ic_sigue, Color.SUAVE, 18), medidas(dp(20), dp(20))) }
+    private fun medirPing() {
+        ping.dato.text = "Midiendo…"; ping.dato.setTextColor(Color.SUAVE)
+        thread { val xs = (1..5).map { runCatching { Eco(e.ip).use { it.medir(1000) } }.getOrNull() }; val ok = xs.filterNotNull()
+            post { if (ok.isEmpty()) { ping.dato.text = "Sin respuesta (0 de 5)"; ping.dato.setTextColor(Color.SUAVE) } else { val m = ok.average().toFloat(); ping.dato.text = "${mseg(m)} (${ok.size} de 5)"; ping.dato.setTextColor(colorPing(m)) } } }
+    }
+    private fun despertar() {
+        thread { val ok = Despertar.magico(e.mac, Despertar.difusion(Ip.texto(ip.direccion), ip.prefijo)); post { Toast.makeText(context, if (ok) "Lo mandé despertar. Si no enciende, revisa que esté activado el Wake-on-LAN en ese equipo." else "No se pudo mandar la señal.", Toast.LENGTH_LONG).show() } }
+    }
+    private fun bloquear() {
+        copiar(context, "MAC", e.mac)
+        Hoja(context, "Bloquear en el router") { h ->
+            addView(context.texto("Tu adaptador es un equipo más de la red, así que no puede sacar a otro por su cuenta. Quien manda es el router.\n\nYa copié la MAC ${e.mac}. En la página del router busca \"Control de acceso\", \"Filtrado MAC\" o \"Dispositivos\" y bloquéala ahí: queda fuera aunque esté conectado.", 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.18f) }, medidas(TODO, JUSTO, arriba = dp(6)))
+            if (e.privada) addView(context.texto("Ojo: este aparato usa una dirección que cambia sola, así que el bloqueo puede durar poco.", 14f, Color.AMBAR).apply { setLineSpacing(0f, 1.18f) }, medidas(TODO, JUSTO, arriba = dp(12)))
+            addView(context.boton("Abrir la página del router", true) { abrirWeb(context, "http://${Ip.texto(ip.puerta)}/"); h.dismiss() }, medidas(TODO, dp(52), arriba = dp(16)))
+        }
+    }
+    private fun renombrar() { Hoja(context, "Ponerle un nombre", true) { h ->
+        val campo = context.campo("Como quieras llamarlo", Conocidos.etiqueta(e.mac) ?: ""); addView(campo, medidas(TODO, JUSTO, arriba = dp(14)))
+        addView(context.boton("Guardar", true) { Conocidos.etiquetar(e.mac, campo.text.toString()); h.dismiss(); armar() }, medidas(TODO, dp(52), arriba = dp(16)))
+    } }
 }
 
 // ------------------------------------------------------------------ Datos usados
@@ -255,4 +328,42 @@ class AppsPagina(c: Context, casa: Anfitrion) : Pagina(c, "Apps que no usan el a
             post { l.vaciar(); l.addView(c.tarjeta { a.forEach { (p, n, ic) -> val f = c.interruptor(n, "", p in Ajustes.fuera) { si -> Ajustes.fuera = if (si) Ajustes.fuera + p else Ajustes.fuera - p; cambio = true } as android.widget.LinearLayout; if (ic != null) f.addView(android.widget.ImageView(c).apply { setImageDrawable(ic) }, 0, medidas(dp(32), dp(32), der = dp(14))); addView(f) } }) } }
     }
     override fun alOcultar() { if (cambio) { cambio = false; DriverService.actual?.rehacerTunel() } }
+}
+
+// ------------------------------------------------------------------ Cortes de internet
+class CortesPagina(c: Context, casa: Anfitrion) : Pagina(c, "Cortes de internet", casa::cerrar) {
+    private val fmt = SimpleDateFormat("d MMM, HH:mm", ES)
+    init { armar() }
+    override fun alMostrar() { cuerpo.vaciar(); armar() }
+    private fun armar() {
+        val on = Cortes.vigilando()
+        parrafo(if (on) "El adaptador revisa el internet cada minuto y anota cuándo se cae, aunque la app esté cerrada." else "Conéctate con el adaptador para que empiece a vigilar el internet.", 4)
+        val arriba = Cortes.arriba(); val abajo = Cortes.abajo(); val total = arriba + abajo
+        tarjeta(10) {
+            addView(context.renglon("Estado ahora", if (!on) "Sin vigilar" else if (Cortes.caido) "Sin internet" else "Con internet", if (!on) Color.SUAVE else if (Cortes.caido) Color.ROJO else Color.VERDE))
+            if (total > 0) { val pct = arriba * 100.0 / total; addView(context.renglon("Tiempo con internet", "%.1f %%".format(pct), if (pct >= 99) Color.VERDE else if (pct >= 95) Color.AMBAR else Color.ROJO)); addView(context.renglon("Vigilado en total", tiempo(total))); if (abajo > 0) addView(context.renglon("Sin internet en total", tiempo(abajo), Color.AMBAR)) }
+        }
+        val ev = Cortes.eventos()
+        seccion(if (ev.isEmpty()) "Sin cortes" else "Cortes recientes")
+        if (ev.isEmpty()) parrafo("No se ha caído desde que lo vigila.")
+        else tarjeta { ev.forEach { x -> val dur = if (x[1] == 0L) -1L else (x[1] - x[0]) / 1000; addView(context.renglon(fmt.format(Date(x[0])), if (dur < 0) "sigue caído" else tiempo(dur.coerceAtLeast(1)), if (dur < 0) Color.ROJO else Color.TEXTO)) } }
+        if (ev.isNotEmpty() || total > 0) cuerpo.addView(context.boton("Borrar el historial") { Cortes.borrar(); cuerpo.vaciar(); armar() }, medidas(TODO, dp(50), arriba = dp(14)))
+    }
+}
+
+// ------------------------------------------------------------------ Despertar equipos (Wake-on-LAN)
+class DespertarPagina(c: Context, casa: Anfitrion) : Pagina(c, "Despertar equipos", casa::cerrar) {
+    init { armar() }
+    override fun alMostrar() { cuerpo.vaciar(); armar() }
+    private fun armar() {
+        parrafo("Wake-on-LAN enciende una computadora dormida mandándole una señal por la red. Actívalo primero en ese equipo (en la BIOS y en su tarjeta de red); por cable funciona mejor.", 4)
+        val ip = Motor.estado.ip; val mios = Conocidos.mios()
+        if (mios.isEmpty()) { parrafo("Marca un equipo como tuyo en \"Equipos en tu red\" y aparecerá aquí para despertarlo con un toque, aunque esté apagado.", 10); return }
+        tarjeta(6) { mios.forEach { mac -> val n = Conocidos.etiqueta(mac) ?: mac
+            addView(context.fila { setPadding(dp(18), dp(10), dp(12), dp(10)); minimumHeight = dp(56)
+                addView(context.columna { addView(context.texto(n, 16f, Color.TEXTO, true)); addView(context.texto(mac, 13f, Color.SUAVE)) }, medidas(0, JUSTO, 1f, der = dp(8)))
+                addView(context.enlace("Despertar") { if (ip == null) Toast.makeText(context, "Conéctate con el adaptador para despertarlo.", Toast.LENGTH_SHORT).show() else thread { val ok = Despertar.magico(mac, Despertar.difusion(Ip.texto(ip.direccion), ip.prefijo)); post { Toast.makeText(context, if (ok) "Señal enviada a $n." else "No se pudo.", Toast.LENGTH_SHORT).show() } } })
+            }) } }
+        if (ip == null) parrafo("Ahora mismo no estás conectado con el adaptador, así que no puede mandar la señal.", 10, Color.AMBAR)
+    }
 }

@@ -160,6 +160,7 @@ class CanalesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Canal
     }.toFloat() }
 }
 fun abrirWeb(c: Context, u: String) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }.onFailure { Toast.makeText(c, "No hay navegador para abrirlo", Toast.LENGTH_SHORT).show() } }
+fun copiar(c: Context, etiqueta: String, texto: String) { runCatching { (c.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(etiqueta, texto)); Toast.makeText(c, "Copiado: $texto", Toast.LENGTH_SHORT).show() } }
 
 // ------------------------------------------------------------------ Herramientas
 class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Herramientas") {
@@ -176,7 +177,9 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             addView(c.opcion(R.drawable.ic_ruta, "Ruta", "Por dónde pasan tus datos y dónde se atoran", ir { RutaPagina(c, casa) }))
         }
         tarjeta(12) {
-            addView(c.opcion(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado a tu Wi-Fi", ir { EquiposPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado: nombre, tipo y qué ofrece", ir { EquiposPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", ir { DespertarPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_pulso, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", ir { CortesPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", ir { ConsumoPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_registro, "Registro", "Lo que hace la app por dentro, por si algo falla") { casa.registro() })
         }

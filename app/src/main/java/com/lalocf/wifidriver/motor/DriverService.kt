@@ -79,7 +79,7 @@ class DriverService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this)
+        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this)
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -179,6 +179,7 @@ class DriverService : VpnService() {
         mano.postDelayed({ probarInternet() }, 900)
         mano.removeCallbacks(bitacora); mano.postDelayed(bitacora, 30_000)
         mano.removeCallbacks(segundero); mano.post(segundero)
+        Cortes.empezar(); mano.removeCallbacks(vigia); mano.postDelayed(vigia, 60_000)
     }
 
     /** Cambió el DNS, el MTU o las apps: se hace de nuevo la VPN y el Wi-Fi ni se entera. */
@@ -244,7 +245,8 @@ class DriverService : VpnService() {
                 if (r.getOrNull() != null) { texto = "La red pide iniciar sesión en una página"; break }
                 Thread.sleep(1500)
             }
-            Motor.enPrincipal { if (activa === para) { Motor.estado.internet = texto; Motor.avisar() } }
+            val hayNet = texto.startsWith("Internet funcionando")
+            Motor.enPrincipal { if (activa === para) { Motor.estado.internet = texto; Cortes.reporte(hayNet); Motor.avisar() } }
         }
     }
 
@@ -258,7 +260,20 @@ class DriverService : VpnService() {
         try { con.claimInterface(e.interfaz, true); Motor.anotar("reinicio del adaptador: ${f(con, e)}") } finally { con.close() }
     }
 
-    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null }
+    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); Cortes.pausar() }
+
+    /** Revisa el internet cada minuto y le avisa a [Cortes], para saber cuándo y por cuánto se cayó. */
+    private val vigia = object : Runnable {
+        override fun run() {
+            val para = activa ?: return
+            thread(name = "vigia") { val ok = chequeo204(para); Motor.enPrincipal { if (activa === para) Cortes.reporte(ok) } }
+            mano.postDelayed(this, 60_000)
+        }
+    }
+    private fun chequeo204(para: Ip): Boolean = runCatching {
+        val red = redPropia(para); val u = URL("https://connectivitycheck.gstatic.com/generate_204")
+        ((red?.openConnection(u) ?: u.openConnection()) as HttpURLConnection).run { connectTimeout = 4000; readTimeout = 4000; useCaches = false; instanceFollowRedirects = false; try { responseCode == 204 } finally { disconnect() } }
+    }.getOrDefault(false)
 
     /** El driver se detuvo solo. */
     private fun seApago() {
