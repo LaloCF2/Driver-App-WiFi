@@ -38,10 +38,10 @@ def atras(): sh("input keyevent BACK"); time.sleep(.7)
 def herramienta(t): tocar("Herramientas"); time.sleep(.4); return tocar(t)
 def copia():
     tocar("Ajustes"); time.sleep(.8); foto("40-ajustes"); bajar(); foto("41-ajustes2"); bajar(2); foto("42-ajustes3")
-    tocar("Redes guardadas"); time.sleep(.8); foto("43-contrasenas"); tocar("Hacer una copia"); time.sleep(1); sh("input text clave99"); foto("44-clave"); tocar("Hacer la copia"); time.sleep(4); foto("45-compartir")
+    tocar("Redes guardadas"); time.sleep(.8); foto("43-contrasenas"); tocar("Hacer una copia"); time.sleep(1); sh("input text clave99"); foto("44-clave"); tocar("Hacer la copia"); ver("contrasenas.wifidriver", 40); time.sleep(1); foto("45-compartir")
     sh("mkdir -p /sdcard/Download"); open("/tmp/copia", "wb").write(adb("exec-out", "run-as", APP, "cat", "cache/contrasenas.wifidriver", bin=True)); adb("push", "/tmp/copia", "/sdcard/Download/contrasenas.wifidriver"); atras(); time.sleep(1)
     revisar(open("/tmp/copia", "rb").read(4) == b"WFD1" and b"secreto123" not in open("/tmp/copia", "rb").read(), "la copia sale cifrada")
-    tocar("Olvidar"); time.sleep(1); revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); sh("input text clave99"); time.sleep(.5); tocar("Traer contraseñas"); revisar(ver("Olvidar", 10), "la copia regresa las contraseñas"); foto("47-traida"); atras()
+    tocar("Olvidar"); time.sleep(1); revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); sh("input text clave99"); time.sleep(.5); tocar("Traer contraseñas"); time.sleep(.5); foto("46b-clave"); revisar(ver("Olvidar", 40), "la copia regresa las contraseñas"); foto("47-traida"); atras()
 RAPIDO = os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo de la copia
 def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
 
