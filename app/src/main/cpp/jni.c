@@ -107,7 +107,7 @@ JNIEXPORT jint F(nativeStart)(JNIEnv *e, jobject self, jint fd, jint in_data, ji
         struct drv_ops o = {NULL, usbfs_tx, asset, on_log, on_state, on_progress, on_scan, on_ip, on_packet}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg};
         
 #ifdef SIMULADOR
-        simulated = in_data < 0; if (simulated) { o.usb_tx = sim_tx; r = drv_start(&o, dw); if (!r && sim_start(fd)) { drv_stop(false); r = -1; } } else
+        simulated = in_data < 0; if (simulated) { o.usb_tx = sim_tx; r = sim_start(fd); if (!r && (r = drv_start(&o, dw))) sim_stop(); } else
 #endif
         { r = usbfs_start(fd, &ep); if (!r) r = drv_start(&o, dw); }
         if (r) { usbfs_stop(); (*e)->DeleteGlobalRef(e, cb); (*e)->DeleteGlobalRef(e, am_ref); cb = NULL; am_ref = NULL; }
