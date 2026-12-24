@@ -1,6 +1,7 @@
 package com.lalocf.wifidriver
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -70,6 +71,7 @@ class MainActivity : Activity() {
         }
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag") // antes de Android 13 no existe ese aviso
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         guardado = Guardado(this)
@@ -192,7 +194,7 @@ class MainActivity : Activity() {
                     tocable(0, 24) { abrirRegistro() }; contentDescription = "Ver registro"; setPadding(dp(12), dp(12), dp(12), dp(12))
                 }, medidas(dp(48), dp(48)))
             }, medidas(TODO, JUSTO, izq = dp(20), der = dp(8)))
-            dibujo = AdaptadorView(context); addView(dibujo, medidas(TODO, dp(250)))
+            dibujo = AdaptadorView(context); addView(dibujo, medidas(TODO, dp(272)))
             titulo = texto("", 27f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
             addView(titulo, medidas(TODO, JUSTO, arriba = dp(16), izq = dp(24), der = dp(24)))
             subtitulo = texto("", 16f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }

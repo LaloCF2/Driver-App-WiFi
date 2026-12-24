@@ -139,7 +139,9 @@ def on_ip(p):
         if dst == bytes([10, 99, 0, 1]): threading.Thread(target=flood).start(); return
         if dst == bytes([10, 99, 0, 2]): gtk[2] = os.urandom(16); state["step"] = 5; eapol(0x1382, bytes(32), gtk_kde(2), True); return
         if dst == bytes([10, 99, 0, 3]): disc(4); return
-        frame(MAC, GWMAC, 0x800, ip4(dst, src, 1, b"\0" + body[1:]))
+        r = bytearray(b"\0" + body[1:]); r[2:4] = b"\0\0"; r += bytes(len(r) % 2)     # la suma cambia porque cambia el tipo
+        s = sum(struct.unpack(f">{len(r) // 2}H", r)); s = (s & 0xffff) + (s >> 16); s += s >> 16; struct.pack_into(">H", r, 2, ~s & 0xffff)
+        frame(MAC, GWMAC, 0x800, ip4(dst, src, 1, bytes(r)[:len(body)]))
 def flood():
     """3000 paquetes: revueltos dentro de la ventana, unos en A-MSDU y con el contador dando la vuelta"""
     rnd = random.Random(7); pk = [ip4(GW, LEASE, 253, struct.pack("<I", i) + bytes(i % 1400)) for i in range(3000)]; units = []; i = 0

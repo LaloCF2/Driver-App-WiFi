@@ -82,7 +82,7 @@ class AdaptadorView(c: Context) : View(c) {
         val vel = when (ondas) { Ondas.BUSCAR -> .75f; Ondas.CONECTAR -> 1.25f; Ondas.EN_LINEA -> .28f + trafico * .9f; else -> 0f }
         if (!quieto) fase += dt * vel
 
-        val u = min(width / 300f, height / 230f)          // unidad de dibujo
+        val u = min(width / 300f, height / 272f)          // unidad de dibujo
         val cx = width / 2f; val base = height - 18 * u
         val an = 62 * u; val al = 104 * u                  // cuerpo
         val abajo = base - 26 * u; val arriba = abajo - al
@@ -145,7 +145,7 @@ class AdaptadorView(c: Context) : View(c) {
         linea.pathEffect = null; linea.shader = null
         for (k in 0..2) {
             val t = ((fase + k / 3f) % 1f + 1f) % 1f
-            val radio = (10 + 58 * t) * u
+            val radio = (10 + 38 * t) * u
             r.set(x - radio, y - radio, x + radio, y + radio)
             linea.color = conAlfa(Color.VERDE, (1 - t) * .85f * entrada * abierto.coerceIn(0f, 1f)); linea.strokeWidth = (3.4f - 1.8f * t) * u
             val centro = if (lado > 0) -45f else -135f

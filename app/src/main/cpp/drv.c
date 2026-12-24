@@ -105,6 +105,9 @@ void aic_log(int level, const char *fmt, ...) {
     char b[400]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
     for (size_t n = strlen(b); n && (b[n - 1] == '\n' || b[n - 1] == '\r' || b[n - 1] == ' ');) b[--n] = 0;
     if (level == LOGERROR && (!strncmp(b, "patch_tbl:", 10) || !strncmp(b, "misc_ram", 8))) level = LOGDEBUG;   /* no son errores */
+    /* Tablas de potencia: cientos de lineas que siempre dicen lo mismo y tapan lo importante del registro */
+    static const char *const ruido[] = {"rwnx_plat_nvram_set_value", "get_userconfig_", "rwnx_send_txpwr_"};
+    for (size_t i = 0; i < sizeof ruido / sizeof *ruido; i++) if (level != LOGERROR && !strncmp(b, ruido[i], strlen(ruido[i]))) return;
     if (b[0] && ops.log) ops.log(ops.ctx, level, b);
 }
 static void set_state(int st, int code, const char *detail) {
