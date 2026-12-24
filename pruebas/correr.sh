@@ -8,7 +8,7 @@ printf '#include "rx_hdr_extract.h"\n#include <stdio.h>\nint main(void){printf("
 $CC -I$C/shim -I$C/vendor "$O/t.c" -o "$O/t" 2>/dev/null; V=$("$O/t")
 bad=0
 echo "=== wpa3"; $CC $F sae.c $C/sae.c $C/crypto.c -o "$O/sae" && "$O/sae" || bad=1
-echo "=== filtro"; $CC $F filtro.c $C/filtro.c -lpthread -o "$O/filtro" && "$O/filtro" ../app/src/main/assets/anuncios.txt || bad=1
+echo "=== filtro"; $CC $F filtro.c $C/filtro.c $C/net.c -lpthread -o "$O/filtro" && "$O/filtro" ../app/src/main/assets/anuncios.txt || bad=1
 for caso in "u02 normal" "h arranque" "u01 arranque" "u02 trabado" "mudo mudo"; do
   set -- $caso; echo "=== chip $1, prueba $2"
   python3 chip_simulado.py "$O/s" ../app/src/main/assets/fw $C/vendor/lmac_msg.h $1 $V & P=$!

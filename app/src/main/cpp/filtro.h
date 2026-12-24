@@ -13,13 +13,14 @@ struct filtro_opts {
     int freno_kbps;         /* tope de cada app frenada */
     int uid_propio;         /* esta app nunca se bloquea */
 };
-/* Pregunta de que app es una conexion nueva. -1 si no se sabe. Se llama sin candados puestos */
-typedef int (*filtro_dueno)(int proto, uint32_t sip, int sport, uint32_t dip, int dport);
+/* Pregunta de que app es una conexion nueva. -1 si no se sabe. Direcciones de 4 o 16 bytes. Se llama sin candados puestos */
+typedef int (*filtro_dueno)(int proto, int largo, const uint8_t *sip, int sport, const uint8_t *dip, int dport);
 
 void filtro_iniciar(filtro_dueno f);
 void filtro_opciones(const struct filtro_opts *o);
 /* Un nombre por renglon; acepta formato hosts y ||nombre^. Devuelve cuantos quedaron */
-int filtro_lista(const char *texto, size_t n);
+enum { LISTA_ANUNCIOS = 0, LISTA_PELIGRO, LISTA_APUESTAS, LISTA_ADULTO, LISTAS, LISTA_PROPIA = LISTAS };
+int filtro_lista(int cual, const char *texto, size_t n);       /* n = 0: la quita */
 /* Lo que la persona permitio o bloqueo a mano: gana sobre la lista */
 void filtro_excepciones(const char *permitidos, const char *bloqueados);
 void filtro_reglas(const int *uid, const int *modo, int n);
@@ -30,7 +31,13 @@ bool filtro_sale(const uint8_t *p, size_t n, uint8_t resp[FILTRO_RESP], size_t *
 bool filtro_entra(const uint8_t *p, size_t n);
 /* Corta las conexiones de una app, o con uid < 0 las que estan descargando fuerte. Devuelve cuantas */
 int filtro_cortar(int uid);
-enum { FILTRO_CAMPOS = 6 };     /* uid, subida, bajada, conexiones activas, bytes por segundo, paquetes tirados */
+enum { FILTRO_CAMPOS = 7 };     /* uid, subida, bajada, conexiones activas, bytes por segundo, paquetes tirados, paquetes de juego o llamada por segundo */
 int filtro_apps(int64_t *v, int max);
+/* Mientras se juega, todo lo que no sea de estas apps comparte un tope. kbps 0: sin tope */
+void filtro_juego(const int *uid, int n, int kbps);
+/* Tope de todo lo pesado, para que nunca se forme fila en el router. 0: sin tope */
+void filtro_fila(int baja_kbps, int sube_kbps);
+/* Con quien habla una app: lineas nombre|subida|bajada|hace cuantos segundos|1 si esta en alguna lista, de mas a menos */
+void filtro_destinos(int uid, char *out, size_t cap);
 void filtro_cuentas(int64_t v[4]);              /* preguntas, bloqueadas, nombres en la lista, conexiones cortadas */
-void filtro_bloqueados(char *out, size_t cap);  /* lineas nombre|veces|hace cuantos segundos, lo mas nuevo primero */
+void filtro_bloqueados(char *out, size_t cap);  /* lineas nombre|veces|hace cuantos segundos|lista, lo mas nuevo primero */
