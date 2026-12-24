@@ -57,13 +57,14 @@ sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity"); revisar(ver("Conecta
 if not RAPIDO:
     # --- Sin adaptador: las pruebas miden el internet del propio teléfono
     tocar("Velocidad"); time.sleep(.6); foto("20-velocidad"); tocar("Empezar prueba"); time.sleep(14); foto("21-midiendo")
-    revisar(ver("Para qué te alcanza", 70), "la prueba de velocidad termina con servidores reales"); time.sleep(.6); foto("22-velocidad-lista"); bajar(); foto("23-velocidad-abajo")
+    revisar(ver("Empezar prueba", 70) and ver("Ping mientras descargas", 5), "la prueba de velocidad termina con servidores reales"); time.sleep(.6); foto("22-velocidad-lista"); bajar(); foto("23-velocidad-abajo")
     herramienta("Ping para juegos"); revisar(ver("Medir otra vez", 60), "mide las zonas de juego"); foto("24-juegos"); atras()
     herramienta("DNS más rápido"); revisar(ver("Comparar otra vez", 60), "compara los DNS"); foto("25-dns"); atras()
     herramienta("Ping en vivo"); time.sleep(5); foto("26-ping-sin-adaptador"); atras(); foto("27-herramientas"); tocar("Conexión")
 sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); time.sleep(.5); foto("2-cargando")
-revisar(ver("Casa Lalo", 40), "carga el firmware y lista las redes")
-if fallas: di("sin redes no tiene caso seguir"); diario.close(); sys.exit(1); time.sleep(1.2); foto("3-redes")
+hay = ver("Casa Lalo", 40); revisar(hay, "carga el firmware y lista las redes")
+if not hay: di("sin redes no tiene caso seguir"); diario.close(); sys.exit(1)
+time.sleep(1.2); foto("3-redes")
 tocar("Casa Lalo"); time.sleep(1); foto("4-contrasena"); sh("input text malamala1"); tocar("Conectar")
 revisar(ver("Connection request", 10), "Android pide el permiso de VPN"); foto("5-permiso-vpn"); tocar("OK")
 revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal"); foto("6-contrasena-mal")
