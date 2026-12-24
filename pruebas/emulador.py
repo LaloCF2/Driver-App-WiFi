@@ -34,6 +34,8 @@ C = "app/src/main/cpp"; open("/tmp/t.c", "w").write('#include "rx_hdr_extract.h"
 subprocess.check_call(["gcc", f"-I{C}/shim", f"-I{C}/vendor", "/tmp/t.c", "-o", "/tmp/t"]); v = subprocess.check_output(["/tmp/t"]).decode().split()
 def bajar(n=1):
     for _ in range(n): sh("input swipe 540 1700 540 700 250"); time.sleep(.5)
+def subir():
+    for _ in range(2): sh("input swipe 540 700 540 2000 200"); time.sleep(.4)
 def atras(): sh("input keyevent BACK"); time.sleep(.7)
 def herramienta(t): tocar("Herramientas"); time.sleep(.4); return tocar(t)
 def clave(t):
@@ -93,14 +95,14 @@ try: sim.wait(10)
 except Exception: sim.kill()
 revisar(sim.returncode == 0, "el simulador no tuvo quejas")
 sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); revisar(ver("Conectado a Casa Lalo", 40), "la segunda vez se conecta sola")
-sh("ping -c 3 -i 0.3 -s 1200 192.168.50.1"); revisar(ver("WiFi 6, 40 MHz, 286 Mbps", 10), "muestra la velocidad WiFi 6 del enlace"); foto("13-enlace")
+sh("ping -c 3 -i 0.3 -s 1200 192.168.50.1"); bajar(); revisar(ver("WiFi 6, 40 MHz, 286 Mbps", 10), "muestra la velocidad WiFi 6 del enlace"); foto("13-enlace"); subir()
 sh("ping -c 1 -W 1 10.99.0.4"); revisar(ver("Reiniciando el adaptador", 45), "nota que el chip se trabo y lo reinicia"); foto("14-reiniciando"); sh("input keyevent HOME")
 try: sim.wait(15)
 except Exception: sim.kill()
 sim = simular(); fin = time.time() + 75; volvio = False
 while time.time() < fin and not volvio: volvio = " 0% packet loss" in sh("ping -c 1 -W 1 192.168.50.1")
 revisar(volvio, "vuelve a dar internet sola, sin abrir la app"); sh(f"am start -n {APP}/.MainActivity"); revisar(ver("Conectado a Casa Lalo", 10), "y al abrirla sigue conectada"); foto("15-recuperada")
-tocar("Ajustes"); time.sleep(.6); bajar(); tocar("20 MHz"); sh("input swipe 540 700 540 2000 200"); sh("input swipe 540 700 540 2000 200"); revisar(ver("Reiniciar ahora", 5), "avisa que falta reiniciar"); foto("49-reiniciar"); tocar("Reiniciar ahora"); time.sleep(1.5)
+tocar("Ajustes"); time.sleep(.6); subir(); tocar("20 MHz"); time.sleep(.5); subir(); revisar(ver("Reiniciar ahora", 5), "avisa que falta reiniciar"); foto("49-reiniciar"); tocar("Reiniciar ahora"); time.sleep(1.5)
 try: sim.wait(15)
 except Exception: sim.kill()
 sim = simular(); tocar("Conexión"); revisar(ver("Conectado a Casa Lalo", 60), "se reinicia con los ajustes nuevos y se reconecta")
