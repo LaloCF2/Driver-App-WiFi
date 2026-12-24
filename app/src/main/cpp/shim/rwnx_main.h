@@ -8,6 +8,7 @@
 #ifndef AIC_SHIM_RWNX_MAIN_H
 #define AIC_SHIM_RWNX_MAIN_H
 
+#include <linux/types.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -46,7 +47,9 @@ typedef int gfp_t;
 #endif
 #define KERNEL_VERSION(a, b, c) (((a) << 16) + ((b) << 8) + (c))
 #define LINUX_VERSION_CODE KERNEL_VERSION(6, 8, 0)
+#ifndef __bitwise
 #define __bitwise
+#endif
 #define ETH_ALEN 6
 #define GFP_KERNEL 0
 #define GFP_ATOMIC 0
