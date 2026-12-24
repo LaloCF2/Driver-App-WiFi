@@ -55,7 +55,11 @@ def copia():
 RAPIDO = os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo de la copia
 def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
 
-sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity"); revisar(ver("Conecta tu adaptador"), "abre sin adaptador"); time.sleep(1); foto("1-sin-adaptador")
+sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity")
+telMode = ver("Revisar mi conexión", 10)
+revisar(telMode or ver("Conecta tu adaptador", 4), "sin adaptador, muestra la red del teléfono o pide el adaptador"); time.sleep(1); foto("1-sin-adaptador")
+if telMode:
+    tocar("Revisar mi conexión"); revisar(ver("Internet", 10) and ver("Estabilidad", 3), "abre el diagnóstico de la conexión"); time.sleep(2); foto("1b-diagnostico"); atras()
 if not RAPIDO:
     # --- Sin adaptador: las pruebas miden el internet del propio teléfono
     tocar("Velocidad"); time.sleep(.6); foto("20-velocidad"); tocar("Empezar prueba"); time.sleep(14); foto("21-midiendo")
@@ -109,7 +113,7 @@ tocar("Ajustes"); time.sleep(.6); subir(); tocar("20 MHz"); time.sleep(.5); subi
 try: sim.wait(15)
 except Exception: sim.kill()
 sim = simular(); tocar("Conexión"); revisar(ver("Conectado a Casa Lalo", 60), "se reinicia con los ajustes nuevos y se reconecta")
-sim.kill(); revisar(ver("Conecta tu adaptador", 10), "nota si lo desconectan de golpe")
+sim.kill(); revisar(ver("Conecta tu adaptador", 10) or ver("Revisar mi conexión", 3), "nota si lo desconectan de golpe")
 sh("wm size 2560x1600"); sh("wm density 240"); sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); ver("Conectado a Casa Lalo", 40); time.sleep(2); foto("12-tablet"); tocar("Canales"); time.sleep(1.5); foto("50-tablet-canales"); tocar("Ajustes"); time.sleep(1); foto("51-tablet-ajustes"); sim.kill(); sh("wm size reset"); sh("wm density reset")
 log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:])
 revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")

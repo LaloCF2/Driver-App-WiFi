@@ -162,11 +162,36 @@ class CanalesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Canal
 fun abrirWeb(c: Context, u: String) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }.onFailure { Toast.makeText(c, "No hay navegador para abrirlo", Toast.LENGTH_SHORT).show() } }
 fun copiar(c: Context, etiqueta: String, texto: String) { runCatching { (c.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(etiqueta, texto)); Toast.makeText(c, "Copiado: $texto", Toast.LENGTH_SHORT).show() } }
 
+/** Un resumen de la red en texto, para guardar o mandar. */
+fun reporte(c: Context) {
+    val e = Motor.estado; val sb = StringBuilder()
+    val f = SimpleDateFormat("d MMM yyyy, h:mm a", ES)
+    sb.append("Reporte de red · WiFi Driver\n").append(f.format(Date())).append("\n\n")
+    sb.append("Saliendo por: ").append(Web.redActual(c)).append("\n")
+    if (e.fase == Fase.EN_LINEA) {
+        sb.append("Red: ").append(e.red).append("\n")
+        if (e.enlace.isNotEmpty()) sb.append("Enlace: ").append(e.enlace).append("\n")
+        if (e.senal < 0) sb.append("Señal: ").append(e.senal).append(" dBm\n")
+        e.ip?.let { sb.append("IP: ").append(Ip.texto(it.direccion)).append(" · Router: ").append(Ip.texto(it.puerta)).append("\n") }
+        e.internet?.let { sb.append("Internet: ").append(it).append("\n") }
+    } else {
+        val n = Enlaces.leer(c)
+        if (n.transporte == Transporte.WIFI) { sb.append("Wi-Fi: ").append(n.nombre ?: "(sin permiso de nombre)").append("\n"); if (n.senal < 0) sb.append("Señal: ").append(n.senal).append(" dBm\n"); if (n.velocidadMbps > 0) sb.append("Enlace: ").append(n.velocidadMbps).append(" Mbps\n"); if (n.frecuencia > 0) sb.append("Banda: ").append(n.banda).append(" · canal ").append(n.canal).append("\n") }
+        n.ip?.let { sb.append("IP: ").append(it).append(n.puerta?.let { g -> " · Router: $g" } ?: "").append("\n") }
+        if (n.dns.isNotEmpty()) sb.append("DNS: ").append(n.dns.joinToString(", ")).append("\n")
+    }
+    Resultado.guardados().firstOrNull()?.let { sb.append("\nÚltima prueba de velocidad:\n  Bajada ").append(mbps(it.bajada)).append(" Mbps · Subida ").append(mbps(it.subida)).append(" Mbps · Ping ").append(mseg(it.ping)).append("\n") }
+    val arriba = Cortes.arriba(); val abajo = Cortes.abajo()
+    if (arriba + abajo > 0) { sb.append("\nVigilancia de internet:\n  ").append("%.1f%% del tiempo con internet".format(arriba * 100.0 / (arriba + abajo))).append(if (abajo > 0) " · ${tiempo(abajo)} sin internet" else "").append("\n") }
+    runCatching { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, sb.toString()).putExtra(Intent.EXTRA_SUBJECT, "Reporte de red"), "Compartir el reporte")) }
+}
+
 // ------------------------------------------------------------------ Herramientas
 class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Herramientas") {
     init {
         fun ir(p: () -> Pagina): () -> Unit = { casa.abrir(p()) }
         tarjeta(4) {
+            addView(c.opcion(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", ir { DiagnosticoPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", ir { InfoPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", ir { SenalPagina(c, casa) }))
         }
@@ -181,6 +206,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             addView(c.opcion(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", ir { DespertarPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_pulso, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", ir { CortesPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", ir { ConsumoPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_registro, "Compartir un reporte", "Un resumen de tu red para guardar o mandar") { reporte(c) })
             addView(c.opcion(R.drawable.ic_registro, "Registro", "Lo que hace la app por dentro, por si algo falla") { casa.registro() })
         }
     }
@@ -220,6 +246,7 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
         }
         seccion("Internet")
         tarjeta {
+            addView(c.interruptor("Bloquear anuncios y rastreadores", "Filtra el tráfico basura con el DNS de AdGuard. Las páginas abren más limpias y gastan menos datos.", Ajustes.bloquearAnuncios) { Ajustes.bloquearAnuncios = it; tunel(); alMostrar() })
             addView(c.opcion(R.drawable.ic_mundo, "DNS", Ajustes.listaDns[Ajustes.dns].let { it.nombre + if (it.a.isEmpty()) "" else " · ${it.a}" }) { elegirDns() })
             addView(c.opcion(R.drawable.ic_apps, "Apps que no usan el adaptador", Ajustes.fuera.size.let { if (it == 0) "Todas lo usan" else "$it van por el internet del teléfono" }) { casa.abrir(AppsPagina(c, casa)) })
             addView(c.eleccion("Tamaño de paquete (MTU)", "Déjalo en automático. Bájalo solo si algunas páginas no terminan de cargar.", listOf("Auto", "1492", "1420", "1280"), listOf(0, 1492, 1420, 1280).indexOf(Ajustes.mtu)) { Ajustes.mtu = listOf(0, 1492, 1420, 1280)[it]; tunel() })
@@ -231,7 +258,10 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
             addView(c.opcion(R.drawable.ic_llave, "Redes guardadas", g.todas().size.let { if (it == 1) "1 contraseña" else "$it contraseñas" }) { casa.abrir(ContrasenasPagina(c, casa)) })
         }
         seccion("App")
-        tarjeta { addView(c.interruptor("Velocidad en la notificación", "Muestra cuánto baja y sube en este momento.", Ajustes.velocidadEnAviso) { Ajustes.velocidadEnAviso = it }) }
+        tarjeta {
+            addView(c.interruptor("Avisarme de equipos nuevos", "Mientras usas el adaptador, te aviso si se conecta un aparato que no había visto.", Ajustes.avisarEquipos) { Ajustes.avisarEquipos = it })
+            addView(c.interruptor("Velocidad en la notificación", "Muestra cuánto baja y sube en este momento.", Ajustes.velocidadEnAviso) { Ajustes.velocidadEnAviso = it })
+        }
         parrafo("WiFi Driver ${c.packageManager.getPackageInfo(c.packageName, 0).versionName}, por LaloCF. Software libre (GPL-2.0), basado en el driver de AICSemi para Linux.", 20).textSize = 13f
         cuerpo.addView(c.enlace("Ver el código") { abrirWeb(c, "https://github.com/LaloCF2/Driver-App-WiFi") }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, medidas(JUSTO, dp(48))); revisar()
     }

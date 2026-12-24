@@ -82,8 +82,10 @@ class DriverService : VpnService() {
         actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this)
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CANAL, "Adaptador en uso", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        getSystemService(NotificationManager::class.java).apply {
+            createNotificationChannel(NotificationChannel(CANAL, "Adaptador en uso", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            createNotificationChannel(NotificationChannel(INTRUSOS, "Equipos nuevos en la red", NotificationManager.IMPORTANCE_DEFAULT))
+        }
         Motor.escuchar(alCambiar)
         Motor.alCambiarRed = { tunel(it) }
         Motor.alApagarse = { seApago() }
@@ -180,6 +182,7 @@ class DriverService : VpnService() {
         mano.removeCallbacks(bitacora); mano.postDelayed(bitacora, 30_000)
         mano.removeCallbacks(segundero); mano.post(segundero)
         Cortes.empezar(); mano.removeCallbacks(vigia); mano.postDelayed(vigia, 60_000)
+        mano.removeCallbacks(ronda); mano.postDelayed(ronda, 40_000)
     }
 
     /** Cambió el DNS, el MTU o las apps: se hace de nuevo la VPN y el Wi-Fi ni se entera. */
@@ -260,7 +263,29 @@ class DriverService : VpnService() {
         try { con.claimInterface(e.interfaz, true); Motor.anotar("reinicio del adaptador: ${f(con, e)}") } finally { con.close() }
     }
 
-    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); Cortes.pausar() }
+    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar() }
+
+    /** Guardián: cada rato mira quién hay en la red y avisa si aparece un equipo que no se había visto. */
+    private val avisados = HashSet<String>(); private var baseIntrusos = false
+    private val ronda = object : Runnable {
+        override fun run() {
+            if (activa == null) return
+            if (Ajustes.avisarEquipos) Motor.trabajo.execute {
+                val macs = Motor.equipos().lineSequence().filter { '|' in it }.map { it.substringAfter('|') }.toList()
+                Motor.enPrincipal {
+                    if (activa == null) return@enPrincipal
+                    if (!baseIntrusos) { avisados += macs; baseIntrusos = true }
+                    else { val nuevos = macs.filter { it !in avisados }; if (nuevos.isNotEmpty()) { avisados += nuevos; avisarIntrusos(nuevos) } }
+                }
+            }
+            mano.postDelayed(this, 300_000)
+        }
+    }
+    private fun avisarIntrusos(nuevos: List<String>) {
+        val titulo = if (nuevos.size == 1) "Un equipo nuevo se conectó a tu red" else "${nuevos.size} equipos nuevos se conectaron a tu red"
+        val n = Notification.Builder(this, INTRUSOS).setSmallIcon(R.drawable.ic_equipos).setContentTitle(titulo).setContentText("Toca para ver quién es").setAutoCancel(true).setContentIntent(abrirApp()).setColor(0xFFF5B83D.toInt()).build()
+        getSystemService(NotificationManager::class.java).notify(2, n)
+    }
 
     /** Revisa el internet cada minuto y le avisa a [Cortes], para saber cuándo y por cuánto se cayó. */
     private val vigia = object : Runnable {
@@ -381,6 +406,7 @@ class DriverService : VpnService() {
 
     companion object {
         const val CANAL = "driver"
+        const val INTRUSOS = "intrusos"
         const val PARAR = "parar"
         const val SIMULADOR = "simulador"
         const val SIN_VPN = 100

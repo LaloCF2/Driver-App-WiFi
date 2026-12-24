@@ -33,6 +33,12 @@ object Ajustes {
     var fuera: Set<String> get() = p.getStringSet("fuera", emptySet())?.toSet() ?: emptySet(); set(v) = p.edit().putStringSet("fuera", v).apply()
     // Solo de la app
     var velocidadEnAviso get() = b("aviso", true); set(v) = pon("aviso", v)
+    var avisarEquipos get() = b("avisarEquipos", true); set(v) = pon("avisarEquipos", v)
+    /** Índice de AdGuard en [listaDns], el DNS que quita anuncios. */
+    val idxAdGuard get() = listaDns.indexOfFirst { it.a == "94.140.14.14" }
+    var bloquearAnuncios: Boolean
+        get() = dns == idxAdGuard
+        set(v) { dns = if (v) idxAdGuard else if (dns == idxAdGuard) 0 else dns }
     var hostPing: String get() = p.getString("hostPing", "") ?: ""; set(v) = p.edit().putString("hostPing", v).apply()
     var pruebas: String get() = p.getString("pruebas", "[]") ?: "[]"; set(v) = p.edit().putString("pruebas", v).apply()
 

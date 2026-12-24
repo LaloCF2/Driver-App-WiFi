@@ -22,6 +22,9 @@ import com.lalocf.wifidriver.motor.Ajustes
 import com.lalocf.wifidriver.motor.Consumo
 import com.lalocf.wifidriver.motor.Historial
 import com.lalocf.wifidriver.red.Respaldo
+import com.lalocf.wifidriver.red.Enlace
+import com.lalocf.wifidriver.red.Enlaces
+import com.lalocf.wifidriver.red.Transporte
 import com.lalocf.wifidriver.motor.DriverService
 import com.lalocf.wifidriver.motor.Fase
 import com.lalocf.wifidriver.motor.Guardado
@@ -39,6 +42,9 @@ class MainActivity : Activity(), Anfitrion {
     private val mano = Handler(Looper.getMainLooper())
 
     private lateinit var dibujo: AdaptadorView
+    private lateinit var redDibujo: RedView
+    private var enModoTel = false
+    private var telClave: String? = null
     private lateinit var titulo: TextView
     private lateinit var subtitulo: TextView
     private lateinit var barra: ProgressBar
@@ -77,8 +83,20 @@ class MainActivity : Activity(), Anfitrion {
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (!Adaptador.alConectar(i) && !simulador(i)) mano.postDelayed({ Adaptador.revisar(false) }, 300) }
-    override fun onStart() { super.onStart(); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); aLaVista()?.alMostrar(); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
-    override fun onStop() { Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); super.onStop() }
+    override fun onStart() { super.onStart(); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); aLaVista()?.alMostrar(); telClave = null; pintar(); vigilarRed(true); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
+    override fun onStop() { Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); vigilarRed(false); super.onStop() }
+
+    private var vigilando = false
+    private val redCambios = object : android.net.ConnectivityManager.NetworkCallback() {
+        private fun refresca() { mano.post { if (enModoTel || Motor.estado.fase == Fase.SIN_ADAPTADOR) { telClave = null; pintar() } } }
+        override fun onAvailable(n: android.net.Network) = refresca()
+        override fun onLost(n: android.net.Network) = refresca()
+        override fun onCapabilitiesChanged(n: android.net.Network, c: android.net.NetworkCapabilities) = refresca()
+    }
+    private fun vigilarRed(si: Boolean) {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        runCatching { if (si && !vigilando) { cm.registerDefaultNetworkCallback(redCambios); vigilando = true } else if (!si && vigilando) { cm.unregisterNetworkCallback(redCambios); vigilando = false } }
+    }
     override fun onDestroy() { Motor.dejar(alCambiar); mano.removeCallbacksAndMessages(null); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
@@ -138,6 +156,7 @@ class MainActivity : Activity(), Anfitrion {
                 }, medidas(dp(48), dp(48)))
             }, medidas(TODO, JUSTO, izq = dp(20), der = dp(8)))
             dibujo = AdaptadorView(context); addView(dibujo, medidas(TODO, dp(272)))
+            redDibujo = RedView(context).apply { visibility = View.GONE }; addView(redDibujo, medidas(TODO, dp(272)))
             titulo = texto("", 27f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
             addView(titulo, medidas(TODO, JUSTO, arriba = dp(16), izq = dp(24), der = dp(24)))
             subtitulo = texto("", 16f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }
@@ -207,6 +226,11 @@ class MainActivity : Activity(), Anfitrion {
     private fun pintar() {
         val e = Motor.estado
 
+        val tel = if (e.fase == Fase.SIN_ADAPTADOR) Enlaces.leer(this).takeIf { it.transporte == Transporte.WIFI || it.transporte == Transporte.CABLE } else null
+        if (tel != null) { pintarTelefono(tel); return }
+        if (enModoTel) { enModoTel = false; telClave = null; clavesBotones = ""; ipVista = null; redesVistas = null; botones.removeAllViews(); datos.removeAllViews() }
+        redDibujo.visibility = View.GONE; dibujo.visibility = View.VISIBLE
+
         val (t, s) = textos()
         if (titulo.text != t) { titulo.text = t; titulo.entrar() }
         if (subtitulo.text != s) subtitulo.text = s
@@ -233,6 +257,56 @@ class MainActivity : Activity(), Anfitrion {
         lista.visibility = cabezaRedes.visibility
         cabezaRedes.findViewWithTag<View>("buscar").visibility = if (e.fase == Fase.BUSCANDO) View.INVISIBLE else View.VISIBLE
         if (redesVistas !== e.redes) { redesVistas = e.redes; pintarRedes(e.redes) }
+    }
+
+    private fun pintarTelefono(tel: Enlace) {
+        val wifi = tel.transporte == Transporte.WIFI
+        dibujo.visibility = View.GONE; redDibujo.visibility = View.VISIBLE
+        redDibujo.poner(if (wifi) RedView.Clase.WIFI else RedView.Clase.CABLE, tel.barras)
+        val clave = "$wifi|${tel.nombre}|${tel.senal}|${tel.velocidadMbps}|${tel.frecuencia}|${tel.generacion}|${tel.ip}|${tel.puerta}|${tel.dns}|${tel.faltaPermiso}"
+        if (enModoTel && clave == telClave) return
+        enModoTel = true; telClave = clave
+
+        val t = if (wifi) (tel.nombre ?: "Wi-Fi del teléfono") else "Cable de red"
+        if (titulo.text != t) { titulo.text = t; titulo.entrar() }
+        subtitulo.text = "Tu teléfono está en esta red. Conecta el adaptador para administrarla a fondo."
+        subtitulo.setTextColor(Color.SUAVE)
+        barra.visibility = View.GONE; consejo.visibility = View.GONE; cabezaRedes.visibility = View.GONE; lista.visibility = View.GONE
+
+        clavesBotones = "tel"; botones.removeAllViews()
+        botones.addView(texto("Revisar mi conexión", 17f, Color.VERDE_TINTA, true).apply {
+            gravity = Gravity.CENTER; tocable(Color.VERDE, 27, 0, 0x33000000) { abrir(DiagnosticoPagina(context, this@MainActivity)) }
+        }, medidas(TODO, dp(54), abajo = dp(10)))
+
+        ipVista = null; datos.removeAllViews()
+        fun renglon(n: String, v: String) = fila { setPadding(dp(18), dp(11), dp(18), dp(11)); addView(texto(n, 15f, Color.SUAVE), medidas(0, JUSTO, 1f, der = dp(10))); addView(texto(v, 15f).apply { fontFeatureSettings = "tnum"; setTextIsSelectable(true) }) }
+        datos.addView(columna {
+            background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(5), 0, dp(5))
+            if (wifi) {
+                addView(renglon("Señal", if (tel.senal < 0) "${tel.barras} de 4 · ${tel.senal} dBm" else "${tel.barras} de 4"))
+                if (tel.velocidadMbps > 0) addView(renglon("Enlace", "${tel.velocidadMbps} Mbps" + if (tel.generacion > 0) " · WiFi ${tel.generacion}" else ""))
+                if (tel.frecuencia > 0) addView(renglon("Banda y canal", "${tel.banda} · canal ${tel.canal}"))
+                if (tel.faltaPermiso) addView(fila { setPadding(dp(18), dp(11), dp(18), dp(11)); minimumHeight = dp(48); tocable(0, 12) { pedirUbicacion() }; addView(texto("Ver el nombre de la red", 15f, Color.VERDE), medidas(0, JUSTO, 1f)); addView(icono(R.drawable.ic_sigue, Color.SUAVE, 18)) })
+            } else {
+                addView(renglon("Tipo", "Cable de red (Ethernet)"))
+                if (tel.velocidadMbps > 0) addView(renglon("Enlace", "${tel.velocidadMbps} Mbps"))
+            }
+            tel.ip?.let { addView(renglon("Tu dirección", it)) }
+            tel.puerta?.let { addView(renglon("Puerta de enlace", it)) }
+            if (tel.dns.isNotEmpty()) addView(renglon("DNS", tel.dns.joinToString(", ")))
+            tel.puerta?.let { addView(enlace("Abrir la página del router") { abrirWeb(context, "http://$it/") }, medidas(TODO, dp(48))) }
+        }, medidas(TODO, JUSTO, arriba = dp(10)))
+        datos.entrar(); aLaVista()?.alCambiar()
+    }
+
+    private fun pedirUbicacion() {
+        val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
+        if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(p), 2) else pintar()
+    }
+
+    override fun onRequestPermissionsResult(codigo: Int, permisos: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(codigo, permisos, r)
+        if (codigo == 2) { telClave = null; pintar() }
     }
 
     private fun textos(): Pair<String, String> {

@@ -18,6 +18,7 @@ import kotlin.concurrent.thread
 import kotlin.math.abs
 import com.lalocf.wifidriver.R
 import android.widget.LinearLayout
+import android.os.SystemClock
 
 private val ES = Locale("es", "MX")
 
@@ -349,6 +350,89 @@ class CortesPagina(c: Context, casa: Anfitrion) : Pagina(c, "Cortes de internet"
         else tarjeta { ev.forEach { x -> val dur = if (x[1] == 0L) -1L else (x[1] - x[0]) / 1000; addView(context.renglon(fmt.format(Date(x[0])), if (dur < 0) "sigue caído" else tiempo(dur.coerceAtLeast(1)), if (dur < 0) Color.ROJO else Color.TEXTO)) } }
         if (ev.isNotEmpty() || total > 0) cuerpo.addView(context.boton("Borrar el historial") { Cortes.borrar(); cuerpo.vaciar(); armar() }, medidas(TODO, dp(50), arriba = dp(14)))
     }
+}
+
+// ------------------------------------------------------------------ Revisar mi conexión (diagnóstico)
+class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi conexión", casa::cerrar) {
+    private val rNet: LinearLayout; private val rEst: LinearLayout; private val rDns: LinearLayout
+    private val resumen = c.columna(); private val boton: TextView; private var corriendo = false; private var primera = true
+    private val candidatos = listOf("Cloudflare" to "1.1.1.1", "Google" to "8.8.8.8", "AdGuard (quita anuncios)" to "94.140.14.14", "Quad9" to "9.9.9.9")
+
+    init {
+        parrafo("Reviso tu internet de punta a punta: si hay salida, qué tan estable va y si el DNS te está frenando.", 4)
+        rNet = c.renglon("Internet", "—", Color.SUAVE); rEst = c.renglon("Estabilidad", "—", Color.SUAVE); rDns = c.renglon("DNS", "—", Color.SUAVE)
+        tarjeta(10) { addView(rNet); addView(rEst); addView(rDns) }
+        boton = c.boton("Revisar") { if (!corriendo) revisar() }; cuerpo.addView(boton, medidas(TODO, dp(52), arriba = dp(14)))
+        cuerpo.addView(resumen, medidas(TODO, JUSTO, arriba = dp(8)))
+    }
+    override fun alMostrar() { if (primera) { primera = false; revisar() } }
+
+    private fun fijo(r: LinearLayout, v: String, col: Int) { r.dato.text = v; r.dato.setTextColor(col) }
+
+    private fun revisar() {
+        corriendo = true; boton.text = "Revisando…"; resumen.vaciar()
+        fijo(rNet, "Midiendo…", Color.SUAVE); fijo(rEst, "—", Color.SUAVE); fijo(rDns, "—", Color.SUAVE)
+        thread {
+            val (net, netMs) = internet()
+            post { fijo(rNet, when (net) { 0 -> "Hay internet · ${netMs} ms"; 1 -> "Pide iniciar sesión"; else -> "Sin salida" }, if (net == 0) Color.VERDE else if (net == 1) Color.AMBAR else Color.ROJO); fijo(rEst, "Midiendo…", Color.SUAVE) }
+            val (prom, jitter, perdida) = estabilidad()
+            post { fijo(rEst, if (prom == null) "Sin respuesta" else "${mseg(prom)} · variación ${mseg(jitter)} · ${perdida}% perdido", if (prom == null || perdida > 10) Color.ROJO else if (jitter > 30 || perdida > 0) Color.AMBAR else Color.VERDE); fijo(rDns, "Midiendo…", Color.SUAVE) }
+            val (actual, mejor) = revisarDns()
+            post {
+                fijo(rDns, if (mejor == null) "No contestó" else "tú ${actual?.let { mseg(it) } ?: "—"} · mejor ${mseg(mejor.second)} (${mejor.first.first})", if (actual == null && mejor == null) Color.ROJO else Color.VERDE)
+                armarResumen(net, prom, jitter, perdida, actual, mejor); corriendo = false; boton.text = "Revisar otra vez"
+            }
+        }
+    }
+
+    /** 0 hay internet, 1 portal cautivo, 2 nada. Segundo valor: ms. */
+    private fun internet(): Pair<Int, Long> {
+        val t = SystemClock.elapsedRealtime()
+        val r = runCatching { (java.net.URL("https://connectivitycheck.gstatic.com/generate_204").openConnection() as java.net.HttpURLConnection).run { connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = false; useCaches = false; try { responseCode } finally { disconnect() } } }.getOrNull()
+        val ms = SystemClock.elapsedRealtime() - t
+        return when (r) { 204 -> 0 to ms; null -> 2 to ms; else -> 1 to ms }
+    }
+    private fun estabilidad(): Triple<Float?, Float, Int> {
+        var ok = (1..10).mapNotNull { runCatching { Eco("1.1.1.1").use { it.medir(1200) } }.getOrNull() }
+        if (ok.isEmpty()) ok = (1..10).mapNotNull { Sondas.tcp("1.1.1.1", 443, 1500) }
+        val perdida = (10 - ok.size) * 10
+        val prom = if (ok.isEmpty()) null else ok.average().toFloat()
+        val jitter = if (ok.size > 1) ok.zipWithNext { a, b -> abs(a - b) }.average().toFloat() else 0f
+        return Triple(prom, jitter, perdida)
+    }
+    private fun revisarDns(): Pair<Float?, Pair<Pair<String, String>, Float>?> {
+        val actuales = Motor.estado.ip?.let { listOf(Ip.texto(it.dns1), Ip.texto(it.dns2)) }?.filter { it != "0.0.0.0" }
+            ?: Enlaces.leer(context).let { listOfNotNull(it.puerta) + it.dns }
+        val actual = actuales.firstNotNullOfOrNull { Sondas.dns(it).first }
+        val medido = candidatos.mapNotNull { cns -> Sondas.dns(cns.second).first?.let { cns to it } }
+        return actual to medido.minByOrNull { it.second }
+    }
+
+    private fun armarResumen(net: Int, prom: Float?, jitter: Float, perdida: Int, actualDns: Float?, mejor: Pair<Pair<String, String>, Float>?) {
+        resumen.vaciar()
+        val lineas = ArrayList<Pair<String, Int>>()
+        when (net) { 0 -> lineas += "Tienes salida a internet." to Color.VERDE; 1 -> lineas += "La red te manda a una página para iniciar sesión (Wi-Fi público)." to Color.AMBAR; else -> lineas += "No hay salida a internet ahora mismo." to Color.ROJO }
+        if (prom == null) lineas += "No contesta el ping; puede estar bloqueado o muy caído." to Color.AMBAR
+        else {
+            if (perdida > 0) lineas += "Pierdes $perdida% de los paquetes: suele ser señal débil o interferencia. Acércate al router o prueba 20 MHz." to if (perdida > 10) Color.ROJO else Color.AMBAR
+            if (jitter > 30) lineas += "El ping varía mucho (${mseg(jitter)}): malo para juegos y llamadas. Prende «Juegos primero» y pausa descargas." to Color.AMBAR
+            if (perdida == 0 && jitter <= 30) lineas += "La conexión va estable." to Color.VERDE
+        }
+        val baja = mejor != null && (actualDns == null || mejor.second < actualDns - 15)
+        if (baja) lineas += "Tu DNS va lento. El más rápido ahora es ${mejor!!.first.first} (${mejor.first.second}), ${mseg(mejor.second)}." to Color.AMBAR
+        else lineas += "Tu DNS responde bien." to Color.VERDE
+
+        tarjetaEn(resumen) { lineas.forEach { (t, col) -> addView(context.fila { setPadding(dp(16), dp(9), dp(16), dp(9))
+            addView(context.texto("•", 15f, col), medidas(JUSTO, JUSTO, der = dp(10))); addView(context.texto(t, 15f, Color.TEXTO).apply { setLineSpacing(0f, 1.15f) }, medidas(0, JUSTO, 1f)) }) } }
+
+        if (baja && mejor != null) {
+            val idx = Ajustes.listaDns.indexOfFirst { it.a == mejor.first.second }
+            if (Motor.estado.fase == Fase.EN_LINEA && idx > 0) resumen.addView(context.boton("Usar ${mejor.first.first} en el adaptador", true) { Ajustes.dns = idx; DriverService.actual?.rehacerTunel(); Toast.makeText(context, "Listo, DNS cambiado a ${mejor.first.first}", Toast.LENGTH_SHORT).show(); revisar() }, medidas(TODO, dp(52), arriba = dp(12)))
+            else resumen.addView(context.texto("Para usarlo: ponlo en Ajustes del adaptador, o en Android en Ajustes › Red › DNS privado (${mejor.first.second}).", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(12), izq = dp(4), der = dp(4)))
+        }
+        resumen.entrar()
+    }
+    private fun tarjetaEn(l: LinearLayout, f: LinearLayout.() -> Unit) = l.addView(context.columna { background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(6), 0, dp(6)); f() }, medidas(TODO, JUSTO, arriba = dp(4)))
 }
 
 // ------------------------------------------------------------------ Despertar equipos (Wake-on-LAN)
