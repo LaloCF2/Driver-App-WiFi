@@ -205,7 +205,7 @@ int filtro_cortar(int uid) {
     for (int i = 0; i < CUBETAS; i++) for (int j = 0; j < VIAS; j++) {
         struct flujo *f = &fl[i][j]; if (!f->proto || t - f->visto > 5000 || ap[f->app].uid == op.uid_propio) continue;
         if (uid >= 0 ? ap[f->app].uid != uid : f->bps < PESADO || (f->proto == 17 && f->alla != 443)) continue;      /* los juegos y llamadas no se tocan */
-        f->corte = true; f->corte_t = t + 6000; f->bps = 0; k++;
+        f->corte = true; f->corte_t = t + (f->proto == 6 ? 1500 : 6000); f->bps = 0; k++;
     }
     cortadas += k; pthread_mutex_unlock(&mx); return k;
 }

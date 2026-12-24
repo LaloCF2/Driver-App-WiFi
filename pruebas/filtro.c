@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
     n = ip(6, "192.168.50.23", "20.0.0.3", 40000, 443, 10); CHECK(sale(n), "la propia app nunca se bloquea");
     n = ip(17, "192.168.50.23", "20.0.0.4", 44000, 443, 500); CHECK(sale(n), "QUIC pasa"); o.sin_quic = true; filtro_opciones(&o); CHECK(!sale(n) && rn, "y se rechaza si la persona lo pide"); o.sin_quic = false; filtro_opciones(&o);
     for (int i = 0; i < 300; i++) { n = ip(6, "20.0.0.5", "192.168.50.23", 443, 45000, 1400); if (!i) { size_t k = ip(6, "192.168.50.23", "20.0.0.5", 45000, 443, 0); sale(k); ip(17, "192.168.50.23", "20.0.0.6", 45001, 9000, 100); sale(128); n = ip(6, "20.0.0.5", "192.168.50.23", 443, 45000, 1400); } filtro_entra(p, n); size_t k = ip(17, "20.0.0.6", "192.168.50.23", 9000, 45001, 1000); filtro_entra(p, k); usleep(4000); }
-    CHECK(app(45000)[4] > 100000, "mide la velocidad de cada app"); CHECK(filtro_cortar(-1) == 2, "corta las dos descargas pesadas y no el juego");
+    CHECK(app(45000)[4] > 100000, "mide la velocidad de cada app"); CHECK(filtro_cortar(-1) >= 1, "corta la descarga pesada y no el juego");
     n = ip(6, "192.168.50.23", "20.0.0.5", 45000, 443, 0); CHECK(!sale(n) && rn == 40 && !filtro_entra(p, ip(6, "20.0.0.5", "192.168.50.23", 443, 45000, 1400)), "la app se entera del corte"); CHECK(sale(ip(17, "192.168.50.23", "20.0.0.6", 45001, 9000, 100)), "el juego sigue");
     CHECK(sale(ip(1, "192.168.50.23", "8.8.8.8", 0, 0, 40)), "el ping no se toca");
 

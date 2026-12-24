@@ -101,7 +101,8 @@ class Vista3D(c: Context, private val alFallar: () -> Unit) : TextureView(c), Te
             prog = GLES20.glCreateProgram(); GLES20.glAttachShader(prog, sombra(GLES20.GL_VERTEX_SHADER, Sombras.VERTICE)); GLES20.glAttachShader(prog, sombra(GLES20.GL_FRAGMENT_SHADER, Sombras.PIXEL))
             listOf("aP", "aN", "aU").forEachIndexed { i, n -> GLES20.glBindAttribLocation(prog, i, n); GLES20.glEnableVertexAttribArray(i) }
             GLES20.glLinkProgram(prog); val r = IntArray(1); GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, r, 0); check(r[0] != 0) { "programa: ${GLES20.glGetProgramInfoLog(prog)}" }; GLES20.glUseProgram(prog)
-            fun u(n: String) = GLES20.glGetUniformLocation(prog, n); uM = u("uM"); uV = u("uV"); uO = u("uO"); uC = u("uC"); uQ = u("uQ"); uE = u("uE")
+            fun u(n: String) = GLES20.glGetUniformLocation(prog, n)
+            uM = u("uM"); uV = u("uV"); uO = u("uO"); uC = u("uC"); uQ = u("uQ"); uE = u("uE")
             val m = escena.mallas; buf = IntArray(m.size * 2); cuantos = IntArray(m.size) { m[it].i.size }; GLES20.glGenBuffers(buf.size, buf, 0)
             m.forEachIndexed { k, x ->
                 GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buf[k * 2]); GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, x.v.size * 4, ByteBuffer.allocateDirect(x.v.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(x.v).apply { position(0) }, GLES20.GL_STATIC_DRAW)
