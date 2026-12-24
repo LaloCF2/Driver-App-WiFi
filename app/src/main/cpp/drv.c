@@ -1,0 +1,757 @@
+/*
+ * Driver del AIC8800DC / AIC8800FC en espacio de usuario.
+ *
+ * El chip es "FullMAC": busca redes, se asocia y cifra por su cuenta. Este
+ * archivo le carga el firmware, le da ordenes, hace el saludo WPA2, pide una
+ * direccion por DHCP y pasa los paquetes IP entre el adaptador y la VPN.
+ *
+ * El orden de arranque y el formato de los mensajes siguen al driver de Linux
+ * (radxa-pkg/aic8800, src/USB): rwnx_cfg80211_init, rwnx_ic_system_init,
+ * rwnx_ic_rf_init y rwnx_open.
+ *
+ * SPDX-License-Identifier: GPL-2.0-only
+ */
+#include "rwnx_main.h"
+#include "rwnx_msg_tx.h"
+#include "reg_access.h"
+#include "aicwf_compat_8800dc.h"
+#include "rx_hdr_extract.h"
+#include "crypto.h"
+#include "drv.h"
+#include "net.h"
+#include "wpa.h"
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <time.h>
+#include <unistd.h>
+
+_Static_assert(sizeof(struct hw_rxhdr) == 56, "cabecera de recepcion");
+_Static_assert(sizeof(struct txdesc_api) == 28, "descriptor de envio");
+_Static_assert(sizeof(struct lmac_msg) == 8, "mensaje");
+_Static_assert(sizeof(struct mm_key_add_req) == 44 && sizeof(struct mac_ssid) == 33, "ordenes");
+
+enum { USB_DATA = 0x00, USB_CFG = 0x10, USB_CMD_RSP = 0x11, USB_DATA_CFM = 0x12, USB_PRINT = 0x13 };
+enum { RX_HEAD = 60, NO_STA = 0xff, CMD_TIMEOUT_MS = 6000 };
+enum { ETH_IP = 0x0800, ETH_ARP = 0x0806, ETH_PAE = 0x888e };
+
+/* ---------- variables que espera el codigo original ---------- */
+int testmode = 0;
+u8 chip_id, chip_sub_id, chip_mcu_id;
+char aic_fw_path[200];
+int get_adap_test(void) { return 0; }
+void get_userconfig_txpwr_ofst(txpwr_ofst_conf_t *o) { memset(o, 0, sizeof *o); }
+
+/* ---------- estado ---------- */
+struct bss { u8 bssid[6], ssid[32], ssid_len, sec, group; u16 freq; s8 rssi; };
+enum ev_type { EV_INIT, EV_SCAN, EV_CONNECT, EV_DISCONNECT, EV_CONN_IND, EV_DISC_IND, EV_EAPOL, EV_DHCP, EV_SCAN_DONE, EV_CRASH, EV_GONE, EV_STOP };
+struct ev { struct ev *next; int type; size_t len; u8 data[]; };
+struct reord_tid { bool on; u16 next; int count; int64_t deadline; struct { u8 *f; u16 len, sn; bool amsdu; } slot[64]; };
+struct arp_entry { uint32_t ip; u8 mac[6]; int64_t seen, asked; };
+
+static struct drv_ops ops;
+static struct rwnx_usbdev udev;
+static struct rwnx_hw hw = {&udev};
+static pthread_t ctl_thread;
+static bool running;
+
+static pthread_mutex_t cmd_send = PTHREAD_MUTEX_INITIALIZER;    /* una orden a la vez */
+static pthread_mutex_t cmd_mx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cmd_cv;
+static struct { bool waiting, done; u16 id; void *cfm; size_t cfm_size; } cmd;
+static u32 txcfm_last; static bool txcfm_done;
+static volatile bool usb_dead, stopping;
+
+static pthread_mutex_t q_mx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t q_cv;
+static struct ev *q_head, **q_tail = &q_head;
+
+static pthread_mutex_t link_mx = PTHREAD_MUTEX_INITIALIZER;     /* lo que comparten los hilos de datos */
+static struct {
+    bool assoc, online, qos; u8 vif, sta, mac[6], bssid[6]; struct drv_ip ip;
+    struct arp_entry arp[16];
+} lk;
+static uint64_t n_rx, n_tx; static volatile int last_rssi, last_freq;
+
+static struct bss list[96]; static int n_list; static pthread_mutex_t list_mx = PTHREAD_MUTEX_INITIALIZER;
+static struct reord_tid tids[8];
+
+/* Solo los toca el hilo de control */
+static struct {
+    int state; bool fw_ready, band5, scanning, want, scan_for_connect, scan_wanted;
+    int64_t scan_deadline, conn_deadline, dhcp_at, renew_at, retry_at;
+    u8 ssid[32]; size_t ssid_len; char pass[65]; int tries;
+    struct bss cur; struct wpa wpa; bool associated, drop_disc;
+    u8 pending[512]; size_t pending_len;
+    u8 ptk_idx, gtk_idx; u32 cfm_seq;
+    int dhcp_type, dhcp_try; u32 xid; struct dhcp_lease lease;
+} c;
+
+/* ---------- utilidades ---------- */
+static int64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
+static struct timespec at_ms(int64_t ms) { struct timespec t = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000}; return t; }
+static void random_bytes(void *p, size_t n) {
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC); size_t k = 0;
+    while (fd >= 0 && k < n) { ssize_t r = read(fd, (u8 *)p + k, n - k); if (r <= 0) break; k += (size_t)r; }
+    if (fd >= 0) close(fd);
+    if (k < n) abort();         /* sin azar no hay cifrado seguro */
+}
+static unsigned be16(const u8 *p) { return (unsigned)p[0] << 8 | p[1]; }
+
+void aic_log(int level, const char *fmt, ...) {
+    char b[400]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
+    for (size_t n = strlen(b); n && (b[n - 1] == '\n' || b[n - 1] == '\r' || b[n - 1] == ' ');) b[--n] = 0;
+    if (level == LOGERROR && (!strncmp(b, "patch_tbl:", 10) || !strncmp(b, "misc_ram", 8))) level = LOGDEBUG;   /* no son errores */
+    if (b[0] && ops.log) ops.log(ops.ctx, level, b);
+}
+static void set_state(int st, int code, const char *detail) {
+    c.state = st; aic_log(LOGINFO, "estado %d codigo %d %s", st, code, detail ? detail : "");
+    if (ops.state) ops.state(ops.ctx, st, code, detail ? detail : "");
+}
+static void step(int i, const char *what) { aic_log(LOGINFO, "paso %d: %s", i, what); if (ops.progress) ops.progress(ops.ctx, i, 10, what); }
+
+static void post(int type, const void *d, size_t len) {
+    struct ev *e = malloc(sizeof *e + len); if (!e) return;
+    e->next = NULL; e->type = type; e->len = len; if (len) memcpy(e->data, d, len);
+    pthread_mutex_lock(&q_mx); *q_tail = e; q_tail = &e->next; pthread_cond_signal(&q_cv); pthread_mutex_unlock(&q_mx);
+}
+
+/* ---------- ordenes al chip ---------- */
+void *aic_msg_alloc(u16 id, u16 dest, u16 src, u16 len) {
+    struct lmac_msg *m = calloc(1, sizeof *m + len); if (!m) return NULL;
+    m->id = id; m->dest_id = dest; m->src_id = src; m->param_len = len; return m->param;
+}
+static struct lmac_msg *msg_of(const void *p) { return (struct lmac_msg *)((u8 *)(uintptr_t)p - offsetof(struct lmac_msg, param)); }
+void aic_msg_free(const void *p) { free(msg_of(p)); }
+
+int aic_msg_send(const void *param, int reqcfm, u16 cfm_id, void *cfm, size_t cfm_size) {
+    struct lmac_msg *m = msg_of(param); u8 b[1536]; int ret = 0;
+    size_t len = sizeof *m + m->param_len;
+    if (len + 8 > sizeof b) { free(m); return -EINVAL; }
+    memset(b, 0, len + 8);
+    b[0] = (u8)(len + 4); b[1] = (u8)(((len + 4) >> 8) & 0x0f); b[2] = USB_CMD_RSP;     /* + 4 bytes vacios */
+    memcpy(b + 8, m, len);
+    u16 id = m->id; free(m);
+
+    pthread_mutex_lock(&cmd_send);
+    pthread_mutex_lock(&cmd_mx);
+    cmd.waiting = reqcfm; cmd.done = false; cmd.id = cfm_id; cmd.cfm = cfm; cmd.cfm_size = cfm_size;
+    if (cfm && cfm_size) memset(cfm, 0, cfm_size);
+    pthread_mutex_unlock(&cmd_mx);
+    if (usb_dead || ops.usb_tx(ops.ctx, 1, b, len + 8)) ret = -EIO;
+    pthread_mutex_lock(&cmd_mx);
+    if (!ret && reqcfm) {
+        struct timespec t = at_ms(now_ms() + CMD_TIMEOUT_MS);
+        while (!cmd.done && !usb_dead) if (pthread_cond_timedwait(&cmd_cv, &cmd_mx, &t)) break;
+        if (!cmd.done) { ret = usb_dead ? -EIO : -ETIMEDOUT; aic_log(LOGERROR, "sin respuesta: orden 0x%04x, esperaba 0x%04x", id, cfm_id); }
+    }
+    cmd.waiting = false; cmd.cfm = NULL;
+    pthread_mutex_unlock(&cmd_mx);
+    pthread_mutex_unlock(&cmd_send);
+    return ret;
+}
+#define NEW(type, id, task) ((struct type *)aic_msg_alloc((id), (task), DRV_TASK_ID, sizeof(struct type)))
+#define ASK(p, cfm_id, cfm) rwnx_send_msg(&hw, (p), 1, (cfm_id), (cfm))
+
+int rwnx_request_firmware_common(struct rwnx_hw *h, u32 **buf, const char *name) {
+    (void)h; u8 *b = NULL; int n = ops.asset(ops.ctx, name, &b);
+    if (n <= 0) { aic_log(LOGERROR, "falta el archivo %s", name); *buf = NULL; return 0; }
+    *buf = (u32 *)(void *)b; return n;
+}
+void rwnx_release_firmware_common(u32 **buf) { free(*buf); *buf = NULL; }
+
+/* Igual que rwnx_send_rf_calib_req, rama de 8800DC/DW */
+int rwnx_send_rf_calib_req(struct rwnx_hw *h, struct mm_set_rf_calib_cfm *cfm) {
+    (void)h; xtal_cap_conf_t x = {0}; struct mm_set_rf_calib_req *r = NEW(mm_set_rf_calib_req, MM_SET_RF_CALIB_REQ, TASK_MM);
+    if (!r) return -ENOMEM;
+    r->cal_cfg_24g = 0x0f8f; r->param_alpha = 0x0c34c008; r->bt_calib_param = 0x264203;
+    get_userconfig_xtal_cap(&x);
+    if (x.enable) { r->xtal_cap = x.xtal_cap; r->xtal_cap_fine = x.xtal_cap_fine; }
+    return ASK(r, MM_SET_RF_CALIB_CFM, cfm);
+}
+
+/* ---------- arranque ---------- */
+static int usb_config(void) {
+    static const u32 tbl[][2] = {{0x40200028, 0x0021047e}, {0x40200024, 0x0000011d}};
+    struct dbg_mem_read_cfm r; int e = rwnx_send_dbg_mem_read_req(&hw, 0x40200024, &r); if (e) return e;
+    if ((r.memdata & 0xffff) == 0x119)
+        for (size_t i = 0; i < ARRAY_SIZE(tbl); i++) if ((e = rwnx_send_dbg_mem_write_req(&hw, tbl[i][0], tbl[i][1]))) return e;
+    return 0;
+}
+
+static const u16 ch2[] = {2412, 2417, 2422, 2427, 2432, 2437, 2442, 2447, 2452, 2457, 2462, 2467, 2472};
+static const u16 ch5[] = {5180, 5200, 5220, 5240, 5260, 5280, 5300, 5320, 5500, 5520, 5540, 5560, 5580, 5600, 5620, 5640, 5660, 5680, 5700, 5720, 5745, 5765, 5785, 5805, 5825};
+/* En los canales 12 y 13 y en los que comparten con radares solo se escucha, no se pregunta */
+static struct mac_chan_def chan(u16 f) {
+    struct mac_chan_def d = {.freq = f, .band = f > 3000 ? PHY_BAND_5G : PHY_BAND_2G4, .tx_power = 20};
+    if (f == 2467 || f == 2472 || (f >= 5260 && f <= 5720)) d.flags = CHAN_NO_IR;
+    return d;
+}
+
+static int send_me_config(void) {
+    struct me_config_req *r = NEW(me_config_req, ME_CONFIG_REQ, TASK_ME); if (!r) return -ENOMEM;
+    /* Resultado de rwnx_handle_dynparams para DC/DW: una antena, 40 MHz, LDPC, STBC y SGI */
+    r->ht_supp = true; r->ht_cap.ht_capa_info = 0x0001 | 0x0002 | 0x0020 | 0x0040 | 0x0100 | 0x0800;
+    r->ht_cap.a_mpdu_param = 3 | 7 << 2;
+    r->ht_cap.mcs_rate[0] = 0xff; r->ht_cap.mcs_rate[4] = 1; r->ht_cap.mcs_rate[10] = 150; r->ht_cap.mcs_rate[12] = 1;
+    r->he_supp = true; r->he_cap.mac_cap_info[2] = 0x02;
+    static const u8 phy[] = {0x06, 0xe0, 0x2b, 0x58, 0x0d, 0xc0, 0xcf, 0x00, 0x02, 0x30, 0x00}, ppe[] = {0x18, 0x1c, 0x07};
+    memcpy(r->he_cap.phy_cap_info, phy, sizeof phy); memcpy(r->he_cap.ppe_thres, ppe, sizeof ppe);
+    r->he_cap.mcs_supp.rx_mcs_80 = r->he_cap.mcs_supp.tx_mcs_80 = 0xfffd;
+    r->he_cap.mcs_supp.rx_mcs_160 = r->he_cap.mcs_supp.tx_mcs_160 = 0xffff;
+    r->he_cap.mcs_supp.rx_mcs_80p80 = r->he_cap.mcs_supp.tx_mcs_80p80 = 0xffff;
+    r->ps_on = true; r->tx_lft = 1000; r->ant_div_on = true; r->phy_bw_max = PHY_CHNL_BW_40;
+    return ASK(r, ME_CONFIG_CFM, NULL);
+}
+static int send_chan_config(void) {
+    struct me_chan_config_req *r = NEW(me_chan_config_req, ME_CHAN_CONFIG_REQ, TASK_ME); if (!r) return -ENOMEM;
+    for (size_t i = 0; i < ARRAY_SIZE(ch2); i++) r->chan2G4[r->chan2G4_cnt++] = chan(ch2[i]);
+    if (c.band5) for (size_t i = 0; i < ARRAY_SIZE(ch5); i++) r->chan5G[r->chan5G_cnt++] = chan(ch5[i]);
+    return ASK(r, ME_CHAN_CONFIG_CFM, NULL);
+}
+
+static int load_firmware(void) {
+    int e; if ((e = aicwf_plat_patch_load_8800dc(&hw))) return e;
+    aicwf_patch_config_8800dc(&hw);
+    if (usb_dead) return -EIO;
+    if (chip_sub_id >= 1) { step(5, "Calibrando la antena"); if ((e = aicwf_dpd_calib_8800dc(&hw, &dpd_res))) return e; }
+    if (udev.chipid == PRODUCT_ID_AIC8800DW) rwnx_plat_userconfig_load_8800dw(&hw); else rwnx_plat_userconfig_load_8800dc(&hw);
+    return 0;
+}
+
+static int bring_up(void) {
+    struct dbg_mem_read_cfm r; struct mm_set_stack_start_cfm ss; struct mm_get_fw_version_cfm fv; struct mm_set_rf_calib_cfm rf;
+    struct mm_get_mac_addr_cfm mac; struct mm_version_cfm ver; int e;
+    step(1, "Saludando al adaptador");
+    if ((e = usb_config())) return E_NO_ANSWER;
+    step(2, "Identificando el chip");
+    chip_mcu_id = 0; chip_id = 0; chip_sub_id = 0xee;
+    system_config_8800dc(&hw);
+    aic_log(LOGINFO, "chip_id=%02x sub=%02x mcu=%d", chip_id, chip_sub_id, chip_mcu_id);
+    if (chip_sub_id > 2) return usb_dead ? E_NO_ANSWER : E_CHIP;
+    step(3, "Cargando el firmware");
+    if ((e = load_firmware())) return E_FIRMWARE;
+    step(6, "Arrancando el firmware");
+    if (chip_sub_id < 2 && rwnx_send_dbg_mem_mask_write_req(&hw, 0x4010300c, 1, 1)) return E_FIRMWARE;
+    if (rwnx_send_dbg_mem_read_req(&hw, RAM_LMAC_FW_ADDR, &r) ||
+        rwnx_send_dbg_start_app_req(&hw, RAM_LMAC_FW_ADDR, HOST_START_APP_DUMMY)) return E_FIRMWARE;
+    if (rwnx_send_set_stack_start_req(&hw, 1, 0, 0, 0, &ss)) return E_FIRMWARE;
+    c.band5 = ss.is_5g_support;
+    if (!rwnx_send_get_fw_version_req(&hw, &fv)) aic_log(LOGINFO, "firmware %.*s, 5 GHz: %s", (int)sizeof fv.fw_version - 1, (char *)fv.fw_version, c.band5 ? "si" : "no");
+    step(7, "Ajustando la radio");
+    if (aicwf_set_rf_config_8800dc(&hw, &rf)) return E_FIRMWARE;
+    if (rwnx_send_get_macaddr_req(&hw, &mac)) return E_FIRMWARE;
+    pthread_mutex_lock(&link_mx);
+    if (mac.mac_addr[0] | mac.mac_addr[1] | mac.mac_addr[2] | mac.mac_addr[3]) memcpy(lk.mac, mac.mac_addr, 6);
+    else { random_bytes(lk.mac, 6); lk.mac[0] = (u8)((lk.mac[0] & 0xfc) | 2); }
+    lk.mac[0] &= 0xfe;
+    pthread_mutex_unlock(&link_mx);
+    step(8, "Configurando");
+    if (rwnx_send_reset(&hw) || rwnx_send_version_req(&hw, &ver)) return E_FIRMWARE;
+    if (send_me_config() || send_chan_config()) return E_FIRMWARE;
+    step(9, "Encendiendo la interfaz");
+    struct mm_start_req *st = NEW(mm_start_req, MM_START_REQ, TASK_MM); if (!st) return E_FIRMWARE;
+    st->uapsd_timeout = 300; st->lp_clk_accuracy = 20;
+    if (ASK(st, MM_START_CFM, NULL)) return E_FIRMWARE;
+    if (rwnx_send_dbg_mem_mask_write_req(&hw, 0x4033b300, 0xff, 0x0e) || rwnx_send_coex_req(&hw, 0, 1)) return E_FIRMWARE;
+    struct mm_add_if_req *ai = NEW(mm_add_if_req, MM_ADD_IF_REQ, TASK_MM); struct mm_add_if_cfm ac; if (!ai) return E_FIRMWARE;
+    ai->type = MM_STA; memcpy(ai->addr.array, lk.mac, 6);
+    if (ASK(ai, MM_ADD_IF_CFM, &ac) || ac.status) return E_FIRMWARE;
+    lk.vif = ac.inst_nbr;
+    step(10, "Listo");
+    return E_NONE;
+}
+
+/* ---------- busqueda de redes ---------- */
+static const u8 *find_ie(const u8 *p, size_t n, int id, const u8 *oui4) {
+    while (n >= 2 && (size_t)p[1] + 2 <= n) {
+        if (p[0] == id && (!oui4 || (p[1] >= 4 && !memcmp(p + 2, oui4, 4)))) return p;
+        n -= p[1] + 2u; p += p[1] + 2u;
+    }
+    return NULL;
+}
+static void classify(struct bss *b, const u8 *ie, size_t n, bool privacy) {
+    static const u8 wpa1[4] = {0, 0x50, 0xf2, 1};
+    const u8 *r = find_ie(ie, n, 48, NULL); b->group = GROUP_CCMP;
+    if (!r) { b->sec = !privacy && !find_ie(ie, n, 221, wpa1) ? SEC_OPEN : SEC_OTHER; return; }
+    const u8 *p = r + 2, *end = p + r[1]; bool ccmp = false, psk = false, sae = false, ent = false, need_pmf = false;
+    b->sec = SEC_OTHER;
+    if (end - p < 8) return;
+    b->group = p[5]; p += 6;
+    unsigned k = p[0] | p[1] << 8; p += 2; if ((size_t)(end - p) < k * 4u) return;
+    for (; k; k--, p += 4) if (!memcmp(p, "\x00\x0f\xac\x04", 4)) ccmp = true;
+    if (end - p < 2) return;
+    k = p[0] | p[1] << 8; p += 2; if ((size_t)(end - p) < k * 4u) return;
+    for (; k; k--, p += 4) if (!memcmp(p, "\x00\x0f\xac", 3)) {
+        if (p[3] == 2) psk = true; else if (p[3] == 8 || p[3] == 24) sae = true; else if (p[3] == 1 || p[3] == 3 || p[3] == 5) ent = true;
+    }
+    if (end - p >= 2) need_pmf = p[0] & 0x40;
+    if (psk && ccmp && !need_pmf && (b->group == GROUP_CCMP || b->group == GROUP_TKIP)) b->sec = SEC_WPA2;
+    else if (sae || (psk && need_pmf)) b->sec = SEC_WPA3_ONLY;
+    else if (ent) b->sec = SEC_ENTERPRISE;
+}
+static void on_scan_result(const u8 *p, size_t n) {
+    const struct scanu_result_ind *r = (const void *)p; const size_t head = offsetof(struct scanu_result_ind, payload);
+    if (n < head + 36) return;
+    size_t len = r->length; if (len > n - head) len = n - head;
+    if (len < 36) return;
+    const u8 *f = p + head, *ie = f + 36; size_t il = len - 36; struct bss b = {0};
+    memcpy(b.bssid, f + 16, 6); b.freq = r->center_freq; b.rssi = r->rssi;
+    const u8 *s = find_ie(ie, il, 0, NULL); if (s && s[1] <= 32) { b.ssid_len = s[1]; memcpy(b.ssid, s + 2, s[1]); }
+    bool blank = true; for (int i = 0; i < b.ssid_len; i++) if (b.ssid[i]) blank = false;
+    if (blank) b.ssid_len = 0;
+    classify(&b, ie, il, f[34] & 0x10);
+    pthread_mutex_lock(&list_mx);
+    int i; for (i = 0; i < n_list; i++) if (!memcmp(list[i].bssid, b.bssid, 6)) break;
+    if (i < n_list) { if (!b.ssid_len && list[i].ssid_len) { memcpy(b.ssid, list[i].ssid, 32); b.ssid_len = list[i].ssid_len; } list[i] = b; }
+    else if (n_list < (int)ARRAY_SIZE(list)) list[n_list++] = b;
+    pthread_mutex_unlock(&list_mx);
+}
+static void report_scan(void) {
+    static char out[ARRAY_SIZE(list) * 110 + 1]; size_t n = 0; out[0] = 0;
+    pthread_mutex_lock(&list_mx);
+    for (int i = 0; i < n_list; i++) {
+        struct bss *b = &list[i];
+        n += (size_t)snprintf(out + n, sizeof out - n, "%02x:%02x:%02x:%02x:%02x:%02x|%d|%d|%d|", b->bssid[0], b->bssid[1], b->bssid[2], b->bssid[3], b->bssid[4], b->bssid[5], b->freq, b->rssi, b->sec);
+        for (int k = 0; k < b->ssid_len; k++) n += (size_t)snprintf(out + n, sizeof out - n, "%02x", b->ssid[k]);
+        n += (size_t)snprintf(out + n, sizeof out - n, "\n");
+    }
+    int found = n_list; pthread_mutex_unlock(&list_mx);
+    aic_log(LOGINFO, "busqueda terminada: %d redes", found);
+    if (ops.scan) ops.scan(ops.ctx, out);
+}
+static int start_scan(bool for_connect) {
+    struct scanu_start_req *r = NEW(scanu_start_req, SCANU_START_REQ, TASK_SCANU); if (!r) return -ENOMEM;
+    pthread_mutex_lock(&list_mx); n_list = 0; pthread_mutex_unlock(&list_mx);
+    r->vif_idx = lk.vif; memset(r->bssid.array, 0xff, 6); r->ssid_cnt = 1;      /* un SSID vacio pregunta por todas */
+    if (for_connect) { r->ssid[1].length = (u8)c.ssid_len; memcpy(r->ssid[1].array, c.ssid, c.ssid_len); r->ssid_cnt = 2; }
+    for (size_t i = 0; i < ARRAY_SIZE(ch2); i++) r->chan[r->chan_cnt++] = chan(ch2[i]);
+    if (c.band5) for (size_t i = 0; i < ARRAY_SIZE(ch5); i++) r->chan[r->chan_cnt++] = chan(ch5[i]);
+    c.scanning = true; c.scan_for_connect = for_connect; c.scan_deadline = now_ms() + 15000;
+    int e = ASK(r, SCANU_START_CFM_ADDTIONAL, NULL);
+    if (e) c.scanning = false;
+    return e;
+}
+
+/* ---------- envio de tramas ---------- */
+static int send_frame(const u8 dst[6], u16 type, const u8 *body, size_t len, u32 confirm) {
+    u8 b[2048]; struct txdesc_api d; size_t n = 4 + sizeof d + len;
+    if (n + 4 > sizeof b) return -1;
+    memset(&d, 0, sizeof d);
+    pthread_mutex_lock(&link_mx);
+    if (!lk.assoc) { pthread_mutex_unlock(&link_mx); return -1; }
+    d.host.packet_len = (u16)len; d.host.status_desc_addr = confirm;
+    memcpy(&d.host.eth_dest_addr, dst, 6); memcpy(&d.host.eth_src_addr, lk.mac, 6);
+    d.host.ethertype = htons(type); d.host.ac = 1; d.host.tid = lk.qos ? 0 : 0xff; d.host.vif_idx = lk.vif; d.host.staid = lk.sta;
+    pthread_mutex_unlock(&link_mx);
+    memcpy(b + 4, &d, sizeof d); memcpy(b + 4 + sizeof d, body, len);
+    if (confirm) while (n & 3) b[n++] = 0;
+    b[0] = (u8)n; b[1] = (u8)((n >> 8) & 0x0f); b[2] = 1; b[3] = 0;
+    return usb_dead ? -1 : ops.usb_tx(ops.ctx, 0, b, n);
+}
+/* EAPOL: se espera a que el chip diga que ya salio al aire */
+static void send_eapol(const struct wpa_out *o) {
+    u32 idx = c.cfm_seq++ & 0x3fffffff;
+    pthread_mutex_lock(&cmd_mx); txcfm_done = false; txcfm_last = idx; pthread_mutex_unlock(&cmd_mx);
+    if (send_frame(lk.bssid, ETH_PAE, o->buf, o->len, 1u << 31 | idx)) return;
+    pthread_mutex_lock(&cmd_mx);
+    struct timespec t = at_ms(now_ms() + 300);
+    while (!txcfm_done && !usb_dead) if (pthread_cond_timedwait(&cmd_cv, &cmd_mx, &t)) break;
+    if (!txcfm_done) aic_log(LOGERROR, "el chip no confirmo la trama EAPOL");
+    pthread_mutex_unlock(&cmd_mx);
+}
+static const u8 BCAST[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+static void send_arp(int op, const u8 *dmac, uint32_t dip) {
+    u8 b[28]; arp_build(b, op, lk.mac, lk.ip.ip, op == 1 ? NULL : dmac, dip); send_frame(op == 1 ? BCAST : dmac, ETH_ARP, b, 28, 0);
+}
+static void arp_learn(uint32_t ip, const u8 mac[6]) {        /* con link_mx */
+    int o = 0; for (int i = 0; i < (int)ARRAY_SIZE(lk.arp); i++) { if (lk.arp[i].ip == ip) { o = i; break; } if (lk.arp[i].seen < lk.arp[o].seen && lk.arp[i].ip != lk.ip.gw) o = i; }
+    lk.arp[o].ip = ip; memcpy(lk.arp[o].mac, mac, 6); lk.arp[o].seen = now_ms();
+}
+static bool arp_find(uint32_t ip, u8 mac[6], bool *ask) {    /* con link_mx */
+    int64_t t = now_ms(); *ask = true; int freei = -1;
+    for (int i = 0; i < (int)ARRAY_SIZE(lk.arp); i++) {
+        struct arp_entry *a = &lk.arp[i];
+        if (a->ip == ip) {
+            *ask = t - a->asked > 1000 && (!a->seen || t - a->seen > 60000); if (*ask) a->asked = t;
+            if (!a->seen) return false;
+            memcpy(mac, a->mac, 6); return true;
+        }
+        if (!a->ip) freei = i;
+    }
+    if (freei >= 0) { lk.arp[freei].ip = ip; lk.arp[freei].asked = t; lk.arp[freei].seen = 0; }
+    return false;
+}
+
+void drv_send_ip(const u8 *p, size_t len) {
+    if (len < 20 || p[0] >> 4 != 4) return;
+    uint32_t dst, mask, hop; memcpy(&dst, p + 16, 4); u8 mac[6]; bool ask = false, ok = true;
+    pthread_mutex_lock(&link_mx);
+    if (!lk.online) { pthread_mutex_unlock(&link_mx); return; }
+    mask = htonl(lk.ip.prefix ? 0xffffffffu << (32 - lk.ip.prefix) : 0);
+    hop = (dst & mask) == (lk.ip.ip & mask) || !lk.ip.gw ? dst : lk.ip.gw;
+    if (dst == 0xffffffff || ((dst & mask) == (lk.ip.ip & mask) && (dst | mask) == 0xffffffff)) memset(mac, 0xff, 6);
+    else if (p[16] >= 224 && p[16] < 240) { mac[0] = 1; mac[1] = 0; mac[2] = 0x5e; mac[3] = p[17] & 0x7f; mac[4] = p[18]; mac[5] = p[19]; }
+    else ok = arp_find(hop, mac, &ask);
+    n_tx += ok ? len : 0;
+    pthread_mutex_unlock(&link_mx);
+    if (ask) send_arp(1, NULL, hop);
+    if (ok) send_frame(mac, ETH_IP, p, len, 0);
+}
+
+/* ---------- recepcion de tramas (hilo USB) ---------- */
+static void deliver(u16 type, const u8 *p, size_t n) {
+    if (type == ETH_PAE) { post(EV_EAPOL, p, n > 512 ? 512 : n); return; }
+    if (type == ETH_ARP && n >= 28) {
+        uint32_t sip, tip; memcpy(&sip, p + 14, 4); memcpy(&tip, p + 24, 4); u8 smac[6]; memcpy(smac, p + 8, 6);
+        pthread_mutex_lock(&link_mx); bool mine = lk.ip.ip && tip == lk.ip.ip;
+        if (mine && sip) arp_learn(sip, smac);
+        pthread_mutex_unlock(&link_mx);
+        if (mine && be16(p + 6) == 1) send_arp(2, smac, sip);
+        return;
+    }
+    if (type != ETH_IP || n < 20 || p[0] >> 4 != 4) return;
+    size_t tot = be16(p + 2); if (tot < 20 || tot > n) return;
+    if (is_dhcp_reply(p, tot)) { post(EV_DHCP, p, tot); return; }
+    pthread_mutex_lock(&link_mx); bool on = lk.online; if (on) n_rx += tot; pthread_mutex_unlock(&link_mx);
+    if (on && ops.packet) ops.packet(ops.ctx, p, tot);
+}
+/* f apunta a la carga: [tipo][datos] para una trama normal, o a las subtramas de un A-MSDU */
+static void deliver_msdu(const u8 *f, size_t n, bool amsdu) {
+    if (!amsdu) { if (n > 2) deliver((u16)be16(f), f + 2, n - 2); return; }
+    while (n > 16) {
+        size_t sl = be16(f + 12); if (sl < 8 || sl + 14 > n) break;
+        deliver((u16)be16(f + 20), f + 22, sl - 8);
+        size_t a = (sl + 14 + 3) & ~(size_t)3; if (a >= n) break;
+        f += a; n -= a;
+    }
+}
+static bool sn_less(u16 a, u16 b) { return ((a - b) & 0xfff) > 2048; }
+static void reord_pop(struct reord_tid *t) {
+    int i = t->next & 63;
+    if (t->slot[i].f && t->slot[i].sn == t->next) { deliver_msdu(t->slot[i].f, t->slot[i].len, t->slot[i].amsdu); free(t->slot[i].f); t->slot[i].f = NULL; t->count--; }
+    t->next = (t->next + 1) & 0xfff;
+}
+static void reord_run(struct reord_tid *t) { while (t->count) { int i = t->next & 63; if (!t->slot[i].f || t->slot[i].sn != t->next) break; reord_pop(t); } }
+static void reord_flush(struct reord_tid *t) { for (int k = 0; k < 64 && t->count; k++) reord_pop(t); t->on = false; }
+static void reord_reset(void) { for (int i = 0; i < 8; i++) { for (int k = 0; k < 64; k++) free(tids[i].slot[k].f); memset(&tids[i], 0, sizeof tids[i]); } }
+static void reord_in(struct reord_tid *t, u16 sn, const u8 *f, size_t n, bool amsdu) {
+    if (!t->on) { t->on = true; t->next = sn; }
+    if (sn_less(sn, t->next)) { deliver_msdu(f, n, amsdu); return; }
+    while (((sn - t->next) & 0xfff) >= 64) { if (!t->count) t->next = (sn - 63) & 0xfff; else reord_pop(t); }
+    int i = sn & 63;
+    if (sn == t->next) { deliver_msdu(f, n, amsdu); t->next = (t->next + 1) & 0xfff; }
+    else if (!t->slot[i].f) {
+        u8 *cp = malloc(n); if (!cp) return;
+        memcpy(cp, f, n); t->slot[i].f = cp; t->slot[i].len = (u16)n; t->slot[i].sn = sn; t->slot[i].amsdu = amsdu;
+        if (!t->count++) t->deadline = now_ms() + 50;
+    }
+    int before = t->count; reord_run(t); if (t->count && t->count != before) t->deadline = now_ms() + 50;
+}
+void drv_usb_tick(void) {
+    static bool was; pthread_mutex_lock(&link_mx); bool as = lk.assoc; pthread_mutex_unlock(&link_mx);
+    if (was && !as) reord_reset();
+    was = as; int64_t t = now_ms();
+    for (int i = 0; i < 8; i++) if (tids[i].count && t >= tids[i].deadline) {
+        while (tids[i].count && !(tids[i].slot[tids[i].next & 63].f && tids[i].slot[tids[i].next & 63].sn == tids[i].next)) reord_pop(&tids[i]);
+        reord_run(&tids[i]); tids[i].deadline = t + 50;
+    }
+}
+
+static void on_data(const u8 *b, size_t n) {
+    struct hw_rxhdr h; if (n < RX_HEAD + 32) return;
+    memcpy(&h, b, sizeof h); last_rssi = h.hwvect.rx_vect1.rssi1;
+    if (!h.flags_upload || h.is_monitor_vif || h.flags_is_80211_mpdu || h.flags_is_4addr) return;
+    const u8 *f = b + RX_HEAD; size_t len = n - RX_HEAD; if (len > h.hwvect.len) len = h.hwvect.len;
+    if ((f[0] & 0x0f) != 0x08) return;
+    size_t hdr = 24; int tid = 0; bool qos = f[0] & 0x80, amsdu = false; u16 seq = (u16)(f[22] >> 4 | f[23] << 4);
+    if (qos) { tid = f[24] & 7; amsdu = f[24] & 0x80; hdr += 2; }
+    if (f[1] & 0x80) hdr += 4;
+    switch (h.hwvect.decr_status) {
+    case RWNX_RX_HD_DECR_CCMP128: case RWNX_RX_HD_DECR_CCMP256: case RWNX_RX_HD_DECR_GCMP128: case RWNX_RX_HD_DECR_GCMP256: case RWNX_RX_HD_DECR_TKIP: hdr += 8; break;
+    case RWNX_RX_HD_DECR_WEP: hdr += 4; break;
+    default: break;
+    }
+    if ((f[1] & 0x04) || (f[22] & 0x0f)) return;                /* fragmentos: casi nadie los usa ya */
+    if (len < hdr + 8) return;
+    /* A veces la primera subtrama viene con LLC: entonces no es un A-MSDU de verdad */
+    if (amsdu && len > hdr + 8 && f[hdr] == 0xaa && f[hdr + 1] == 0xaa && f[hdr + 6] > 0x06) amsdu = false;
+    const u8 *body = f + hdr; size_t bl = len - hdr;
+    if (!amsdu) { if (body[0] != 0xaa || body[1] != 0xaa) return; body += 6; bl -= 6; }
+    pthread_mutex_lock(&link_mx); bool as = lk.assoc; pthread_mutex_unlock(&link_mx);
+    bool eapol = !amsdu && be16(body) == ETH_PAE;
+    if (!as && !eapol) return;
+    if (eapol || !qos) deliver_msdu(body, bl, amsdu);
+    else if (h.flags_need_reord) reord_in(&tids[tid], seq, body, bl, amsdu);
+    else { reord_flush(&tids[tid]); deliver_msdu(body, bl, amsdu); }
+}
+
+static void on_msg(const u8 *m, size_t n) {
+    if (n < 12) return;
+    u16 id = (u16)(m[0] | m[1] << 8), pl = (u16)(m[6] | m[7] << 8); const u8 *p = m + 12; if (pl > n - 12) pl = (u16)(n - 12);
+    switch (id) {
+    case SCANU_RESULT_IND: { u8 al[2048] __attribute__((aligned(4))); if (pl <= sizeof al) { memcpy(al, p, pl); on_scan_result(al, pl); } return; }
+    case SCANU_START_CFM: post(EV_SCAN_DONE, NULL, 0); return;
+    case SM_CONNECT_IND: post(EV_CONN_IND, p, pl); return;
+    case SM_DISCONNECT_IND: post(EV_DISC_IND, p, pl); return;
+    case MM_FW_PANIC_IND: case MM_FW_ASSERT_IND: aic_log(LOGERROR, "el firmware se cayo (0x%04x)", id); post(EV_CRASH, NULL, 0); return;
+    default: break;
+    }
+    pthread_mutex_lock(&cmd_mx);
+    if (cmd.waiting && !cmd.done && cmd.id == id) {
+        if (cmd.cfm) memcpy(cmd.cfm, p, pl < cmd.cfm_size ? pl : cmd.cfm_size);
+        cmd.done = true; pthread_cond_broadcast(&cmd_cv);
+    } else aic_log(LOGDEBUG, "aviso 0x%04x de %d bytes", id, pl);
+    pthread_mutex_unlock(&cmd_mx);
+}
+
+void drv_usb_rx(const u8 *b, size_t n) {
+    if (n < 4) return;
+    size_t len = b[0] | (size_t)b[1] << 8; u8 type = b[2] & 0x7f;
+    if (!(b[2] & USB_CFG)) { on_data(b, n); return; }
+    if (len > n - 4) len = n - 4;
+    if (type == USB_CMD_RSP) on_msg(b + 4, len);
+    else if (type == USB_DATA_CFM && len >= 8) {
+        u32 idx; memcpy(&idx, b + 8, 4);
+        pthread_mutex_lock(&cmd_mx); if (idx == txcfm_last) { txcfm_done = true; pthread_cond_broadcast(&cmd_cv); } pthread_mutex_unlock(&cmd_mx);
+    } else if (type == USB_PRINT) aic_log(LOGDEBUG, "chip: %.*s", (int)len, (const char *)b + 4);
+}
+void drv_usb_gone(void) {
+    if (usb_dead) return;
+    pthread_mutex_lock(&cmd_mx); usb_dead = true; pthread_cond_broadcast(&cmd_cv); pthread_mutex_unlock(&cmd_mx); post(EV_GONE, NULL, 0);
+}
+
+/* ---------- conexion (hilo de control) ---------- */
+static void link_down(void) {
+    pthread_mutex_lock(&link_mx); lk.assoc = lk.online = false; memset(lk.arp, 0, sizeof lk.arp); pthread_mutex_unlock(&link_mx);
+    c.associated = false; c.dhcp_at = c.renew_at = c.conn_deadline = 0; c.pending_len = 0;
+    c.dhcp_type = 0;
+}
+static void give_up(int code, const char *d) { c.want = false; c.retry_at = 0; memset(c.pass, 0, sizeof c.pass); set_state(ST_READY, code, d); }
+
+static int send_disconnect(u16 reason) {
+    struct sm_disconnect_req *r = NEW(sm_disconnect_req, SM_DISCONNECT_REQ, TASK_SM); if (!r) return -ENOMEM;
+    c.drop_disc = c.associated;         /* el aviso de esta desconexion ya no interesa */
+    r->reason_code = reason; r->vif_idx = lk.vif; return ASK(r, SM_DISCONNECT_CFM, NULL);
+}
+static void retry_or_fail(int code, const char *d) {
+    link_down();
+    if (!c.want) { set_state(ST_READY, E_BY_USER, ""); return; }
+    if (++c.tries > 4) { give_up(code, d); return; }
+    set_state(ST_LOST, code, d); c.retry_at = now_ms() + (c.tries > 1 ? 3000 : 500);
+}
+static bool pick_bss(void) {
+    int best = -1; bool seen = false; pthread_mutex_lock(&list_mx);
+    for (int i = 0; i < n_list; i++) {
+        if (list[i].ssid_len != c.ssid_len || memcmp(list[i].ssid, c.ssid, c.ssid_len)) continue;
+        seen = true;
+        if ((c.pass[0] ? SEC_WPA2 : SEC_OPEN) != list[i].sec) continue;
+        if (best < 0 || list[i].rssi > list[best].rssi) best = i;
+    }
+    if (best >= 0) c.cur = list[best];
+    pthread_mutex_unlock(&list_mx);
+    if (best < 0 && seen) { give_up(E_UNSUPPORTED_SEC, ""); return false; }
+    return best >= 0;
+}
+static void do_connect(void) {
+    struct sm_connect_req *r = NEW(sm_connect_req, SM_CONNECT_REQ, TASK_SM); struct sm_connect_cfm cf; if (!r) return;
+    u8 nonce[32]; c.retry_at = 0; set_state(ST_CONNECTING, 0, "");
+    r->ssid.length = (u8)c.ssid_len; memcpy(r->ssid.array, c.ssid, c.ssid_len); memcpy(r->bssid.array, c.cur.bssid, 6);
+    r->chan = chan(c.cur.freq); r->chan.flags = 0; r->chan.tx_power = 0;
+    r->flags = CONTROL_PORT_HOST | WPA_WPA2_IN_USE; r->ctrl_port_ethertype = htons(ETH_PAE);
+    r->uapsd_queues = 1; r->vif_idx = lk.vif;
+    if (c.cur.sec == SEC_WPA2) {
+        u8 ie[22] = {48, 20, 1, 0, 0, 0x0f, 0xac, c.cur.group, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0};
+        memcpy(r->ie_buf, ie, sizeof ie); r->ie_len = sizeof ie; memcpy(c.wpa.rsn_ie, ie, sizeof ie); c.wpa.rsn_ie_len = sizeof ie;
+        random_bytes(nonce, 32); wpa_start(&c.wpa, c.cur.bssid, lk.mac, nonce);
+    }
+    memcpy(lk.bssid, c.cur.bssid, 6); c.conn_deadline = now_ms() + 12000; c.pending_len = 0;
+    if (ASK(r, SM_CONNECT_CFM, &cf) || cf.status) { aic_log(LOGERROR, "el chip rechazo la conexion"); retry_or_fail(E_REJECTED, ""); }
+}
+static void begin_dhcp(void) {
+    c.conn_deadline = 0; c.dhcp_type = 1; c.dhcp_try = 0; random_bytes(&c.xid, 4); c.dhcp_at = now_ms(); set_state(ST_DHCP, 0, "");
+}
+static int add_key(bool pair, const u8 *k, size_t n, int idx, u8 cipher, u8 *hw_idx) {
+    u8 key[32]; struct mm_key_add_cfm cf; memcpy(key, k, n);
+    if (cipher == MAC_CIPHER_TKIP) { memcpy(key + 16, k + 24, 8); memcpy(key + 24, k + 16, 8); }   /* las llaves MIC van al reves en el cliente */
+    int e = rwnx_send_key_add(&hw, lk.vif, pair ? lk.sta : NO_STA, pair, key, (u8)n, (u8)idx, cipher, &cf);
+    if (!e && !cf.status) { *hw_idx = cf.hw_key_idx; return 0; }
+    aic_log(LOGERROR, "no se pudo instalar la llave (%d, %d)", e, cf.status); return -1;
+}
+static int add_gtk(void) {
+    return add_key(false, c.wpa.gtk, c.wpa.gtk_len, c.wpa.gtk_idx, c.wpa.gtk_len == 32 ? MAC_CIPHER_TKIP : MAC_CIPHER_CCMP, &c.gtk_idx);
+}
+static void on_eapol(const u8 *p, size_t n) {
+    if (c.cur.sec != SEC_WPA2) return;
+    if (!c.associated) { if (n <= sizeof c.pending) { memcpy(c.pending, p, n); c.pending_len = n; } return; }   /* llego antes que el aviso */
+    struct wpa_out out; enum wpa_result r = wpa_rx(&c.wpa, p, n, &out);
+    aic_log(LOGINFO, "EAPOL de %zu bytes -> %d", n, r);
+    if (out.len) send_eapol(&out);
+    if (r == WPA_INSTALL) {
+        if (add_key(true, c.wpa.tk, 16, 0, MAC_CIPHER_CCMP, &c.ptk_idx) || add_gtk() ||
+            rwnx_send_me_set_control_port_req(&hw, true, lk.sta)) { send_disconnect(1); retry_or_fail(E_REJECTED, "llaves"); return; }
+        memset(c.wpa.tk, 0, 16); begin_dhcp();
+    } else if (r == WPA_GROUP_REKEY) add_gtk();
+    else if (r == WPA_BAD_MIC && !c.wpa.installed) { send_disconnect(1); link_down(); give_up(E_BAD_PASSWORD, ""); }
+    else if (r == WPA_ERROR) { send_disconnect(1); link_down(); give_up(E_UNSUPPORTED_SEC, "EAPOL"); }
+}
+static void on_conn_ind(const u8 *d, size_t n) {
+    struct sm_connect_ind i; memset(&i, 0, sizeof i); memcpy(&i, d, n < sizeof i ? n : sizeof i);
+    aic_log(LOGINFO, "respuesta del punto de acceso: %d, canal %d MHz, ancho %d", i.status_code, i.center_freq, i.width);
+    if (!c.want && !i.status_code) { send_disconnect(3); return; }
+    if (i.status_code) { char s[16]; snprintf(s, sizeof s, "%d", i.status_code); retry_or_fail(E_REJECTED, s); return; }
+    pthread_mutex_lock(&link_mx); lk.assoc = true; lk.sta = i.ap_idx; lk.qos = i.qos; memcpy(lk.bssid, i.bssid.array, 6); pthread_mutex_unlock(&link_mx);
+    last_freq = i.center_freq; c.associated = true; c.drop_disc = false; c.conn_deadline = now_ms() + 10000;
+    if (c.cur.sec == SEC_OPEN) { if (rwnx_send_me_set_control_port_req(&hw, true, lk.sta)) retry_or_fail(E_REJECTED, ""); else begin_dhcp(); return; }
+    set_state(ST_AUTH, 0, "");
+    if (c.pending_len) { size_t k = c.pending_len; c.pending_len = 0; on_eapol(c.pending, k); }
+}
+static void on_disc_ind(const u8 *d, size_t n) {
+    struct sm_disconnect_ind i = {0}; memcpy(&i, d, n < sizeof i ? n : sizeof i); char s[16]; snprintf(s, sizeof s, "%d", i.reason_code);
+    aic_log(LOGINFO, "desconectado, motivo %d", i.reason_code);
+    if (c.drop_disc) { c.drop_disc = false; return; }
+    if (!c.associated && !c.conn_deadline) return;
+    /* Si nos sacan a media presentacion casi siempre es la contrasena */
+    bool handshake = c.associated && c.cur.sec == SEC_WPA2 && c.wpa.have_ptk && !c.wpa.installed;
+    if (handshake && (i.reason_code == 15 || i.reason_code == 2 || c.tries >= 1)) { link_down(); give_up(E_BAD_PASSWORD, s); return; }
+    retry_or_fail(E_DISCONNECTED, s);
+}
+static void dhcp_tick(int64_t t) {
+    if (!c.dhcp_at || t < c.dhcp_at) return;
+    if (++c.dhcp_try > 6) {
+        if (c.state == ST_ONLINE) { c.dhcp_type = 0; c.dhcp_at = 0; c.renew_at = t + 60000; return; }
+        send_disconnect(3); link_down(); give_up(E_NO_DHCP, ""); return;
+    }
+    u8 b[400]; bool renew = c.state == ST_ONLINE;
+    size_t n = dhcp_build(b, sizeof b, c.dhcp_type, c.xid, lk.mac, c.dhcp_type == 3 && !renew ? c.lease.ip.ip : 0, c.dhcp_type == 3 ? c.lease.server : 0, renew ? c.lease.ip.ip : 0);
+    const u8 *dst = BCAST; u8 m[6]; bool ask;
+    if (renew) { b[16] = b[17] = b[18] = b[19] = 0xff; pthread_mutex_lock(&link_mx); if (arp_find(c.lease.server, m, &ask)) { dst = m; memcpy(b + 16, &c.lease.server, 4); } pthread_mutex_unlock(&link_mx);
+        b[10] = b[11] = 0; u32 s = 0; for (int i = 0; i < 20; i += 2) s += be16(b + i); while (s >> 16) s = (s & 0xffff) + (s >> 16); s = ~s; b[10] = (u8)(s >> 8); b[11] = (u8)s; }
+    send_frame(dst, ETH_IP, b, n, 0);
+    c.dhcp_at = t + (c.dhcp_try < 3 ? 1000 : 3000);
+}
+static void on_dhcp(const u8 *p, size_t n) {
+    struct dhcp_lease l; if (!c.dhcp_type) return;
+    int k = dhcp_parse(p, n, c.xid, lk.mac, &l);
+    if (k == DHCP_OFFER && c.dhcp_type == 1) { c.lease = l; c.dhcp_type = 3; c.dhcp_try = 0; c.dhcp_at = now_ms(); }
+    else if (k == DHCP_NAK) { if (c.state == ST_ONLINE) { pthread_mutex_lock(&link_mx); lk.online = false; pthread_mutex_unlock(&link_mx); } begin_dhcp(); }
+    else if (k == DHCP_ACK && c.dhcp_type == 3) {
+        if (!l.server) l.server = c.lease.server;
+        bool fresh = c.state != ST_ONLINE; c.lease = l; c.dhcp_type = 0; c.dhcp_at = 0;
+        u32 half = l.seconds / 2; if (half < 60) half = 60; if (half > 86400) half = 86400; c.renew_at = now_ms() + half * 1000LL;
+        if (!fresh) return;
+        pthread_mutex_lock(&link_mx); lk.ip = l.ip; memset(lk.arp, 0, sizeof lk.arp); lk.online = true; pthread_mutex_unlock(&link_mx);
+        c.tries = 0; if (l.ip.gw) send_arp(1, NULL, l.ip.gw);
+        if (ops.ip) ops.ip(ops.ctx, &l.ip);
+        set_state(ST_ONLINE, 0, "");
+    }
+}
+static void scan_done(void) {
+    if (!c.scanning) return;
+    c.scanning = false; report_scan();
+    if (c.scan_for_connect && c.want) {
+        c.scan_for_connect = false;
+        if (pick_bss()) do_connect(); else if (c.want) { if (c.tries) retry_or_fail(E_NOT_FOUND, ""); else give_up(E_NOT_FOUND, ""); }
+    } else if (c.state == ST_SCANNING) set_state(ST_READY, 0, "");
+}
+static void handle(struct ev *e) {
+    if (e->type != EV_GONE && e->type != EV_INIT && !c.fw_ready) return;
+    switch (e->type) {
+    case EV_INIT: {
+        set_state(ST_LOADING, 0, ""); int r = bring_up();
+        if (r) { set_state(ST_OFF, usb_dead ? E_UNPLUGGED : r, ""); break; }
+        c.fw_ready = true; set_state(ST_READY, 0, ""); break; }
+    case EV_SCAN:
+        if (c.scanning) break;
+        if (c.associated && c.state != ST_ONLINE) break;
+        if (!c.associated && c.conn_deadline) break;
+        if (start_scan(false)) { report_scan(); break; }
+        if (c.state == ST_READY) set_state(ST_SCANNING, 0, "");
+        break;
+    case EV_CONNECT: {
+        const u8 *d = e->data; size_t sl = d[0];
+        if (c.associated || c.conn_deadline) { send_disconnect(3); link_down(); }
+        c.ssid_len = sl; memcpy(c.ssid, d + 1, sl); memset(c.pass, 0, sizeof c.pass); memcpy(c.pass, d + 1 + sl, e->len - 1 - sl);
+        c.want = true; c.tries = 0; c.retry_at = 0; set_state(ST_CONNECTING, 0, "");
+        if (c.pass[0]) wpa_psk(c.pass, c.ssid, c.ssid_len, c.wpa.pmk);
+        if (c.scanning) { c.scan_for_connect = true; break; }
+        if (pick_bss()) do_connect(); else if (c.want && start_scan(true)) give_up(E_NOT_FOUND, ""); break; }
+    case EV_DISCONNECT:
+        c.want = false; c.retry_at = 0; memset(c.pass, 0, sizeof c.pass);
+        if (c.associated || c.conn_deadline) send_disconnect(3);
+        link_down(); set_state(ST_READY, E_BY_USER, ""); break;
+    case EV_CONN_IND: on_conn_ind(e->data, e->len); break;
+    case EV_DISC_IND: on_disc_ind(e->data, e->len); break;
+    case EV_EAPOL: on_eapol(e->data, e->len); break;
+    case EV_DHCP: on_dhcp(e->data, e->len); break;
+    case EV_SCAN_DONE: scan_done(); break;
+    case EV_CRASH: link_down(); c.fw_ready = false; set_state(ST_OFF, E_CRASHED, ""); break;
+    case EV_GONE: link_down(); c.fw_ready = false; if (c.state != ST_OFF) set_state(ST_OFF, E_UNPLUGGED, ""); break;
+    default: break;
+    }
+}
+static void tick(void) {
+    if (!c.fw_ready) return;
+    int64_t t = now_ms();
+    if (c.scanning && t > c.scan_deadline) { aic_log(LOGERROR, "la busqueda no termino"); scan_done(); }
+    if (c.conn_deadline && t > c.conn_deadline) {
+        c.conn_deadline = 0; bool hs = c.associated && c.cur.sec == SEC_WPA2 && c.wpa.have_ptk; send_disconnect(1);
+        if (hs) { link_down(); give_up(E_BAD_PASSWORD, ""); } else retry_or_fail(E_REJECTED, "tiempo");
+    }
+    if (c.retry_at && t > c.retry_at) { c.retry_at = 0; if (c.scanning) c.scan_for_connect = true; else if (start_scan(true)) give_up(E_NOT_FOUND, ""); }
+    if (c.renew_at && t > c.renew_at && c.state == ST_ONLINE) { c.renew_at = 0; c.dhcp_type = 3; c.dhcp_try = 0; random_bytes(&c.xid, 4); c.dhcp_at = t; }
+    dhcp_tick(t);
+}
+static void *ctl_main(void *u) {
+    (void)u;
+    while (!stopping) {
+        pthread_mutex_lock(&q_mx);
+        if (!q_head) { struct timespec t = at_ms(now_ms() + 100); pthread_cond_timedwait(&q_cv, &q_mx, &t); }
+        struct ev *e = q_head; if (e) { q_head = e->next; if (!q_head) q_tail = &q_head; }
+        pthread_mutex_unlock(&q_mx);
+        if (e) { handle(e); free(e); }
+        tick();
+    }
+    return NULL;
+}
+
+/* ---------- lo que llama la app ---------- */
+int drv_start(const struct drv_ops *o, int is_dw) {
+    if (running) return -1;
+    static bool once; if (!once) {
+        pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
+        pthread_cond_init(&cmd_cv, &a); pthread_cond_init(&q_cv, &a); once = true;
+    }
+    ops = *o; udev.chipid = is_dw ? PRODUCT_ID_AIC8800DW : PRODUCT_ID_AIC8800DC;
+    memset(&c, 0, sizeof c); memset(&lk, 0, sizeof lk); memset(&cmd, 0, sizeof cmd); n_list = 0; n_rx = n_tx = 0; last_rssi = last_freq = 0;
+    usb_dead = stopping = false; running = true; post(EV_INIT, NULL, 0);
+    if (pthread_create(&ctl_thread, NULL, ctl_main, NULL)) { running = false; return -1; }
+    return 0;
+}
+static void abort_commands(void) { pthread_mutex_lock(&cmd_mx); usb_dead = true; pthread_cond_broadcast(&cmd_cv); pthread_mutex_unlock(&cmd_mx); }
+void drv_stop(bool reboot_chip) {
+    if (!running) return;
+    bool gone = usb_dead; stopping = true; post(EV_STOP, NULL, 0);
+    if (!c.fw_ready || !reboot_chip) abort_commands();
+    pthread_join(ctl_thread, NULL);
+    if (reboot_chip && !gone) {
+        usb_dead = false;
+        if (c.associated) send_disconnect(3);
+        /* Reinicio en 2 s, como rwnx_send_reboot: asi la proxima vez el chip empieza limpio */
+        struct dbg_start_app_req *r = NEW(dbg_start_app_req, DBG_START_APP_REQ, TASK_DBG);
+        if (r) { r->bootaddr = 2000; r->boottype = HOST_START_APP_REBOOT; rwnx_send_msg(&hw, r, 0, 0, NULL); }
+    }
+    usb_dead = true; link_down(); memset(&c.wpa, 0, sizeof c.wpa); memset(c.pass, 0, sizeof c.pass);
+    pthread_mutex_lock(&q_mx); while (q_head) { struct ev *e = q_head; q_head = e->next; free(e); } q_tail = &q_head; pthread_mutex_unlock(&q_mx);
+    running = false;
+}
+void drv_scan(void) { if (running) post(EV_SCAN, NULL, 0); }
+void drv_connect(const uint8_t *ssid, size_t sl, const char *pass) {
+    u8 b[128]; size_t pl = pass ? strlen(pass) : 0; if (!running || !sl || sl > 32 || pl > 64) return;
+    b[0] = (u8)sl; memcpy(b + 1, ssid, sl); if (pl) memcpy(b + 1 + sl, pass, pl); post(EV_CONNECT, b, 1 + sl + pl); memset(b, 0, sizeof b);
+}
+void drv_disconnect(void) { if (running) post(EV_DISCONNECT, NULL, 0); }
+void drv_get_stats(struct drv_stats *s) { pthread_mutex_lock(&link_mx); s->rx = n_rx; s->tx = n_tx; pthread_mutex_unlock(&link_mx); s->rssi = last_rssi; s->freq = last_freq; }

@@ -1,0 +1,38 @@
+name: Compilar APK
+on:
+  push: { branches: [main, desarrollo] }
+  workflow_dispatch:
+    inputs:
+      publicar: { description: "Publicar en Releases", type: boolean, default: false }
+permissions: { contents: write }
+concurrency: { group: "compilar-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar el driver contra el adaptador simulado
+        run: python3 -m venv /tmp/v && . /tmp/v/bin/activate && pip install -q cryptography && pruebas/correr.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.10.2 }
+      - name: Preparar la llave de firma
+        env: { LLAVE: "${{ secrets.ANDROID_KEYSTORE }}" }
+        run: |
+          if [ -n "$LLAVE" ]; then
+            echo "$LLAVE" | base64 -d > "$RUNNER_TEMP/llave.p12"; echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/llave.p12" >> "$GITHUB_ENV"
+          else echo "::warning::Sin secretos de firma: el APK sale con una llave de pruebas"; fi
+      - name: Compilar
+        env: { ANDROID_KEYSTORE_PASSWORD: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" > /dev/null
+          gradle --no-daemon assembleRelease lintRelease
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts); echo "V=$V" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "WiFiDriver-$V.apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs "WiFiDriver-$V.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: WiFiDriver-apk, path: "WiFiDriver-*.apk" }
+      - if: inputs.publicar
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v$V" "WiFiDriver-$V.apk" --title "WiFi Driver $V" --generate-notes

@@ -1,0 +1,174 @@
+package com.lalocf.wifidriver.motor
+
+import android.content.res.AssetManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
+
+enum class Seguridad { ABIERTA, WPA2, WPA3, OTRA, EMPRESA }
+
+class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val seguridad: Seguridad, val puntos: Int) {
+    val nombre: String get() = String(ssid, Charsets.UTF_8)
+    val clave: String get() = ssid.joinToString("") { "%02x".format(it) }
+    val banda: String get() = if (frecuencia > 3000) "5 GHz" else "2.4 GHz"
+    val compatible: Boolean get() = seguridad == Seguridad.ABIERTA || seguridad == Seguridad.WPA2
+
+    /** De 0 a 4 */
+    val barras: Int get() = when { senal >= -55 -> 4; senal >= -65 -> 3; senal >= -75 -> 2; senal >= -85 -> 1; else -> 0 }
+}
+
+/** Mismos números que `drv_state` en drv.h, más los que solo existen en la app. */
+enum class Fase { APAGADO, CARGANDO, LISTO, BUSCANDO, CONECTANDO, VERIFICANDO, PIDIENDO_IP, EN_LINEA, PERDIDO, SIN_ADAPTADOR, CAMBIANDO_MODO, SIN_PERMISO }
+
+class Ip(val direccion: Int, val prefijo: Int, val puerta: Int, val dns1: Int, val dns2: Int, val mtu: Int) {
+    fun igual(o: Ip?) = o != null && direccion == o.direccion && prefijo == o.prefijo && puerta == o.puerta && dns1 == o.dns1 && mtu == o.mtu
+
+    companion object {
+        /** Llega en orden de red, así que el primer byte en memoria es el primer número. */
+        fun texto(v: Int) = "${v and 255}.${v shr 8 and 255}.${v shr 16 and 255}.${v ushr 24}"
+    }
+}
+
+/** Todo lo que la pantalla necesita saber. Se lee y se cambia solo en el hilo principal. */
+class Estado {
+    var fase = Fase.SIN_ADAPTADOR
+    var codigo = 0
+    var detalle = ""
+    var paso = 0
+    var pasos = 10
+    var queHace = ""
+    var redes: List<Red> = emptyList()
+    var red: String = ""
+    var ip: Ip? = null
+    var bajada = 0L
+    var subida = 0L
+    var senal = 0
+    var frecuencia = 0
+    var internet: String? = null
+}
+
+object Motor {
+    val estado = Estado()
+    val trabajo = Executors.newSingleThreadExecutor { Thread(it, "motor").apply { isDaemon = true } }
+    private val principal = Handler(Looper.getMainLooper())
+    private val oyentes = CopyOnWriteArraySet<() -> Unit>()
+    private val registro = ArrayDeque<String>()
+    private val hora = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    @Volatile var encendido = false
+        private set
+
+    /** Lo pone el servicio para levantar y bajar la VPN. */
+    var alCambiarRed: ((Ip?) -> Unit)? = null
+    var alApagarse: (() -> Unit)? = null
+
+    init {
+        System.loadLibrary("wifidriver")
+    }
+
+    fun escuchar(f: () -> Unit) { oyentes += f }
+    fun dejar(f: () -> Unit) { oyentes -= f }
+    fun avisar() { if (Looper.myLooper() == Looper.getMainLooper()) oyentes.forEach { it() } else principal.post { oyentes.forEach { it() } } }
+    fun enPrincipal(f: () -> Unit) { principal.post(f) }
+
+    fun anotar(s: String) = synchronized(registro) {
+        registro.addLast("${hora.format(Date())}  $s")
+        while (registro.size > 1500) registro.removeFirst()
+    }
+
+    fun registro(): String = synchronized(registro) { registro.joinToString("\n") }
+
+    fun cabecera(version: String) =
+        "WiFi Driver $version\n${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.DISPLAY})\nKernel ${System.getProperty("os.version")}, ${Build.SUPPORTED_ABIS.firstOrNull()}\n"
+
+    fun fase(f: Fase, codigo: Int = 0, detalle: String = "") = enPrincipal {
+        estado.fase = f; estado.codigo = codigo; estado.detalle = detalle; avisar()
+    }
+
+    /** Se llama desde [trabajo]. El descriptor tiene que seguir abierto hasta [apagar]. */
+    fun encender(fd: Int, e: Extremos, dw: Boolean, archivos: AssetManager): Boolean {
+        val r = nativeStart(fd, e.entradaDatos, e.entradaOrdenes, e.salidaDatos, e.salidaOrdenes, dw, archivos)
+        encendido = r == 0
+        if (r != 0) anotar("no arrancó: $r")
+        return r == 0
+    }
+
+    /** Solo compilaciones de prueba. */
+    fun encenderSimulador(puerto: Int, archivos: AssetManager) {
+        encendido = nativeStart(puerto, -1, -1, -1, -1, false, archivos) == 0
+        anotar("simulador en el puerto $puerto: $encendido")
+    }
+
+    /** Se llama desde [trabajo]. */
+    fun apagar(reiniciarChip: Boolean) {
+        if (!encendido) return
+        nativeStop(reiniciarChip)
+        encendido = false
+    }
+
+    fun buscar() = nativeScan()
+    fun conectar(red: ByteArray, contrasena: String) {
+        estado.red = String(red, Charsets.UTF_8)
+        nativeConnect(red, contrasena.toByteArray())
+    }
+    fun desconectar() = nativeDisconnect()
+    fun tunel(fd: Int) = nativeSetTun(fd)
+
+    fun medir() {
+        if (!encendido) return
+        val v = nativeStats()
+        estado.bajada = v[0]; estado.subida = v[1]; estado.senal = v[2].toInt(); estado.frecuencia = v[3].toInt()
+    }
+
+    // ---- avisos del driver: llegan en hilos de C ----
+    @Suppress("unused") private fun onLog(nivel: Int, s: String) = anotar(if (nivel == 1) "ERROR $s" else s)
+
+    @Suppress("unused") private fun onProgress(paso: Int, total: Int, que: String) = enPrincipal {
+        estado.paso = paso; estado.pasos = total; estado.queHace = que; avisar()
+    }
+
+    @Suppress("unused") private fun onState(st: Int, codigo: Int, detalle: String) = enPrincipal {
+        val f = Fase.entries.getOrElse(st) { Fase.APAGADO }
+        estado.fase = f; estado.codigo = codigo; estado.detalle = detalle
+        if (f == Fase.LISTO || f == Fase.APAGADO) { estado.ip = null; estado.internet = null; alCambiarRed?.invoke(null) }
+        if (f == Fase.APAGADO) { estado.redes = emptyList(); alApagarse?.invoke() }
+        avisar()
+    }
+
+    @Suppress("unused") private fun onScan(lineas: String) {
+        val vistas = lineas.lineSequence().filter { it.isNotEmpty() }.mapNotNull { l ->
+            val p = l.split('|')
+            if (p.size < 5 || p[4].isEmpty()) return@mapNotNull null
+            val ssid = p[4].chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            Red(ssid, p[2].toInt(), p[1].toInt(), Seguridad.entries.getOrElse(p[3].toInt()) { Seguridad.OTRA }, 1)
+        }.toList()
+        // Un mismo nombre puede salir de varias antenas: se muestra una vez, con la mejor que se pueda usar
+        val juntas = vistas.groupBy { it.clave }.values.map { g ->
+            val m = g.sortedWith(compareByDescending<Red> { it.compatible }.thenByDescending { it.senal }).first()
+            Red(m.ssid, m.senal, m.frecuencia, m.seguridad, g.size)
+        }.sortedWith(compareByDescending<Red> { it.compatible }.thenByDescending { it.senal })
+        enPrincipal { estado.redes = juntas; avisar() }
+    }
+
+    @Suppress("unused") private fun onIp(ip: Int, prefijo: Int, puerta: Int, dns1: Int, dns2: Int, mtu: Int) {
+        val nueva = Ip(ip, prefijo, puerta, dns1, dns2, mtu)
+        enPrincipal { estado.ip = nueva; alCambiarRed?.invoke(nueva); avisar() }
+    }
+
+    private external fun nativeStart(fd: Int, inData: Int, inMsg: Int, outData: Int, outMsg: Int, dw: Boolean, assets: AssetManager): Int
+    private external fun nativeStop(reboot: Boolean)
+    private external fun nativeSetTun(fd: Int)
+    private external fun nativeScan()
+    private external fun nativeDisconnect()
+    private external fun nativeConnect(ssid: ByteArray, pass: ByteArray)
+    private external fun nativeStats(): LongArray
+
+    /** Cuándo se apagó a propósito: el chip se reinicia y vuelve a aparecer solo, y eso no es que lo hayan conectado. */
+    @Volatile var apagadoEn = -60_000L
+    fun recienApagado() = SystemClock.elapsedRealtime() - apagadoEn < 9_000
+}

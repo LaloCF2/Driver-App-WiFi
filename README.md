@@ -1,1 +1,27 @@
-# Driver-App-WiFi
+# WiFi Driver
+
+App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW o FC** (los "WiFi 6 AX300 Driver Free") en teléfonos y tablets, **sin root**.
+
+El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
+
+**Estado: 0.1.0, primera prueba.** Pasa todas sus pruebas contra un adaptador simulado. Falta confirmarla con adaptadores reales.
+
+## Qué puede y qué no
+
+- Redes WPA2 (y WPA2/WPA3 mixtas) y abiertas, con IPv4.
+- Todavía no: redes solo WPA3, redes de empresa, compartir como punto de acceso, IPv6.
+- No aparece en el menú de Wi-Fi de Android y no convive con otra VPN.
+
+## Cómo está hecho
+
+| Carpeta | Qué hay |
+|---|---|
+| `app/src/main/cpp/vendor` | Partes del driver de Linux, sin cambios |
+| `app/src/main/cpp/shim` | Cabeceras que imitan al kernel para que ese código compile |
+| `app/src/main/cpp` | Lo propio: transporte USB, saludo WPA2, DHCP, ARP y el puente con la app |
+| `app/src/main/assets/fw` | Firmware del fabricante (AICSemi) |
+| `pruebas` | Adaptador simulado y pruebas. `pruebas/correr.sh` las corre en una PC con Linux |
+
+## Licencia y créditos
+
+GPL-2.0 (ver `LICENSE`). Usa código de [radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800), driver de AICSemi y RivieraWaves, con sus arreglos de la comunidad. El archivo `fmacfw_patch_8800dc.bin` viene de [shenmintao/aic8800dc](https://github.com/shenmintao/aic8800dc). El firmware es propiedad de AICSemi y se incluye tal como lo reparten esos proyectos.

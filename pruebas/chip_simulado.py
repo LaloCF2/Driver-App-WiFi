@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Adaptador AIC8800DC de mentira para probar el driver sin aparato.
+
+Contesta el protocolo USB del chip, comprueba que el firmware llegue completo a
+su direccion y hace de punto de acceso WPA2 (saludo, DHCP, ARP y ping). El
+cifrado del saludo usa la libreria `cryptography`, no el codigo del driver.
+"""
+import hashlib, hmac, os, random, re, socket, struct, sys, threading, time
+from cryptography.hazmat.primitives.keywrap import aes_key_wrap
+
+sock_path, fw_dir, header, chip = sys.argv[1:5]
+MUTE = chip == "mudo"
+SUB = {"u01": 0, "u02": 1, "h": 2}.get(chip, 1)
+
+# Los numeros de mensaje se leen del .h original
+ids = {}; task = -1; tasks = {}
+src = re.sub(r"/\*.*?\*/|//[^\n]*", "", open(header).read(), flags=re.S)
+first = re.search(r"enum\s*\{[^}]*TASK_NONE[^}]*\}", src).group(0); n = -1
+for name in re.findall(r"^\s*(TASK_\w+)\s*(?:=[^,\n]*)?,?", first, flags=re.M):
+    tasks[name] = n; n += 1
+for body in re.findall(r"enum\s*\w*\s*\{(.*?)\}\s*;", src, flags=re.S):
+    m = re.search(r"LMAC_FIRST_MSG\((TASK_\w+)\)", body)
+    if not m: continue
+    body = re.sub(r"#\w+[^\n]*", "", body); k = tasks[m.group(1)] << 10
+    for item in body.split(","):
+        nm = item.strip().split("=")[0].strip()
+        if nm: ids[nm] = k; k += 1
+name_of = {v: k for k, v in ids.items()}
+
+MAC = bytes.fromhex("021122334455"); GWMAC = bytes.fromhex("0a0b0c0d0e0f"); PEER = bytes.fromhex("0a0b0c0d0e77")
+AP = {b"Casa Lalo": (bytes.fromhex("aabbcc000001"), 2437, "secreto123"), b"Cafe Abierto": (bytes.fromhex("aabbcc000002"), 2462, None),
+      b"Solo WPA3": (bytes.fromhex("aabbcc000003"), 2412, "sae")}
+GW = bytes([192, 168, 50, 1]); LEASE = bytes([192, 168, 50, 23])
+errors = []
+def need(c, w):
+    if not c: errors.append(w); print("SIM FALLA:", w, flush=True)
+
+if sock_path.startswith("tcp:"):
+    srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind(("127.0.0.1", int(sock_path[4:])))
+else:
+    srv = socket.socket(socket.AF_UNIX)
+    if os.path.exists(sock_path): os.unlink(sock_path)
+    srv.bind(sock_path)
+srv.listen(1); print("listo", flush=True); con, _ = srv.accept()
+lock = threading.Lock()
+def rd(k):
+    b = b""
+    while len(b) < k:
+        r = con.recv(k - len(b))
+        if not r: raise EOFError
+        b += r
+    return b
+def usb_in(b):
+    with lock: con.sendall(struct.pack("<HH", len(b), 0) + b)
+def e2a(name, p=b""):
+    m = struct.pack("<HHHHI", ids[name], 0, 0, len(p), 0) + p
+    usb_in(struct.pack("<HBB", len(m), 0x11, 0) + m)
+
+mem = {0x40200024: 0x119, 0x40500000: (0xC7 if SUB == 2 else 0x07) << 16 | 1 << 25, 0x20: SUB, 0x40500148: 0, 0x40500010: 0, 0x1220f0: 0, 0x150000: 0x1234,
+       0x10164: 0x111000, 0x10168: 0x112000, 0x1016c: 0x113000, 0x10170: 0x114000, 0x10174: 0x115000, 0x10178: 0x116000}
+blob = {}; started = []; log = []; tk = None; gtk = None; state = {}; seq = [0] * 8
+
+def frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=None, amsdu=None, group=False):
+    """Trama 802.11 como la entrega el chip: 60 bytes de cabecera, MAC, IV, LLC, datos y 8 de MIC"""
+    enc = state.get("keys", False) if enc is None else enc
+    if sn is None: seq[tid] = (seq[tid] + 1) & 0xfff; sn = seq[tid]
+    h = bytes([0x88 if qos else 0x08, 0x02]) + b"\0\0" + da + state["bssid"] + sa + struct.pack("<H", sn << 4)
+    if qos: h += bytes([tid | (0x80 if amsdu else 0), 0])
+    if enc: h += b"\0" * 8
+    if amsdu:
+        b = b""
+        for et, pl in amsdu:
+            s = b"\xaa\xaa\x03\0\0\0" + struct.pack(">H", et) + pl; b += b"\0" * (-len(b) % 4) + da + sa + struct.pack(">H", len(s)) + s
+        h += b
+    else: h += b"\xaa\xaa\x03\0\0\0" + struct.pack(">H", etype) + payload
+    if enc: h += os.urandom(8)
+    head = bytearray(60); struct.pack_into("<HB", head, 0, len(h), 0)
+    head[12 + 5 - 1] = 0; struct.pack_into("<b", head, HRSSI, -48)
+    struct.pack_into("<I", head, HSTAT, (3 << 2) if enc else 0)
+    struct.pack_into("<I", head, HFLAGS, (1 << 5 if reord else 0) | 1 << 6 | 0 << 8 | 5 << 16 | 0xff << 24)
+    usb_in(bytes(head) + h)
+# len+tsf(12) vector1(6 bytes fijos + 12 de la union) vector2(8) estado(4) canal(8) banderas(4) patron(4)
+HRSSI, HSTAT, HFLAGS = 12 + 5, None, None
+V1 = int(sys.argv[5]); HSTAT = 12 + V1 + 8; HFLAGS = HSTAT + 4 + 8; HRSSI = 12 + V1 - int(sys.argv[6]) - 1
+
+def ip4(src, dst, proto, body):
+    h = bytearray(struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(body), 0, 0, 64, proto, 0, src, dst))
+    s = sum(struct.unpack(">10H", h)); s = (s & 0xffff) + (s >> 16); s += s >> 16; struct.pack_into(">H", h, 10, ~s & 0xffff); return bytes(h) + body
+
+# ---- autenticador WPA2 ----
+def prf(k, label, d, n):
+    o = b""; i = 0
+    while len(o) < n: o += hmac.new(k, label + b"\0" + d + bytes([i]), hashlib.sha1).digest(); i += 1
+    return o[:n]
+def eapol(info, nonce=bytes(32), data=b"", mic=False):
+    state["rc"] += 1
+    b = bytearray(struct.pack(">BBHBHHQ", 2, 3, 95 + len(data), 2, info, 16, state["rc"]) + nonce + bytes(16 + 8 + 8) + bytes(16) + struct.pack(">H", len(data)) + data)
+    if mic: b[81:97] = hmac.new(state["ptk"][:16], bytes(b), hashlib.sha1).digest()[:16]
+    frame(MAC, state["bssid"], 0x888e, bytes(b), qos=False)
+def gtk_kde(idx):
+    d = state["rsn"] + bytes([0xdd, 22, 0, 0x0f, 0xac, 1, idx, 0]) + gtk[idx]; d += b"\xdd" if len(d) % 8 else b""; d += b"\0" * (-len(d) % 8); return aes_key_wrap(state["ptk"][16:32], d)
+def on_eapol(b):
+    info = struct.unpack(">H", b[5:7])[0]; mic = b[81:97]; z = bytearray(b); z[81:97] = bytes(16)
+    need(struct.unpack(">Q", b[9:17])[0] == state["rc"], "contador de repeticion")
+    if state["step"] == 1:
+        sn = b[17:49]; dl = struct.unpack(">H", b[97:99])[0]; need(b[99:99 + dl] == state["assoc_ie"], "el RSN del mensaje 2 es el de la asociacion")
+        pmk = hashlib.pbkdf2_hmac("sha1", state["pass"].encode(), state["ssid"], 4096, 32); a, s = state["bssid"], MAC
+        state["ptk"] = prf(pmk, b"Pairwise key expansion", min(a, s) + max(a, s) + min(state["an"], sn) + max(state["an"], sn), 48)
+        if hmac.new(state["ptk"][:16], bytes(z), hashlib.sha1).digest()[:16] != mic:
+            state["badmic"] = state.get("badmic", 0) + 1
+            if state["badmic"] < 3: threading.Timer(.1, lambda: eapol(0x008a, state["an"])).start()
+            else: disc(15)
+            return
+        state["step"] = 3; eapol(0x13ca, state["an"], gtk_kde(1), True)
+        eapol_dup = 0
+    elif state["step"] == 3:
+        need(hmac.new(state["ptk"][:16], bytes(z), hashlib.sha1).digest()[:16] == mic, "firma del mensaje 4"); need(info & 0x0308 == 0x0308, "banderas del mensaje 4"); state["step"] = 4
+    elif state["step"] == 5:
+        need(hmac.new(state["ptk"][:16], bytes(z), hashlib.sha1).digest()[:16] == mic, "respuesta al cambio de llave"); state["step"] = 6
+def disc(reason):
+    state["on"] = state["keys"] = False; e2a("SM_DISCONNECT_IND", struct.pack("<HBBBx", reason, 0, 0, 0))
+
+def udp(sp, dp, b): return struct.pack(">HHHH", sp, dp, 8 + len(b), 0) + b
+def on_ip(p):
+    s = sum(struct.unpack(">10H", p[:20])); s = (s & 0xffff) + (s >> 16); s += s >> 16
+    tot = struct.unpack(">H", p[2:4])[0]; src, dst, body = p[12:16], p[16:20], p[20:tot]
+    if p[9] == 17 and body[:4] == b"\0\x44\0\x43":
+        need(s & 0xffff == 0xffff, "suma de la cabecera IP del DHCP"); d = body[8:]; o = d[240:]; t = {}; i = 0
+        while i < len(o) and o[i] != 255:
+            if o[i] == 0: i += 1; continue
+            t[o[i]] = o[i + 2:i + 2 + o[i + 1]]; i += 2 + o[i + 1]
+        state["dhcp_n"] = state.get("dhcp_n", 0) + 1
+        if state["dhcp_n"] == 1: return          # el primero se pierde a proposito
+        if t[53] == b"\3": need(t.get(50) == LEASE and t.get(54) == GW, "DHCP REQUEST pide lo ofrecido")
+        r = bytearray(d[:240]); r[0] = 2; r[16:20] = LEASE
+        r = bytes(r) + bytes([53, 1, 2 if t[53] == b"\1" else 5, 1, 4, 255, 255, 255, 0, 3, 4]) + GW + bytes([6, 8]) + GW + bytes([1, 1, 1, 1, 51, 4, 0, 1, 0x51, 0x80, 54, 4]) + GW + b"\xff"
+        frame(MAC, GWMAC, 0x800, ip4(GW, LEASE, 17, udp(67, 68, r))); return
+    if p[9] == 1:
+        if dst == bytes([10, 99, 0, 1]): threading.Thread(target=flood).start(); return
+        if dst == bytes([10, 99, 0, 2]): gtk[2] = os.urandom(16); state["step"] = 5; eapol(0x1382, bytes(32), gtk_kde(2), True); return
+        if dst == bytes([10, 99, 0, 3]): disc(4); return
+        frame(MAC, GWMAC, 0x800, ip4(dst, src, 1, b"\0" + body[1:]))
+def flood():
+    """3000 paquetes: revueltos dentro de la ventana, unos en A-MSDU y con el contador dando la vuelta"""
+    rnd = random.Random(7); pk = [ip4(GW, LEASE, 253, struct.pack("<I", i) + bytes(i % 1400)) for i in range(3000)]; units = []; i = 0
+    while i < 3000:
+        if i % 7 == 0 and i + 3 <= 3000 and sum(len(x) for x in pk[i:i + 3]) < 1500: units.append(pk[i:i + 3]); i += 3
+        else: units.append([pk[i]]); i += 1
+    sn0 = 3900; order = [(sn0 + k) & 0xfff for k in range(len(units))]; idx = list(range(len(units)))
+    for a in range(1, len(idx) - 20, 20):
+        w = idx[a:a + 20]; rnd.shuffle(w); idx[a:a + 20] = w
+    for k in idx:
+        u = units[k]
+        if len(u) == 1: frame(MAC, GWMAC, 0x800, u[0], tid=3, sn=order[k], reord=True)
+        else: frame(MAC, GWMAC, 0, b"", tid=3, sn=order[k], reord=True, amsdu=[(0x800, x) for x in u])
+def on_data(b):
+    ln = b[0] | b[1] << 8; need(ln == len(b) and b[2] == 1, "cabecera USB de datos"); d = b[4:32]
+    plen, _, cfm = struct.unpack("<HHI", d[:8]); da, sa = d[8:14], d[14:20]; et = struct.unpack(">H", d[20:22])[0]; ac, tid, vif, sta = d[22:26]; pl = b[32:32 + plen]
+    need(len(pl) == plen and sa == MAC and vif == 0 and sta == 5 and ac == 1, "descriptor de envio %r" % d.hex())
+    if cfm: need(cfm >> 31 and len(b) % 4 == 0, "marca de confirmacion"); usb_in(struct.pack("<HBBII", 8, 0x12, 0, 1, cfm & 0x7fffffff))
+    if et == 0x888e: on_eapol(pl); return
+    need(state.get("open"), "no manda datos antes de abrir el puerto")
+    if et == 0x806:
+        op = pl[7]; tip = pl[24:28]
+        if op == 1 and tip in (GW, bytes([192, 168, 50, 77])):
+            m = GWMAC if tip == GW else PEER; frame(MAC, m, 0x806, b"\0\1\x08\0\6\4\0\2" + m + tip + pl[8:14] + pl[14:18])
+        return
+    if et == 0x800:
+        if pl[16:20] == bytes([192, 168, 50, 77]): need(da == PEER, "MAC del vecino")
+        elif pl[9] == 1: need(da == GWMAC, "MAC del router")
+        on_ip(pl)
+
+def beacon(ssid):
+    bssid, freq, pw = AP[ssid]; akm = 8 if pw == "sae" else 2; cap = 0x01 | (0x10 if pw else 0)
+    rsn = b"" if not pw else bytes([48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, akm, 0xc0 if akm == 8 else 0, 0])
+    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + bytes([1, 4, 0x82, 0x84, 0x8b, 0x96]) + rsn
+    return struct.pack("<HHHBBBb", len(f), 0x80, freq, 0, 0xff, 0, -40 - freq % 30) + b"\0\0" + f, rsn
+def do_scan():
+    time.sleep(.2)
+    for s in AP: e2a("SCANU_RESULT_IND", beacon(s)[0])
+    e2a("SCANU_START_CFM", b"\0\0\3")
+def do_assoc():
+    time.sleep(.05); open_ = state["pass"] is None
+    if not open_: eapol(0x008a, state["an"])       # llega antes que el aviso de conexion, como pasa a veces
+    e2a("SM_CONNECT_IND", struct.pack("<H6sBBBBBBHH", 0, state["bssid"], 0, 0, 5, 0, 1, 0, 0, 0) + bytes(802) + struct.pack("<HBxHBxII4I", 1, 0, state["freq"], 0, state["freq"], 0, 0, 0, 0, 0))
+def on_msg(b):
+    global gtk
+    ln = b[0] | (b[1] & 15) << 8; need(ln + 4 == len(b) and b[2] == 0x11, "cabecera USB de orden")
+    mid, dest, srcid, pl = struct.unpack("<HHHH", b[8:16]); p = b[16:]; need(len(p) == pl, "largo de la orden"); need(dest == mid >> 10 and srcid == 100, "destino de la orden")
+    nm = name_of.get(mid, hex(mid)); log.append(nm); u = lambda k: struct.unpack("<%dI" % k, p[:4 * k])
+    if MUTE: return
+    if nm == "DBG_MEM_READ_REQ": a = u(1)[0]; e2a("DBG_MEM_READ_CFM", struct.pack("<II", a, mem.get(a, 0)))
+    elif nm == "DBG_MEM_WRITE_REQ": a, d = u(2); mem[a] = d; e2a("DBG_MEM_WRITE_CFM", struct.pack("<II", a, d))
+    elif nm == "DBG_MEM_MASK_WRITE_REQ": a, m, d = u(3); mem[a] = mem.get(a, 0) & ~m | d & m; e2a("DBG_MEM_MASK_WRITE_CFM", struct.pack("<II", a, mem[a]))
+    elif nm == "DBG_MEM_BLOCK_WRITE_REQ":
+        a, k = u(2); need(k <= 512, "bloque de mas de 512"); blob.update(zip(range(a, a + k), p[8:8 + k])); e2a("DBG_MEM_BLOCK_WRITE_CFM", b"\0" * 4)
+    elif nm == "DBG_START_APP_REQ": started.append(u(2)); e2a("DBG_START_APP_CFM", b"\0" * 4)
+    elif nm == "MM_SET_STACK_START_REQ": e2a("MM_SET_STACK_START_CFM", b"\0\0")
+    elif nm == "MM_GET_FW_VERSION_REQ": e2a("MM_GET_FW_VERSION_CFM", bytes([8]) + b"sim-0001".ljust(63, b"\0"))
+    elif nm == "MM_GET_MAC_ADDR_REQ": e2a("MM_GET_MAC_ADDR_CFM", MAC)
+    elif nm == "MM_ADD_IF_REQ": need(p[0] == 0 and p[2:8] == MAC, "interfaz con la MAC del chip"); e2a("MM_ADD_IF_CFM", b"\0\0")
+    elif nm == "SCANU_START_REQ": e2a("SCANU_START_CFM_ADDTIONAL", b"\0\0\0"); threading.Thread(target=do_scan).start()
+    elif nm == "SM_CONNECT_REQ":
+        ssid = p[1:1 + p[0]]; q = 34 if False else 33; q += q & 1; bssid = p[q:q + 6]; freq = struct.unpack("<H", p[q + 6:q + 8])[0]; k = q + 12; k += -k % 4
+        flags, et, iel = struct.unpack("<IHH", p[k:k + 8]); kie = k + 8 + 2 + 4; kie += -kie % 4; ie = p[kie:kie + iel]
+        need(AP[ssid][:2] == (bssid, freq), "conecta al punto de acceso correcto %r" % ((ssid, bssid.hex(), freq),)); need(flags == 9 and et == 0x8e88, "banderas de conexion")
+        need(ie == (beacon(ssid)[1] if AP[ssid][2] else b""), "RSN de la asociacion"); gtk = {1: os.urandom(16)}; dn = 0
+        state.clear(); state.update(bssid=bssid, freq=freq, ssid=ssid, rc=0, an=os.urandom(32), step=1, assoc_ie=ie, rsn=beacon(ssid)[1], dhcp_n=dn); state["pass"] = AP[ssid][2]
+        e2a("SM_CONNECT_CFM", b"\0"); threading.Thread(target=do_assoc).start()
+    elif nm == "SM_DISCONNECT_REQ": was = state.get("step"); e2a("SM_DISCONNECT_CFM"); disc(3)
+    elif nm == "MM_KEY_ADD_REQ":
+        idx, sta, l = p[0], p[1], p[4]; key = p[8:8 + l]; ci, inst, spp, pw = p[40:44]; need(ci == 2 and inst == 0 and l == 16, "forma de la llave")
+        if pw: need(sta == 5 and key == state["ptk"][32:48] and state["step"] == 4, "llave de pareja")
+        else: need(sta == 0xff and key == gtk[idx], "llave de grupo"); state["keys"] = True
+        e2a("MM_KEY_ADD_CFM", bytes([0, idx]))
+    elif nm == "ME_SET_CONTROL_PORT_REQ": need(p[:2] == b"\5\1", "abre el puerto"); state["open"] = True; e2a("ME_SET_CONTROL_PORT_CFM")
+    elif nm.endswith("_REQ"): e2a(nm[:-4] + "_CFM", b"\0" * 32 if nm in ("MM_VERSION_REQ", "MM_SET_RF_CALIB_REQ") else b"")
+    else: need(False, "orden desconocida " + nm)
+
+try:
+    while True:
+        h = rd(5); b = rd(h[1] | h[2] << 8)
+        if h[0]: on_msg(b)
+        else: on_data(b)
+except (EOFError, ConnectionError): pass
+
+if not MUTE:
+    def same(name, base): d = open(os.path.join(fw_dir, name), "rb").read(); return all(blob.get(base + i) == x for i, x in enumerate(d))
+    s = {0: "", 1: "_u02", 2: "_h_u02"}[SUB]
+    need(same("fmacfw_patch_8800dc%s.bin" % s, 0x180000), "el parche llega completo a 0x180000")
+    if SUB: need(same("fmacfw_calib_8800dc%s.bin" % s, 0x130000), "la calibracion llega completa a 0x130000"); need((0x130009, 4) in started, "corre la calibracion")
+    need((0x150000, 5) in started, "arranca el firmware"); need(started[-1] == (2000, 3) or started[-1][0] == 2000, "reinicia el chip al cerrar")
+    order = [x for x in log if not x.startswith("DBG_")][:14]; print("orden:", " ".join(order))
+print("SIMULADOR:", "%d fallas" % len(errors) if errors else "sin quejas", flush=True); sys.exit(bool(errors))

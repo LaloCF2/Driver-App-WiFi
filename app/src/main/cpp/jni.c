@@ -1,0 +1,121 @@
+/* Puente entre la app (Motor.kt) y el driver.
+ * SPDX-License-Identifier: GPL-2.0-only */
+#include "drv.h"
+#include "log.h"
+#include "usbfs.h"
+#ifdef SIMULADOR
+#include "simulador.h"
+static int simulated;
+#endif
+#include <android/asset_manager_jni.h>
+#include <android/log.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <jni.h>
+#include <poll.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
+
+static JavaVM *vm; static jobject cb; static AAssetManager *am; static jobject am_ref;
+static jmethodID m_log, m_state, m_progress, m_scan, m_ip;
+static pthread_key_t key; static pthread_once_t once = PTHREAD_ONCE_INIT;
+static pthread_mutex_t life = PTHREAD_MUTEX_INITIALIZER, tun_mx = PTHREAD_MUTEX_INITIALIZER;
+static int tun = -1, wake = -1; static pthread_t tun_th;
+
+static void detach(void *x) { (void)x; (*vm)->DetachCurrentThread(vm); }
+static void mk(void) { pthread_key_create(&key, detach); }
+static JNIEnv *env(void) {
+    JNIEnv *e = NULL; pthread_once(&once, mk);
+    if ((*vm)->GetEnv(vm, (void **)&e, JNI_VERSION_1_6) == JNI_EDETACHED) { if ((*vm)->AttachCurrentThread(vm, &e, NULL)) return NULL; pthread_setspecific(key, e); }
+    return e;
+}
+static void done(JNIEnv *e) { if ((*e)->ExceptionCheck(e)) { (*e)->ExceptionDescribe(e); (*e)->ExceptionClear(e); } }
+/* El texto puede traer bytes raros del chip: NewStringUTF aborta si no es valido */
+static jstring str(JNIEnv *e, const char *s) {
+    size_t n = strlen(s); jchar *w = malloc((n + 1) * sizeof *w); if (!w) return NULL;
+    for (size_t i = 0; i < n; i++) w[i] = (unsigned char)s[i] < 128 ? (jchar)s[i] : '?';
+    jstring r = (*e)->NewString(e, w, (jsize)n); free(w); return r;
+}
+
+static int asset(void *x, const char *name, uint8_t **out) {
+    (void)x; char p[128]; snprintf(p, sizeof p, "fw/%s", name); AAsset *a = AAssetManager_open(am, p, AASSET_MODE_BUFFER); if (!a) return -1;
+    int n = (int)AAsset_getLength(a); *out = malloc((size_t)n + 4); int r = *out ? AAsset_read(a, *out, (size_t)n) : -1; AAsset_close(a);
+    if (r != n) { free(*out); *out = NULL; return -1; }
+    return n;
+}
+static void on_log(void *x, int level, const char *s) {
+    (void)x; __android_log_write(level == LOGERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "WifiDriver", s);
+    JNIEnv *e = env(); if (!e || !cb) return; jstring j = str(e, s); (*e)->CallVoidMethod(e, cb, m_log, level, j); done(e); (*e)->DeleteLocalRef(e, j);
+}
+static void on_state(void *x, int st, int code, const char *d) { (void)x; JNIEnv *e = env(); if (!e) return; jstring j = str(e, d); (*e)->CallVoidMethod(e, cb, m_state, st, code, j); done(e); (*e)->DeleteLocalRef(e, j); }
+static void on_progress(void *x, int s, int t, const char *w) { (void)x; JNIEnv *e = env(); if (!e) return; jstring j = str(e, w); (*e)->CallVoidMethod(e, cb, m_progress, s, t, j); done(e); (*e)->DeleteLocalRef(e, j); }
+static void on_scan(void *x, const char *l) { (void)x; JNIEnv *e = env(); if (!e) return; jstring j = str(e, l); (*e)->CallVoidMethod(e, cb, m_scan, j); done(e); (*e)->DeleteLocalRef(e, j); }
+static void on_ip(void *x, const struct drv_ip *i) { (void)x; JNIEnv *e = env(); if (!e) return; (*e)->CallVoidMethod(e, cb, m_ip, (jint)i->ip, i->prefix, (jint)i->gw, (jint)i->dns1, (jint)i->dns2, i->mtu); done(e); }
+static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; pthread_mutex_lock(&tun_mx); if (tun >= 0) { ssize_t r = write(tun, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
+
+static void *tun_loop(void *x) {
+    int f = (int)(intptr_t)x; uint8_t b[2048];
+    for (;;) {
+        struct pollfd p[2] = {{f, POLLIN, 0}, {wake, POLLIN, 0}};
+        if (poll(p, 2, -1) < 0) { if (errno == EINTR) continue; break; }
+        if (p[1].revents) break;
+        if (p[0].revents & (POLLERR | POLLNVAL | POLLHUP)) break;
+        if (p[0].revents & POLLIN) { ssize_t n = read(f, b, sizeof b); if (n > 0) drv_send_ip(b, (size_t)n); else if (n == 0 || (errno != EAGAIN && errno != EINTR)) break; }
+    }
+    return NULL;
+}
+static void set_tun(int f) {       /* con life */
+    if (tun >= 0) {
+        uint64_t one = 1; ssize_t r = write(wake, &one, 8); (void)r; pthread_join(tun_th, NULL);
+        pthread_mutex_lock(&tun_mx); close(tun); tun = -1; pthread_mutex_unlock(&tun_mx); close(wake); wake = -1;
+    }
+    if (f < 0) return;
+    fcntl(f, F_SETFL, fcntl(f, F_GETFL) | O_NONBLOCK); wake = eventfd(0, EFD_CLOEXEC);
+    pthread_mutex_lock(&tun_mx); tun = f; pthread_mutex_unlock(&tun_mx);
+    if (pthread_create(&tun_th, NULL, tun_loop, (void *)(intptr_t)f)) { close(f); tun = -1; close(wake); wake = -1; }
+}
+
+JNIEXPORT jint JNI_OnLoad(JavaVM *v, void *r) { (void)r; vm = v; return JNI_VERSION_1_6; }
+#define F(name) JNICALL Java_com_lalocf_wifidriver_motor_Motor_##name
+
+JNIEXPORT jint F(nativeStart)(JNIEnv *e, jobject self, jint fd, jint in_data, jint in_msg, jint out_data, jint out_msg, jboolean dw, jobject assets) {
+    pthread_mutex_lock(&life); int r = -1;
+    if (!cb) {
+        jclass k = (*e)->GetObjectClass(e, self); cb = (*e)->NewGlobalRef(e, self); am_ref = (*e)->NewGlobalRef(e, assets); am = AAssetManager_fromJava(e, am_ref);
+        m_log = (*e)->GetMethodID(e, k, "onLog", "(ILjava/lang/String;)V"); m_state = (*e)->GetMethodID(e, k, "onState", "(IILjava/lang/String;)V");
+        m_progress = (*e)->GetMethodID(e, k, "onProgress", "(IILjava/lang/String;)V"); m_scan = (*e)->GetMethodID(e, k, "onScan", "(Ljava/lang/String;)V");
+        m_ip = (*e)->GetMethodID(e, k, "onIp", "(IIIIII)V");
+        struct drv_ops o = {NULL, usbfs_tx, asset, on_log, on_state, on_progress, on_scan, on_ip, on_packet}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg};
+        
+#ifdef SIMULADOR
+        simulated = in_data < 0; if (simulated) { o.usb_tx = sim_tx; r = drv_start(&o, dw); if (!r && sim_start(fd)) { drv_stop(false); r = -1; } } else
+#endif
+        { r = usbfs_start(fd, &ep); if (!r) r = drv_start(&o, dw); }
+        if (r) { usbfs_stop(); (*e)->DeleteGlobalRef(e, cb); (*e)->DeleteGlobalRef(e, am_ref); cb = NULL; am_ref = NULL; }
+    }
+    pthread_mutex_unlock(&life); return r;
+}
+JNIEXPORT void F(nativeStop)(JNIEnv *e, jobject self, jboolean reboot) {
+    (void)self; pthread_mutex_lock(&life);
+    if (cb) {
+        set_tun(-1); drv_stop(reboot);
+#ifdef SIMULADOR
+        if (simulated) sim_stop();
+#endif
+        usbfs_stop(); (*e)->DeleteGlobalRef(e, cb); (*e)->DeleteGlobalRef(e, am_ref); cb = NULL; am_ref = NULL; }
+    pthread_mutex_unlock(&life);
+}
+JNIEXPORT void F(nativeSetTun)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; pthread_mutex_lock(&life); if (cb) set_tun(fd); else if (fd >= 0) close(fd); pthread_mutex_unlock(&life); }
+JNIEXPORT void F(nativeScan)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_scan(); }
+JNIEXPORT void F(nativeDisconnect)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_disconnect(); }
+JNIEXPORT void F(nativeConnect)(JNIEnv *e, jobject self, jbyteArray ssid, jbyteArray pass) {
+    (void)self; jsize n = (*e)->GetArrayLength(e, ssid), m = (*e)->GetArrayLength(e, pass); jbyte s[32]; char p[65] = {0}; if (n < 1 || n > 32 || m > 64) return;
+    (*e)->GetByteArrayRegion(e, ssid, 0, n, s); (*e)->GetByteArrayRegion(e, pass, 0, m, (jbyte *)p); drv_connect((uint8_t *)s, (size_t)n, p); memset(p, 0, sizeof p);
+}
+JNIEXPORT jlongArray F(nativeStats)(JNIEnv *e, jobject self) {
+    (void)self; struct drv_stats s; drv_get_stats(&s); jlong v[4] = {(jlong)s.rx, (jlong)s.tx, s.rssi, s.freq}; jlongArray a = (*e)->NewLongArray(e, 4); if (a) (*e)->SetLongArrayRegion(e, a, 0, 4, v); return a;
+}

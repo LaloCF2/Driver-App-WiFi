@@ -1,0 +1,47 @@
+<!-- Los mismos de Usb.kt, en decimal -->
+<resources>
+    <usb-device vendor-id="42652" product-id="22305" />
+    <usb-device vendor-id="42652" product-id="22306" />
+    <usb-device vendor-id="42652" product-id="22307" />
+    <usb-device vendor-id="42652" product-id="22308" />
+    <usb-device vendor-id="42652" product-id="22309" />
+    <usb-device vendor-id="42652" product-id="22310" />
+    <usb-device vendor-id="42652" product-id="22311" />
+    <usb-device vendor-id="42652" product-id="22314" />
+    <usb-device vendor-id="42652" product-id="22316" />
+    <usb-device vendor-id="42652" product-id="22319" />
+    <usb-device vendor-id="42652" product-id="35036" />
+    <usb-device vendor-id="42652" product-id="35037" />
+    <usb-device vendor-id="42652" product-id="35038" />
+    <usb-device vendor-id="42652" product-id="35039" />
+    <usb-device vendor-id="42652" product-id="35040" />
+    <usb-device vendor-id="42652" product-id="35041" />
+    <usb-device vendor-id="42652" product-id="35042" />
+    <usb-device vendor-id="42652" product-id="35043" />
+    <usb-device vendor-id="42652" product-id="35045" />
+    <usb-device vendor-id="13963" product-id="35036" />
+    <usb-device vendor-id="13963" product-id="35037" />
+    <usb-device vendor-id="13963" product-id="35038" />
+    <usb-device vendor-id="13963" product-id="35039" />
+    <usb-device vendor-id="13963" product-id="35040" />
+    <usb-device vendor-id="13963" product-id="35041" />
+    <usb-device vendor-id="13963" product-id="35042" />
+    <usb-device vendor-id="13963" product-id="35043" />
+    <usb-device vendor-id="13963" product-id="35045" />
+    <usb-device vendor-id="9732" product-id="19" />
+    <usb-device vendor-id="9732" product-id="20" />
+    <usb-device vendor-id="9732" product-id="21" />
+    <usb-device vendor-id="9732" product-id="22" />
+    <usb-device vendor-id="9732" product-id="23" />
+    <usb-device vendor-id="9732" product-id="24" />
+    <usb-device vendor-id="9732" product-id="25" />
+    <usb-device vendor-id="9732" product-id="26" />
+    <usb-device vendor-id="9732" product-id="27" />
+    <usb-device vendor-id="9732" product-id="28" />
+    <usb-device vendor-id="9732" product-id="29" />
+    <usb-device vendor-id="9732" product-id="30" />
+    <usb-device vendor-id="9047" product-id="327" />
+    <usb-device vendor-id="13861" product-id="272" />
+    <usb-device vendor-id="11342" product-id="276" />
+    <usb-device vendor-id="11342" product-id="294" />
+</resources>
