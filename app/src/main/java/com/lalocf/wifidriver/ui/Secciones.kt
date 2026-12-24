@@ -84,7 +84,7 @@ class VelocidadSeccion(c: Context) : Pagina(c, "Velocidad") {
             addView(context.texto("Para qué te alcanza", 15f, Color.TEXTO, true).apply { setPadding(dp(18), dp(8), dp(18), dp(4)) })
             addView(alcanza("Video en 4K", r.bajada >= 25)); addView(alcanza("Videollamadas", r.bajada >= 4 && r.subida >= 3 && r.ping < 200)); addView(alcanza("Juegos en línea", r.ping < 90 && r.variacion < 25 && r.bajada >= 3)); addView(alcanza("Subir videos", r.subida >= 10))
         }, medidas(TODO, JUSTO, arriba = dp(10)))
-        if (sube > 60) resultado.addView(context.texto("El ping sube ${sube.toInt()} ms cuando se descarga algo. Para jugar, pausa descargas y actualizaciones, o prende «Juegos primero» en Ajustes.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(4), der = dp(4)))
+        if (sube > 60) resultado.addView(context.texto("El ping sube ${sube.toInt()} ms cuando se descarga algo. Para jugar, pausa descargas y actualizaciones" + (if (Ajustes.prioridad) "." else ", o prende «Juegos primero» en Ajustes."), 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(4), der = dp(4)))
         resultado.entrar()
     }
     private fun LinearLayout.texto2(s: String, t: Float, c: Int, n: Boolean = false) = context.texto(s, t, c, n).apply { maxLines = 1; fontFeatureSettings = "tnum" }

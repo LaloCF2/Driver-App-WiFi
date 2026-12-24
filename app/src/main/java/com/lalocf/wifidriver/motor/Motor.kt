@@ -172,7 +172,7 @@ object Motor {
     @Suppress("unused") private fun onScan(lineas: String) {
         val vistas = lineas.lineSequence().filter { it.isNotEmpty() }.mapNotNull { l ->
             val p = l.split('|')
-            if (p.size < 13) return@mapNotNull null
+            if (p.size < 12) return@mapNotNull null
             val ssid = p[4].chunked(2).map { it.toInt(16).toByte() }.toByteArray()
             Red(ssid, p[2].toInt(), p[1].toInt(), Seguridad.entries.getOrElse(p[3].toInt()) { Seguridad.OTRA }, p[5].toInt(), p[0], p[6].toInt(), p[7].toInt(), p[8].toInt(), p[9].toInt(), p[10].toInt())
         }.toList()

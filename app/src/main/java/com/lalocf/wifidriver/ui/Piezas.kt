@@ -38,7 +38,7 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
         cabeza.apply {
             minimumHeight = dp(52)
             if (atras != null) addView(context.icono(R.drawable.ic_atras, Color.TEXTO).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = "Regresar"; tocable(0, 24) { atras.invoke() } }, medidas(dp(48), dp(48), izq = dp(8)))
-            addView(context.texto(titulo, if (atras == null) 22f else 18f, Color.TEXTO, true).apply { isAccessibilityHeading = true }, medidas(0, JUSTO, 1f, izq = dp(if (atras == null) 20 else 6), der = dp(12)))
+            addView(context.texto(titulo, if (atras == null) 22f else 18f, Color.TEXTO, true).apply { encabezado() }, medidas(0, JUSTO, 1f, izq = dp(if (atras == null) 20 else 6), der = dp(12)))
         }
         addView(Centrado(c, cabeza), medidas(TODO, JUSTO)); addView(desliza, medidas(TODO, 0, 1f)); margenes(0, 0)
         cuerpo.setPadding(dp(20), dp(6), dp(20), dp(24))
@@ -53,7 +53,7 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
     fun salir(f: () -> Unit) { animate().alpha(0f).translationY(dp(14).toFloat()).setStartDelay(0).setDuration(180).withEndAction(f).start() }
 
     fun parrafo(s: String, arriba: Int = 0, color: Int = Color.SUAVE) = context.texto(s, 15f, color).apply { setLineSpacing(0f, 1.18f) }.also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(arriba))) }
-    fun seccion(s: String) = context.texto(s, 16f, Color.TEXTO, true).apply { isAccessibilityHeading = true }.also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(26), abajo = dp(10), izq = dp(4))) }
+    fun seccion(s: String) = context.texto(s, 16f, Color.TEXTO, true).apply { encabezado() }.also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(26), abajo = dp(10), izq = dp(4))) }
     fun tarjeta(arriba: Int = 0, f: LinearLayout.() -> Unit) = context.tarjeta(f).also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(arriba))) }
 }
 
@@ -154,3 +154,5 @@ fun tiempo(s: Long) = when { s < 60 -> "$s s"; s < 3600 -> "${s / 60} min"; s < 
 /** Verde, ámbar o rojo según qué tan bueno es un retraso. */
 fun colorPing(x: Float?) = when { x == null -> Color.ROJO; x < 60 -> Color.VERDE; x < 130 -> Color.AMBAR; else -> Color.ROJO }
 fun colorSenal(d: Int) = when { d >= -65 -> Color.VERDE; d >= -77 -> Color.AMBAR; else -> Color.ROJO }
+/** Para que los lectores de pantalla brinquen de título en título. */
+fun View.encabezado() { if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
