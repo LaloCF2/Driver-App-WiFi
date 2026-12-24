@@ -29,7 +29,7 @@ def revisar(ok, q):
 
 di(adb("install", "-r", "-g", "app/build/outputs/apk/debug/app-debug.apk").strip())
 adb("reverse", "tcp:9999", "tcp:9999")
-sh("settings put system screen_off_timeout 1800000"); sh("cmd uimode night yes")
+sh("settings put system screen_off_timeout 1800000"); sh("cmd uimode night yes"); sh("settings put global hide_error_dialogs 1")
 C = "app/src/main/cpp"; open("/tmp/t.c", "w").write('#include "rx_hdr_extract.h"\n#include <stdio.h>\nint main(void){printf("%zu %zu",sizeof(struct rx_vector_1),sizeof(((struct rx_vector_1*)0)->he));}')
 subprocess.check_call(["gcc", f"-I{C}/shim", f"-I{C}/vendor", "/tmp/t.c", "-o", "/tmp/t"]); v = subprocess.check_output(["/tmp/t"]).decode().split()
 def bajar(n=1):
@@ -99,4 +99,5 @@ sim.kill(); revisar(ver("Conecta tu adaptador", 10), "nota si lo desconectan de 
 sh("wm size 2560x1600"); sh("wm density 240"); sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); ver("Conectado a Casa Lalo", 40); time.sleep(2); foto("12-tablet"); tocar("Canales"); time.sleep(1.5); foto("50-tablet-canales"); tocar("Ajustes"); time.sleep(1); foto("51-tablet-ajustes"); sim.kill(); sh("wm size reset"); sh("wm density reset")
 log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:])
 revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")
+revisar(f"ANR in {APP}" not in log, "la app nunca se queda pasmada")
 di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); diario.close(); sys.exit(bool(fallas))
