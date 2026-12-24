@@ -30,6 +30,7 @@ name_of = {v: k for k, v in ids.items()}
 MAC = bytes.fromhex("021122334455"); GWMAC = bytes.fromhex("0a0b0c0d0e0f"); PEER = bytes.fromhex("0a0b0c0d0e77")
 AP = {b"Casa Lalo": (bytes.fromhex("aabbcc000001"), 2437, "secreto123"), b"Cafe Abierto": (bytes.fromhex("aabbcc000002"), 2462, None),
       b"Solo WPA3": (bytes.fromhex("aabbcc000003"), 2412, "sae")}
+VECINOS = [(b"INFINITUM2F4A", 1, -58, 0, 90), (b"Totalplay-9C11", 1, -71, 0, 140), (b"IZZI-77D0", 6, -66, 1, 200), (b"Familia Ruiz", 11, -79, 3, 30), (b"MEGACABLE-3B", 6, -83, 0, 60)]
 GW = bytes([192, 168, 50, 1]); LEASE = bytes([192, 168, 50, 23])
 errors = []
 def need(c, w):
@@ -170,7 +171,7 @@ def on_data(b):
     if state.get("dead") or state.get("callado"): return
     ln = b[0] | b[1] << 8; need(ln == len(b) and b[2] == 1, "cabecera USB de datos"); d = b[4:32]
     plen, _, cfm = struct.unpack("<HHI", d[:8]); da, sa = d[8:14], d[14:20]; et = struct.unpack(">H", d[20:22])[0]; ac, tid, vif, sta = d[22:26]; pl = b[32:32 + plen]
-    need(len(pl) == plen and sa == MAC and vif == 0 and sta == 5 and ac == 1, "descriptor de envio %r" % d.hex())
+    need(len(pl) == plen and sa == MAC and vif == 0 and sta == 5 and (ac, tid) in ((1, 0), (2, 5)), "descriptor de envio %r" % d.hex())
     if cfm: need(cfm >> 31 and len(b) % 4 == 0, "marca de confirmacion"); usb_in(struct.pack("<HBBII", 8, 0x12, 0, 1, cfm & 0x7fffffff))
     if et == 0x888e: on_eapol(pl); return
     need(state.get("open"), "no manda datos antes de abrir el puerto")
@@ -187,11 +188,15 @@ def on_data(b):
 def beacon(ssid):
     bssid, freq, pw = AP[ssid]; akm = 8 if pw == "sae" else 2; cap = 0x01 | (0x10 if pw else 0)
     rsn = b"" if not pw else bytes([48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, akm, 0xc0 if akm == 8 else 0, 0])
-    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + bytes([1, 4, 0x82, 0x84, 0x8b, 0x96]) + rsn + (bytes([45, 26]) + bytes(26) + bytes([255, 5, 35]) + bytes(4) if ssid == b"Casa Lalo" else b"")
+    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + bytes([1, 4, 0x82, 0x84, 0x8b, 0x96]) + rsn + (bytes([45, 26]) + bytes(26) + bytes([255, 5, 35]) + bytes(4) + bytes([61, 22, 6, 5]) + bytes(20) + bytes([11, 5, 3, 0, 77, 0, 0]) + bytes([221, 24, 0, 0x50, 0xf2, 2, 1, 1, 0, 0, 3, 0xa4, 0, 0, 0x27, 0xa4, 0, 0, 0x42, 0x43, 0x5e, 0, 0x62, 0x32, 0x2f, 0]) if ssid == b"Casa Lalo" else b"")
     return struct.pack("<HHHBBBb", len(f), 0x80, freq, 0, 0xff, 0, -40 - freq % 30) + b"\0\0" + f, rsn
 def do_scan():
     time.sleep(.2)
     for s in AP: e2a("SCANU_RESULT_IND", beacon(s)[0])
+    for k, (nombre, canal, senal, ancho, carga) in enumerate(VECINOS):
+        ie = bytes([0, len(nombre)]) + nombre + bytes([45, 26, 0, 0, 0, 255, 255]) + bytes(21) + bytes([61, 22, canal, {0: 0, 1: 5, 3: 7}[ancho]]) + bytes(20) + bytes([11, 5, 4, 0, carga, 0, 0]) + beacon(b"Casa Lalo")[1]
+        f = b"\x80\0\0\0" + b"\xff" * 6 + bytes([0x9c, 0x9d, 0x7e, 0, 0, k]) * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, 0x11) + ie
+        e2a("SCANU_RESULT_IND", struct.pack("<HHHBBBb", len(f), 0x80, 2407 + 5 * canal, 0, 0xff, 0, senal) + b"\0\0" + f)
     e2a("SCANU_START_CFM", b"\0\0\3")
 def do_assoc():
     time.sleep(.05); open_ = state["pass"] is None
@@ -229,6 +234,10 @@ def on_msg(b):
         else: need(sta == 0xff and key == gtk[idx], "llave de grupo"); state["keys"] = True
         e2a("MM_KEY_ADD_CFM", bytes([0, idx]))
     elif nm == "ME_SET_CONTROL_PORT_REQ": need(p[:2] == b"\5\1", "abre el puerto"); state["open"] = True; e2a("ME_SET_CONTROL_PORT_CFM")
+    elif nm == "MM_GET_STA_INFO_REQ":
+        need(p[:4] == b"\5sta", "consulta del enlace"); state["ct"] = state.get("ct", 0) + 1; n = state["ct"]
+        e2a("MM_GET_STA_INFO_CFM", struct.pack("<IIBxxxIIIII", 11 | 1 << 7 | 5 << 11, 3, 208, 1000 * n, 340 * n, 40, 9000, 100))
+    elif nm == "MM_SET_VENDOR_HWCONFIG_REQ": need(u(1)[0] == 5, "consulta de temperatura"); e2a("MM_SET_VENDOR_HWCONFIG_CFM", struct.pack("<Ibxxx", 5, 47) + bytes(8))
     elif nm.endswith("_REQ"): e2a(nm[:-4] + "_CFM", b"\0" * 32 if nm in ("MM_VERSION_REQ", "MM_SET_RF_CALIB_REQ") else b"")
     else: need(False, "orden desconocida " + nm)
 

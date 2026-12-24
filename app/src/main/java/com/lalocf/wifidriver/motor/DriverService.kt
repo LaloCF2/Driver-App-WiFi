@@ -79,7 +79,7 @@ class DriverService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        actual = this; guardado = Guardado(this); Adaptador.iniciar(this)
+        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this)
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -152,12 +152,13 @@ class DriverService : VpnService() {
             return
         }
         val fd = runCatching {
-            Builder().setSession("WiFi Driver").setMtu(ip.mtu)
+            Builder().setSession("WiFi Driver").setMtu(if (Ajustes.mtu > 0) minOf(Ajustes.mtu, 1500) else ip.mtu)
                 .addAddress(direccion(ip.direccion), ip.prefijo)
                 .addRoute("0.0.0.0", 0)
                 .apply {
-                    val dns = listOf(ip.dns1, ip.dns2).filter { it != 0 }
-                    if (dns.isEmpty()) addDnsServer("1.1.1.1") else dns.forEach { addDnsServer(direccion(it)) }
+                    val propios = Ajustes.dnsElegidos(); val dns = listOf(ip.dns1, ip.dns2).filter { it != 0 }
+                    if (propios.isNotEmpty()) propios.forEach { addDnsServer(it) } else if (dns.isEmpty()) addDnsServer("1.1.1.1") else dns.forEach { addDnsServer(direccion(it)) }
+                    Ajustes.fuera.forEach { runCatching { addDisallowedApplication(it) } }
                     if (Build.VERSION.SDK_INT >= 29) setMetered(false)
                 }
                 .setConfigureIntent(abrirApp())
@@ -177,13 +178,35 @@ class DriverService : VpnService() {
         mano.postDelayed({ redPropia(ip)?.let { setUnderlyingNetworks(arrayOf(it)) } }, 400)
         mano.postDelayed({ probarInternet() }, 900)
         mano.removeCallbacks(bitacora); mano.postDelayed(bitacora, 30_000)
+        mano.removeCallbacks(segundero); mano.post(segundero)
+    }
+
+    /** Cambió el DNS, el MTU o las apps: se hace de nuevo la VPN y el Wi-Fi ni se entera. */
+    fun rehacerTunel() { val ip = activa ?: return; activa = null; tunel(ip) }
+
+    /** Para que tomen efecto los ajustes que el chip solo lee al arrancar. */
+    fun reiniciarPorAjustes() { if (equipo != null || simulador > 0) { Motor.anotar("reinicio pedido desde Ajustes"); recuperar(); reinicios.clear() } }
+
+    private var mb = 0L; private var ms = 0L; private var mt = 0L; private var vuelta = 0
+    private val segundero = object : Runnable {
+        override fun run() {
+            if (activa == null) { mt = 0; Consumo.cerrar(); return }
+            Motor.medir(); val e = Motor.estado; val t = SystemClock.elapsedRealtime()
+            if (mt > 0 && e.bajada >= mb && e.subida >= ms) {
+                val d = (t - mt).coerceAtLeast(1); e.bajadaPs = (e.bajada - mb) * 1000 / d; e.subidaPs = (e.subida - ms) * 1000 / d; Consumo.sumar(e.bajada - mb, e.subida - ms)
+                Historial.bajada.mas(e.bajadaPs * 8 / 1e6f); Historial.subida.mas(e.subidaPs * 8 / 1e6f); Historial.senal.mas(if (e.senal < 0) e.senal.toFloat() else Float.NaN); Historial.enlace.mas(e.mbps.toFloat())
+            }
+            mb = e.bajada; ms = e.subida; mt = t
+            if (Ajustes.velocidadEnAviso && ++vuelta % 2 == 0 && getSystemService(PowerManager::class.java).isInteractive) notificar()
+            mano.postDelayed(this, 1000)
+        }
     }
 
     /** Una línea de vez en cuando, para saber cómo iba el enlace si algo falla después. */
     private val bitacora = object : Runnable {
         override fun run() {
             if (activa == null) return
-            Motor.medir(); val e = Motor.estado
+            val e = Motor.estado
             Motor.anotar("enlace: ${e.senal} dBm, ${e.enlace.ifEmpty { "sin datos" }}, ${e.bajada / 1_000_000} MB abajo, ${e.subida / 1_000_000} MB arriba")
             mano.postDelayed(this, 180_000)
         }
@@ -333,7 +356,8 @@ class DriverService : VpnService() {
             else -> "Adaptador listo"
         }
         val parar = PendingIntent.getService(this, 1, Intent(this, DriverService::class.java).setAction(PARAR), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CANAL).setSmallIcon(R.drawable.ic_antena).setContentTitle(texto).setOngoing(true)
+        val datos = if (e.fase == Fase.EN_LINEA && Ajustes.velocidadEnAviso && mt > 0) "Bajada ${com.lalocf.wifidriver.ui.velocidad(e.bajadaPs)}  ·  Subida ${com.lalocf.wifidriver.ui.velocidad(e.subidaPs)}" else null
+        return Notification.Builder(this, CANAL).setSmallIcon(R.drawable.ic_antena).setContentTitle(texto).setContentText(datos).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .setContentIntent(abrirApp()).setColor(0xFF39D353.toInt())
             .addAction(Notification.Action.Builder(null, "Apagar", parar).build()).build()
     }

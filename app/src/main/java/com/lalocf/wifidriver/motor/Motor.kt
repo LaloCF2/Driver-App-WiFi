@@ -13,7 +13,10 @@ import java.util.concurrent.Executors
 
 enum class Seguridad { ABIERTA, WPA2, WPA3, OTRA, EMPRESA }
 
-class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val seguridad: Seguridad, val generacion: Int = 0) {
+/** [lado]: 1, el canal extra queda arriba; 3, abajo. [carga]: porcentaje del canal en uso, -1 si el router no lo dice. */
+class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val seguridad: Seguridad, val generacion: Int = 0, val bssid: String = "",
+          val ancho: Int = 20, val lado: Int = 0, val carga: Int = -1, val equipos: Int = 0, val antenas: Int = 1) {
+    val canal: Int get() = canalDe(frecuencia)
     val nombre: String get() = String(ssid, Charsets.UTF_8)
     val clave: String get() = ssid.joinToString("") { "%02x".format(it) }
     val banda: String get() = if (frecuencia > 3000) "5 GHz" else "2.4 GHz"
@@ -22,6 +25,8 @@ class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val segurida
     /** De 0 a 4 */
     val barras: Int get() = when { senal >= -55 -> 4; senal >= -65 -> 3; senal >= -75 -> 2; senal >= -85 -> 1; else -> 0 }
 }
+
+fun canalDe(mhz: Int) = when { mhz == 2484 -> 14; mhz in 2400..2483 -> (mhz - 2407) / 5; mhz >= 5000 -> (mhz - 5000) / 5; else -> 0 }
 
 /** Mismos números que `drv_state` en drv.h, más los que solo existen en la app. */
 enum class Fase { APAGADO, CARGANDO, LISTO, BUSCANDO, CONECTANDO, VERIFICANDO, PIDIENDO_IP, EN_LINEA, PERDIDO, SIN_ADAPTADOR, CAMBIANDO_MODO, SIN_PERMISO, RECUPERANDO }
@@ -44,6 +49,10 @@ class Estado {
     var pasos = 10
     var queHace = ""
     var redes: List<Red> = emptyList()
+    /** Todas las antenas que se escuchan, sin juntar las del mismo nombre. */
+    var antenas: List<Red> = emptyList()
+    var bajadaPs = 0L
+    var subidaPs = 0L
     var red: String = ""
     var ip: Ip? = null
     var bajada = 0L
@@ -96,6 +105,7 @@ object Motor {
 
     /** Se llama desde [trabajo]. El descriptor tiene que seguir abierto hasta [apagar]. */
     fun encender(fd: Int, e: Extremos, dw: Boolean, archivos: AssetManager): Boolean {
+        Ajustes.aplicar(); Ajustes.firmaPuesta = Ajustes.firma()
         val r = nativeStart(fd, e.entradaDatos, e.entradaOrdenes, e.salidaDatos, e.salidaOrdenes, dw, archivos)
         encendido = r == 0
         if (r != 0) anotar("no arrancó: $r")
@@ -104,6 +114,7 @@ object Motor {
 
     /** Solo compilaciones de prueba. */
     fun encenderSimulador(puerto: Int, archivos: AssetManager) {
+        Ajustes.aplicar(); Ajustes.firmaPuesta = Ajustes.firma()
         encendido = nativeStart(puerto, -1, -1, -1, -1, false, archivos) == 0
         anotar("simulador en el puerto $puerto: $encendido")
     }
@@ -129,6 +140,12 @@ object Motor {
     }
     fun desconectar() = nativeDisconnect()
     fun tunel(fd: Int) = nativeSetTun(fd)
+    fun opciones(v: IntArray, fijo: ByteArray) = nativeOptions(v, fijo)
+    /** Mientras alguien mira los datos, el chip se consulta cada 2 segundos. */
+    fun mirar(si: Boolean) = nativeWatch(si)
+    fun informacion(): Map<String, String> = nativeInfo().lineSequence().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    /** Tarda unos segundos: fuera del hilo principal. */
+    fun equipos(): String = nativeHosts() ?: ""
 
     fun medir() {
         if (!encendido) return
@@ -155,16 +172,16 @@ object Motor {
     @Suppress("unused") private fun onScan(lineas: String) {
         val vistas = lineas.lineSequence().filter { it.isNotEmpty() }.mapNotNull { l ->
             val p = l.split('|')
-            if (p.size < 5 || p[4].isEmpty()) return@mapNotNull null
+            if (p.size < 13) return@mapNotNull null
             val ssid = p[4].chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-            Red(ssid, p[2].toInt(), p[1].toInt(), Seguridad.entries.getOrElse(p[3].toInt()) { Seguridad.OTRA }, p.getOrNull(5)?.toInt() ?: 0)
+            Red(ssid, p[2].toInt(), p[1].toInt(), Seguridad.entries.getOrElse(p[3].toInt()) { Seguridad.OTRA }, p[5].toInt(), p[0], p[6].toInt(), p[7].toInt(), p[8].toInt(), p[9].toInt(), p[10].toInt())
         }.toList()
         // Un mismo nombre puede salir de varias antenas: se muestra una vez, con la mejor que se pueda usar
-        val juntas = vistas.groupBy { it.clave }.values.map { g ->
+        val juntas = vistas.filter { it.ssid.isNotEmpty() }.groupBy { it.clave }.values.map { g ->
             val m = g.sortedWith(compareByDescending<Red> { it.compatible }.thenByDescending { it.senal }).first()
-            Red(m.ssid, m.senal, m.frecuencia, m.seguridad, g.maxOf { it.generacion })
+            Red(m.ssid, m.senal, m.frecuencia, m.seguridad, g.maxOf { it.generacion }, m.bssid, m.ancho, m.lado, m.carga, m.equipos, m.antenas)
         }.sortedWith(compareByDescending<Red> { it.compatible }.thenByDescending { it.senal })
-        enPrincipal { estado.redes = juntas; avisar() }
+        enPrincipal { estado.redes = juntas; estado.antenas = vistas.sortedByDescending { it.senal }; avisar() }
     }
 
     @Suppress("unused") private fun onIp(ip: Int, prefijo: Int, puerta: Int, dns1: Int, dns2: Int, mtu: Int) {
@@ -179,12 +196,18 @@ object Motor {
     private external fun nativeDisconnect()
     private external fun nativeConnect(ssid: ByteArray, pass: ByteArray, insist: Boolean)
     private external fun nativeStats(): LongArray
+    private external fun nativeOptions(v: IntArray, bssid: ByteArray)
+    private external fun nativeWatch(on: Boolean)
+    private external fun nativeInfo(): String
+    private external fun nativeHosts(): String?
     private external fun nativeReboot(fd: Int, inData: Int, inMsg: Int, outData: Int, outMsg: Int): Int
     private external fun nativeResetUsb(fd: Int): Int
+    private external fun nativeClearHalt(fd: Int, ep: Int): Int
 
     /** Se llaman desde [trabajo], con el motor apagado. */
     fun reiniciarChip(fd: Int, e: Extremos) = nativeReboot(fd, e.entradaDatos, e.entradaOrdenes, e.salidaDatos, e.salidaOrdenes)
     fun reiniciarPuerto(fd: Int) = nativeResetUsb(fd)
+    fun limpiarExtremo(fd: Int, ep: Int) = nativeClearHalt(fd, ep)
 
     /** Cuándo se apagó a propósito: el chip se reinicia y vuelve a aparecer solo, y eso no es que lo hayan conectado. */
     @Volatile var apagadoEn = -60_000L

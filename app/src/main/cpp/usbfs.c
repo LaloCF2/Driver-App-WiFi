@@ -27,6 +27,8 @@ static uint8_t rx_mem[RX_DATA + RX_MSG][RX_BUF], tx_mem[TX_N][BUF];
 static int fd = -1; static struct usb_eps ep; static pthread_t th; static volatile bool quit, dead; static bool up;
 static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t cv; static bool cv_ready;
 
+static volatile int depth = TX_N - TX_CTL;
+void usbfs_depth(int n) { depth = n < 4 ? 4 : n > TX_N - TX_CTL ? TX_N - TX_CTL : n; }
 static int submit(struct slot *s, int endpoint, size_t len) {
     memset(&s->urb, 0, sizeof s->urb);
     s->urb.type = USBDEVFS_URB_TYPE_BULK; s->urb.endpoint = (unsigned char)endpoint; s->urb.buffer = s->buf;
@@ -94,7 +96,7 @@ int usbfs_tx(void *ctx, int msg, const uint8_t *b, size_t n) {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); t.tv_sec += 2;
     pthread_mutex_lock(&mx);
     while (!dead && !quit) {
-        for (int i = msg ? 0 : TX_CTL; i < TX_N && !s; i++) if (!txs[i].busy) s = &txs[i];
+        for (int i = msg ? 0 : TX_CTL; i < (msg ? TX_N : TX_CTL + depth) && !s; i++) if (!txs[i].busy) s = &txs[i];
         if (s) { s->busy = true; break; }
         if (pthread_cond_timedwait(&cv, &mx, &t)) break;
     }
@@ -116,3 +118,4 @@ void usbfs_stop(void) {
     up = false; fd = -1;
 }
 int usbfs_reset(int f) { return ioctl(f, USBDEVFS_RESET, 0) ? -errno : 0; }
+int usbfs_clear_halt(int f, unsigned e) { return ioctl(f, USBDEVFS_CLEAR_HALT, &e) ? -errno : 0; }

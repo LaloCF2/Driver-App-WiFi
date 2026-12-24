@@ -23,11 +23,23 @@ struct drv_ops {
     void (*log)(void *ctx, int level, const char *line);
     void (*state)(void *ctx, int state, int code, const char *detail);
     void (*progress)(void *ctx, int step, int total, const char *what);
-    void (*scan)(void *ctx, const char *lines);                     /* bssid|frecuencia|senal|seguridad|ssid en hex|generacion */
+    void (*scan)(void *ctx, const char *lines);                     /* bssid|frecuencia|senal|seguridad|ssid en hex|generacion|ancho|lado|uso del canal|equipos|antenas|WMM */
     void (*ip)(void *ctx, const struct drv_ip *ip);
     void (*packet)(void *ctx, const uint8_t *ip_packet, size_t len);  /* IPv4 que va para el telefono */
 };
 
+/* Lo que la persona escoge en Ajustes. Los marcados con * se aplican al arrancar; los demas, al momento o al conectar */
+struct drv_opts {
+    int band;           /* 0 cualquiera, 2 o 5 */
+    int only20;         /* * solo canales de 20 MHz */
+    int max_gen;        /* * 0 todo, 5 sin WiFi 6, 4 solo WiFi 4 */
+    int power_cut;      /* * dB menos que de fabrica */
+    int random_mac;     /* * */
+    int power_save;     /* la radio duerme entre paquetes */
+    int priority;       /* juegos y llamadas pasan primero */
+    uint8_t bssid[6];   /* conectarse solo a este punto; ceros: cualquiera */
+};
+void drv_set_opts(const struct drv_opts *o);
 int drv_start(const struct drv_ops *ops, int is_dw);
 void drv_stop(bool reboot_chip);            /* bloquea hasta que todo para */
 void drv_scan(void);
@@ -40,3 +52,6 @@ void drv_usb_tick(void);                            /* unas 50 veces por segundo
 void drv_usb_gone(void);
 void drv_send_ip(const uint8_t *pkt, size_t len);   /* desde el hilo que lee la VPN */
 void drv_get_stats(struct drv_stats *s);
+void drv_watch_link(bool on);                       /* pregunta al chip por el enlace cada 2 s, solo mientras alguien lo mira */
+void drv_info(char *out, size_t cap);               /* lineas "clave=valor" */
+void drv_find_hosts(char *out, size_t cap);         /* pregunta por ARP a toda la red; tarda unos 3 s. Lineas ip|mac */

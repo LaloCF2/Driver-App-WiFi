@@ -4,13 +4,17 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 0.2.0.** Probada con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
+**Estado: 0.3.0.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 
 - Redes WPA2 (y WPA2/WPA3 mixtas) y abiertas, con IPv4.
 - Todavía no: redes solo WPA3, redes de empresa, compartir como punto de acceso, IPv6.
 - No aparece en el menú de Wi-Fi de Android y no convive con otra VPN.
+
+## Herramientas
+
+Prueba de velocidad (servidores públicos de [LibreSpeed](https://librespeed.org)), ping en vivo, ping por zonas para juegos, analizador de canales, señal en vivo, información completa del enlace, equipos en la red, comparador de DNS, ruta y datos usados por día. En Ajustes: ancho de canal, generación, potencia, ahorro de energía, prioridad para juegos, DNS, MTU, apps que no usan el adaptador y copia cifrada de contraseñas.
 
 ## Cómo está hecho
 
@@ -20,6 +24,7 @@ El driver corre dentro de la app: habla con el adaptador por USB, le carga el fi
 | `app/src/main/cpp/shim` | Cabeceras que imitan al kernel para que ese código compile |
 | `app/src/main/cpp` | Lo propio: transporte USB, saludo WPA2, DHCP, ARP y el puente con la app |
 | `app/src/main/assets/fw` | Firmware del fabricante (AICSemi) |
+| `app/src/main/assets/oui.txt` | Fabricantes por dirección MAC: datos públicos de la IEEE, tomados del paquete `oui-data` (BSD-2-Clause) |
 | `pruebas` | Adaptador simulado y pruebas. `pruebas/correr.sh` las corre en una PC con Linux |
 
 ## Licencia y créditos

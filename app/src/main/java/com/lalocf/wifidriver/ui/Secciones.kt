@@ -1,0 +1,250 @@
+package com.lalocf.wifidriver.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import com.lalocf.wifidriver.R
+import com.lalocf.wifidriver.motor.*
+import com.lalocf.wifidriver.red.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
+
+/** Lo que las pantallas le piden a la actividad. */
+interface Anfitrion {
+    fun abrir(p: Pagina)
+    fun cerrar()
+    fun registro()
+    fun compartirCopia()
+    fun traerCopia()
+}
+
+private val ES = Locale("es", "MX")
+
+// ------------------------------------------------------------------ Velocidad
+class VelocidadSeccion(c: Context) : Pagina(c, "Velocidad") {
+    private val medidor = MedidorView(c); private val donde = c.texto("", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER }
+    private val boton: TextView; private val resultado = c.columna(); private val lista = c.columna(); private val elige = c.opcion(R.drawable.ic_mundo, "Servidor", "El más cercano") { elegir() }
+    private var prueba: PruebaVelocidad? = null; private var servidor: Servidor? = null; private var etapa = Etapa.LISTA
+
+    init {
+        cuerpo.addView(medidor, medidas(TODO, dp(270))); cuerpo.addView(donde, medidas(TODO, JUSTO))
+        boton = c.boton("Empezar prueba", true) { if (prueba == null) empezar() else { prueba?.cancelar(); boton().text = "Cancelando…" } }
+        cuerpo.addView(boton, medidas(TODO, dp(54), arriba = dp(16)))
+        cuerpo.addView(resultado, medidas(TODO, JUSTO, arriba = dp(12)))
+        tarjeta(12) { addView(elige) }
+        cuerpo.addView(lista, medidas(TODO, JUSTO)); pintarLista(); Resultado.guardados().firstOrNull()?.let { reposo() }
+    }
+    private fun boton() = boton
+    private fun reposo() { medidor.titulo = "Listo"; medidor.texto = "0"; medidor.poner(0f) }
+    override fun alMostrar() { if (prueba == null) donde.text = "Se mide: ${Web.redActual(context)}" }
+    override fun alCambiar() = alMostrar()
+
+    private fun empezar() {
+        val red = Web.redActual(context); donde.text = "Se mide: $red"; if (red == "Sin conexión") { avisar("No hay internet para medir."); return }
+        resultado.vaciar(); boton.text = "Cancelar"; medidor.texto = null; keepScreenOn = true
+        prueba = PruebaVelocidad(servidor, red, { e, v, a -> post {
+            if (prueba == null) return@post
+            if (e != etapa) { etapa = e; medidor.poner(0f) }
+            medidor.color = if (e == Etapa.SUBIDA) PALETA[0] else Color.VERDE; medidor.avance = a
+            medidor.titulo = when (e) { Etapa.SERVIDOR -> "Buscando servidor"; Etapa.PING -> "Midiendo ping"; Etapa.BAJADA -> "Bajada"; Etapa.SUBIDA -> "Subida"; Etapa.LISTA -> "Terminado"; Etapa.FALLO -> "No se pudo" }
+            if (e == Etapa.BAJADA || e == Etapa.SUBIDA) medidor.poner(v) else medidor.invalidate()
+        } }, { r, falla -> post {
+            prueba = null; keepScreenOn = false; boton.text = "Empezar prueba"; etapa = Etapa.LISTA
+            if (r != null) { medidor.titulo = "Bajada"; medidor.color = Color.VERDE; medidor.texto = mbps(r.bajada); medidor.poner(r.bajada); mostrar(r); pintarLista() }
+            else { reposo(); if (falla.isNotEmpty()) avisar("No se pudo medir: $falla. Revisa que haya internet e inténtalo otra vez.") }
+        } }).also { it.empezar() }
+    }
+    private fun avisar(s: String) { resultado.vaciar(); resultado.addView(context.texto(s, 15f, Color.ROJO).apply { gravity = Gravity.CENTER }, medidas(TODO, JUSTO, arriba = dp(4))) }
+
+    private fun mostrar(r: Resultado) {
+        resultado.vaciar()
+        fun cifra(n: String, v: String, sub: String, col: Int) = context.columna {
+            background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(16), dp(14), dp(16), dp(14))
+            addView(texto2(n, 14f, col)); addView(texto2(v, 22f, Color.TEXTO, true)); addView(texto2(sub, 14f, Color.SUAVE))
+        }
+        resultado.addView(context.fila {
+            addView(cifra("Bajada", "${mbps(r.bajada)} Mbps", megabytes((r.bajada * 125000).toLong()), Color.VERDE), medidas(0, JUSTO, 1f, der = dp(5)))
+            addView(cifra("Subida", "${mbps(r.subida)} Mbps", megabytes((r.subida * 125000).toLong()), PALETA[0]), medidas(0, JUSTO, 1f, izq = dp(5)))
+        })
+        val sube = r.conCarga - r.ping
+        resultado.addView(context.tarjeta {
+            addView(context.renglon("Ping", mseg(r.ping), colorPing(r.ping))); addView(context.renglon("Variación del ping", mseg(r.variacion)))
+            addView(context.renglon("Ping mientras descargas", mseg(r.conCarga), colorPing(r.conCarga)))
+            addView(context.renglon("Servidor", r.servidor)); if (r.proveedor.isNotEmpty()) addView(context.renglon("Tu internet", r.proveedor))
+        }, medidas(TODO, JUSTO, arriba = dp(10)))
+        fun alcanza(n: String, si: Boolean) = context.renglon(n, if (si) "Sí" else "Justo o no", if (si) Color.VERDE else Color.AMBAR)
+        resultado.addView(context.tarjeta {
+            addView(context.texto("Para qué te alcanza", 15f, Color.TEXTO, true).apply { setPadding(dp(18), dp(8), dp(18), dp(4)) })
+            addView(alcanza("Video en 4K", r.bajada >= 25)); addView(alcanza("Videollamadas", r.bajada >= 4 && r.subida >= 3 && r.ping < 200)); addView(alcanza("Juegos en línea", r.ping < 90 && r.variacion < 25 && r.bajada >= 3)); addView(alcanza("Subir videos", r.subida >= 10))
+        }, medidas(TODO, JUSTO, arriba = dp(10)))
+        if (sube > 60) resultado.addView(context.texto("El ping sube ${sube.toInt()} ms cuando se descarga algo. Para jugar, pausa descargas y actualizaciones, o prende «Juegos primero» en Ajustes.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(4), der = dp(4)))
+        resultado.entrar()
+    }
+    private fun LinearLayout.texto2(s: String, t: Float, c: Int, n: Boolean = false) = context.texto(s, t, c, n).apply { maxLines = 1; fontFeatureSettings = "tnum" }
+
+    private fun elegir() {
+        Hoja(context, "Servidor") { h ->
+            val estado = context.texto("Midiendo cuál está más cerca…", 15f, Color.SUAVE); addView(estado, medidas(TODO, JUSTO, arriba = dp(8))); val l = context.columna(); addView(l, medidas(TODO, JUSTO, arriba = dp(8)))
+            fun poner(s: Servidor?) { servidor = s; elige.findViewWithTag<TextView>("nota").text = s?.nombre ?: "El más cercano"; h.dismiss() }
+            l.addView(context.renglonTocable("El más cercano", "Automático") { poner(null) })
+            thread { val s = runCatching { Servidores.cercanos() }.getOrDefault(emptyList()); post { estado.text = if (s.isEmpty()) "No se pudo traer la lista. Revisa tu internet." else "${s.size} servidores públicos de LibreSpeed"; s.take(20).forEach { x -> l.addView(context.renglonTocable(x.nombre, mseg(x.ms)) { poner(x) }) } } }
+        }
+    }
+
+    private fun pintarLista() {
+        lista.vaciar(); val g = Resultado.guardados(); if (g.isEmpty()) return
+        lista.addView(context.fila { addView(context.texto("Tus pruebas", 16f, Color.TEXTO, true), medidas(0, JUSTO, 1f, izq = dp(4))); addView(context.enlace("Borrar") { Resultado.guardar(emptyList()); pintarLista() }) }, medidas(TODO, JUSTO, arriba = dp(18)))
+        val f = SimpleDateFormat("d MMM, h:mm a", ES)
+        lista.addView(context.tarjeta { g.take(12).forEach { r -> addView(context.columna {
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            addView(context.fila { addView(texto2("↓ ${mbps(r.bajada)}", 16f, Color.VERDE, true), medidas(0, JUSTO, 1f)); addView(texto2("↑ ${mbps(r.subida)}", 16f, PALETA[0], true), medidas(0, JUSTO, 1f)); addView(texto2("${r.ping.toInt()} ms", 16f, Color.TEXTO), medidas(JUSTO, JUSTO)) })
+            addView(texto2("${f.format(Date(r.cuando))} · ${r.red}", 13f, Color.SUAVE), medidas(TODO, JUSTO, arriba = dp(2)))
+        }) } })
+    }
+}
+fun Context.renglonTocable(n: String, v: String, f: () -> Unit) = fila { setPadding(dp(6), dp(12), dp(6), dp(12)); minimumHeight = dp(48); tocable(0, 12) { f() }; addView(texto(n, 15f), medidas(0, JUSTO, 1f, der = dp(10))); addView(texto(v, 14f, Color.SUAVE)) }
+
+// ------------------------------------------------------------------ Canales
+class CanalesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Canales") {
+    private val grafica = CanalesView(c); private val consejo: TextView; private val tabla = c.columna(); private val lista = c.columna(); private var cinco = false; private val bandas = c.fila(); private var vistas: List<Red>? = null; private val buscar: TextView; private val router: View
+
+    init {
+        cabeza.addView(c.enlace("Buscar") { Motor.buscar() }.also { buscar = it }, medidas(JUSTO, dp(48), der = dp(8)))
+        cuerpo.addView(bandas, medidas(TODO, JUSTO))
+        tarjeta(4) { setPadding(dp(12), dp(8), dp(12), dp(6)); addView(grafica, medidas(TODO, dp(230))) }
+        consejo = parrafo("", 12)
+        router = c.boton("Abrir la página del router") { Motor.estado.ip?.let { abrirWeb(context, "http://${Ip.texto(it.puerta)}/") } }; cuerpo.addView(router, medidas(TODO, dp(50), arriba = dp(12)))
+        cuerpo.addView(tabla, medidas(TODO, JUSTO)); cuerpo.addView(lista, medidas(TODO, JUSTO)); alCambiar()
+    }
+    override fun alMostrar() { if (Motor.encendido && Motor.estado.antenas.isEmpty()) Motor.buscar(); vistas = null; alCambiar() }
+    override fun alCambiar() {
+        val e = Motor.estado; buscar.visibility = if (Motor.encendido) VISIBLE else INVISIBLE; router.visibility = if (e.fase == Fase.EN_LINEA && e.ip?.puerta != 0) VISIBLE else GONE
+        if (vistas === e.antenas) return
+        vistas = e.antenas; val hay5 = e.antenas.any { it.frecuencia > 3000 }; bandas.vaciar(); if (!hay5) cinco = false
+        else bandas.addView(Segmentos(context, listOf("2.4 GHz", "5 GHz"), if (cinco) 1 else 0) { cinco = it == 1; vistas = null; alCambiar() }, medidas(TODO, JUSTO, abajo = dp(8)))
+        val mia = Motor.informacion()["bssid"] ?: ""; grafica.poner(e.antenas, mia, cinco); tabla.vaciar(); lista.vaciar()
+        val l = e.antenas.filter { it.frecuencia > 3000 == cinco }
+        if (l.isEmpty()) { consejo.text = if (Motor.encendido) "Toca Buscar para escuchar qué redes hay cerca." else "Conecta el adaptador para ver qué canales están ocupados."; return }
+        val yo = l.firstOrNull { it.bssid == mia }; val canales = if (cinco) listOf(36, 40, 44, 48, 149, 153, 157, 161) else listOf(1, 6, 11)
+        val puntos = canales.map { it to estorbo(l.filter { r -> r !== yo }, it) }.sortedBy { it.second }; val mejor = puntos.first().first
+        val tuyo = yo?.let { estorbo(l.filter { r -> r !== it }, it.canal) }
+        consejo.text = when {
+            yo == null -> "El canal más libre es el $mejor."
+            yo.canal == mejor || (tuyo != null && tuyo <= puntos.first().second * 1.25f + 2) -> "Tu router está en el canal ${yo.canal}, que es de los más libres. No hace falta cambiarlo."
+            else -> "Tu router está en el canal ${yo.canal}. El $mejor está más libre: cambiarlo puede darte más velocidad y mejor ping. El canal lo decide el router, así que se cambia en su página."
+        }
+        fun sec(s: String) = context.texto(s, 16f, Color.TEXTO, true)
+        tabla.addView(sec("Qué tan ocupado está cada canal"), medidas(TODO, JUSTO, arriba = dp(24), abajo = dp(10), izq = dp(4)))
+        tabla.addView(context.tarjeta { setPadding(dp(18), dp(10), dp(18), dp(10)); (if (cinco) canales else (1..13).toList()).forEach { k ->
+            val x = estorbo(l.filter { it !== yo }, k); val nivel = (x / 60f).coerceIn(.02f, 1f); val col = if (nivel < .3f) Color.VERDE else if (nivel < .65f) Color.AMBAR else Color.ROJO
+            addView(context.fila { addView(context.texto("$k", 14f, if (k == yo?.canal) Color.VERDE else Color.TEXTO, k == yo?.canal).apply { fontFeatureSettings = "tnum" }, medidas(dp(34), JUSTO)); addView(View(context).apply { background = placa(col, dp(4).toFloat()) }, medidas(0, dp(8), nivel)); addView(View(context), medidas(0, dp(8), 1.02f - nivel)); addView(context.texto(if (k == yo?.canal) "el tuyo" else if (k == mejor) "el mejor" else "", 13f, Color.SUAVE).apply { gravity = Gravity.END }, medidas(dp(62), JUSTO)) }, medidas(TODO, dp(26)))
+        } })
+        lista.addView(sec("${l.size} puntos de acceso"), medidas(TODO, JUSTO, arriba = dp(24), abajo = dp(10), izq = dp(4)))
+        lista.addView(context.tarjeta { l.forEach { r -> addView(context.fila {
+            setPadding(dp(16), dp(10), dp(14), dp(10)); tocable(0, 14) { casa.abrir(DetalleRed(context, r, r.bssid == mia, casa)) }
+            addView(context.columna { addView(context.texto(r.nombre.ifEmpty { "Red oculta" }, 16f, if (r.bssid == mia) Color.VERDE else Color.TEXTO, r.bssid == mia).apply { maxLines = 1 }); addView(context.texto("Canal ${r.canal} · ${r.ancho} MHz" + (if (r.generacion > 0) " · WiFi ${r.generacion}" else "") + if (Ajustes.fijo == r.bssid) " · fijado" else "", 14f, Color.SUAVE)) }, medidas(0, JUSTO, 1f, der = dp(8)))
+            addView(context.texto("${r.senal} dBm", 14f, colorSenal(r.senal)).apply { fontFeatureSettings = "tnum" })
+        }) } })
+    }
+    /** Suma lo que le cae encima a un canal: cuenta más lo fuerte y lo cercano. */
+    private fun estorbo(l: List<Red>, canal: Int): Float { val f = if (cinco) 5000 + 5 * canal else 2407 + 5 * canal; return l.sumOf { r ->
+        val centro = r.frecuencia + if (r.ancho == 40) (if (r.lado == 3) -10 else 10) else 0; val junto = (r.ancho / 2f + 10 - kotlin.math.abs(centro - f)) / 20f
+        if (junto <= 0) 0.0 else (junto.coerceAtMost(1f) * (r.senal + 95).coerceIn(2, 60) * if (r.carga >= 0) .5f + r.carga / 100f else .8f).toDouble()
+    }.toFloat() }
+}
+fun abrirWeb(c: Context, u: String) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }.onFailure { Toast.makeText(c, "No hay navegador para abrirlo", Toast.LENGTH_SHORT).show() } }
+
+// ------------------------------------------------------------------ Herramientas
+class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Herramientas") {
+    init {
+        fun ir(p: () -> Pagina): () -> Unit = { casa.abrir(p()) }
+        tarjeta(4) {
+            addView(c.opcion(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", ir { InfoPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", ir { SenalPagina(c, casa) }))
+        }
+        tarjeta(12) {
+            addView(c.opcion(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", ir { PingPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_juego, "Ping para juegos", "Qué zona del mundo te queda más rápida", ir { JuegosPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_mundo, "DNS más rápido", "Compara y usa el que abra antes las páginas", ir { DnsPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_ruta, "Ruta", "Por dónde pasan tus datos y dónde se atoran", ir { RutaPagina(c, casa) }))
+        }
+        tarjeta(12) {
+            addView(c.opcion(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado a tu Wi-Fi", ir { EquiposPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", ir { ConsumoPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_registro, "Registro", "Lo que hace la app por dentro, por si algo falla") { casa.registro() })
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Ajustes
+class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajustes") {
+    private var pendiente: View? = null
+    init { armar() }
+    override fun alMostrar() { cuerpo.vaciar(); armar() }
+    override fun alCambiar() = revisar()
+    private fun revisar() { pendiente?.visibility = if (Ajustes.pendiente() && Motor.encendido) VISIBLE else GONE }
+    private fun aplicar() { Ajustes.aplicar(); revisar() }
+    private fun tunel() { DriverService.actual?.rehacerTunel() }
+
+    private fun armar() {
+        val c = context
+        pendiente = c.columna {
+            background = placa(Color.PIEZA, dp(18).toFloat(), Color.VERDE, dp(1)); setPadding(dp(18), dp(14), dp(18), dp(16))
+            addView(c.texto("Falta reiniciar el adaptador", 16f, Color.TEXTO, true)); addView(c.texto("Lo que cambiaste se lee al arrancar. Tarda unos 15 segundos y se vuelve a conectar solo.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(2)))
+            addView(c.boton("Reiniciar ahora", true) { DriverService.actual?.reiniciarPorAjustes() }, medidas(TODO, dp(48), arriba = dp(12)))
+        }.also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(4))) }
+
+        seccion("Rendimiento")
+        tarjeta {
+            addView(c.interruptor("Juegos primero", "Juegos, llamadas y ping pasan antes que las descargas. Baja el ping cuando hay mucho tráfico.", Ajustes.prioridad) { Ajustes.prioridad = it; aplicar() })
+            addView(c.interruptor("Ahorrar batería", "La radio duerme entre paquetes. Gasta menos, pero sube el ping y baja la velocidad.", Ajustes.ahorro) { Ajustes.ahorro = it; aplicar() })
+        }
+        seccion("Radio")
+        tarjeta {
+            if (Motor.encendido && Motor.informacion()["banda5"] == "1") addView(c.eleccion("Banda", "5 GHz es más rápida; 2.4 GHz llega más lejos.", listOf("Automática", "2.4 GHz", "5 GHz"), listOf(0, 2, 5).indexOf(Ajustes.banda)) { Ajustes.banda = listOf(0, 2, 5)[it]; aplicar() })
+            addView(c.eleccion("Ancho de canal", "40 MHz da más velocidad. Con muchos vecinos, 20 MHz puede ser más estable.", listOf("40 MHz", "20 MHz"), if (Ajustes.solo20) 1 else 0) { Ajustes.solo20 = it == 1; aplicar() })
+            addView(c.eleccion("Generación", "Baja a WiFi 4 solo si un router viejo da problemas.", listOf("WiFi 6", "WiFi 5", "WiFi 4"), listOf(0, 5, 4).indexOf(Ajustes.generacion)) { Ajustes.generacion = listOf(0, 5, 4)[it]; aplicar() })
+            addView(c.eleccion("Potencia de la antena", "Con el router cerca, menos potencia calienta menos el adaptador.", listOf("Completa", "Media", "Baja"), listOf(0, 3, 6).indexOf(Ajustes.recorte)) { Ajustes.recorte = listOf(0, 3, 6)[it]; aplicar() })
+            addView(c.interruptor("Dirección MAC al azar", "Cambia cada vez que arranca, para que no te rastreen en redes públicas. No la uses si tu router solo deja pasar equipos conocidos.", Ajustes.macAleatoria) { Ajustes.macAleatoria = it; aplicar() })
+            Ajustes.fijo?.let { f -> addView(c.opcion(R.drawable.ic_antena, "Punto de acceso fijado", f) { Ajustes.fijo = null; aplicar(); alMostrar(); Toast.makeText(c, "Ya puede usar cualquiera", Toast.LENGTH_SHORT).show() }) }
+        }
+        seccion("Internet")
+        tarjeta {
+            addView(c.opcion(R.drawable.ic_mundo, "DNS", Ajustes.listaDns[Ajustes.dns].let { it.nombre + if (it.a.isEmpty()) "" else " · ${it.a}" }) { elegirDns() })
+            addView(c.opcion(R.drawable.ic_apps, "Apps que no usan el adaptador", Ajustes.fuera.size.let { if (it == 0) "Todas lo usan" else "$it van por el internet del teléfono" }) { casa.abrir(AppsPagina(c, casa)) })
+            addView(c.eleccion("Tamaño de paquete (MTU)", "Déjalo en automático. Bájalo solo si algunas páginas no terminan de cargar.", listOf("Auto", "1492", "1420", "1280"), listOf(0, 1492, 1420, 1280).indexOf(Ajustes.mtu)) { Ajustes.mtu = listOf(0, 1492, 1420, 1280)[it]; tunel() })
+        }
+        val g = Guardado(c)
+        seccion("Contraseñas")
+        tarjeta {
+            addView(c.interruptor("Conectarse solo", "Usa la última red en cuanto el adaptador está listo.", g.autoconectar) { g.autoconectar = it })
+            addView(c.opcion(R.drawable.ic_llave, "Redes guardadas", g.todas().size.let { if (it == 1) "1 contraseña" else "$it contraseñas" }) { casa.abrir(ContrasenasPagina(c, casa)) })
+        }
+        seccion("App")
+        tarjeta { addView(c.interruptor("Velocidad en la notificación", "Muestra cuánto baja y sube en este momento.", Ajustes.velocidadEnAviso) { Ajustes.velocidadEnAviso = it }) }
+        parrafo("WiFi Driver ${c.packageManager.getPackageInfo(c.packageName, 0).versionName}, por LaloCF. Software libre (GPL-2.0), basado en el driver de AICSemi para Linux.", 20).textSize = 13f
+        cuerpo.addView(c.enlace("Ver el código") { abrirWeb(c, "https://github.com/LaloCF2/Driver-App-WiFi") }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, medidas(JUSTO, dp(48))); revisar()
+    }
+
+    private fun elegirDns() {
+        Hoja(context, "DNS") { h ->
+            addView(context.texto("Traduce los nombres de las páginas. Uno más rápido hace que empiecen a cargar antes.", 14f, Color.SUAVE), medidas(TODO, JUSTO, arriba = dp(4), abajo = dp(8)))
+            Ajustes.listaDns.forEachIndexed { i, d -> addView(context.fila {
+                setPadding(dp(6), dp(10), dp(6), dp(10)); minimumHeight = dp(56); tocable(0, 12) { h.dismiss(); if (i == Ajustes.listaDns.lastIndex) propios() else poner(i) }
+                addView(context.columna { addView(context.texto(d.nombre, 16f, if (i == Ajustes.dns) Color.VERDE else Color.TEXTO, i == Ajustes.dns)); addView(context.texto(d.nota, 14f, Color.SUAVE)) }, medidas(0, JUSTO, 1f)); addView(context.texto(d.a, 14f, Color.SUAVE))
+            }) }
+        }
+    }
+    private fun poner(i: Int) { Ajustes.dns = i; tunel(); alMostrar() }
+    private fun propios() { Hoja(context, "DNS personalizado", true) { h ->
+        val c = context.campo("1.1.1.1, 8.8.8.8", Ajustes.dnsPropio); val e = context.texto("Uno o dos, separados por coma.", 14f, Color.SUAVE); addView(c, medidas(TODO, JUSTO, arriba = dp(14))); addView(e, medidas(TODO, JUSTO, arriba = dp(8)))
+        addView(context.boton("Usar", true) { val t = c.text.toString(); if (t.split(',', ' ').filter { it.isNotBlank() }.let { it.isEmpty() || !it.all(Ajustes::esIp) }) { e.text = "Escribe direcciones como 1.1.1.1"; e.setTextColor(Color.ROJO) } else { Ajustes.dnsPropio = t; h.dismiss(); poner(Ajustes.listaDns.lastIndex) } }, medidas(TODO, dp(52), arriba = dp(16)))
+    } }
+}

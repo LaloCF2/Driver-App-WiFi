@@ -9,6 +9,7 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
 
 /** En qué modo está el adaptador que hay conectado. */
 enum class Modo { MEMORIA, WIFI, OTRO_CHIP }
@@ -89,31 +90,75 @@ object Usb {
     }
 
     /**
-     * Lo saca del modo memoria con la orden SCSI de "expulsar disco", igual que
-     * `usb_modeswitch -K`. Después de esto se desconecta solo y vuelve como Wi-Fi.
+     * Lo saca del modo memoria con la orden SCSI de "expulsar disco", igual que `usb_modeswitch -K`.
+     *
+     * Recién conectado el adaptador todavía no atiende órdenes, o se quedó a medias con una del
+     * sistema. Por eso se le pregunta si está listo, se limpia la conversación cuando no contesta y
+     * se insiste hasta que cambie. Mientras tanto la app no suelta la memoria: así Android no llega a
+     * abrirla y no avisa que se quitó sin expulsar.
      */
     fun expulsar(c: Context, d: UsbDevice, anotar: (String) -> Unit): Boolean {
-        val con: UsbDeviceConnection = manager(c).openDevice(d) ?: return false.also { anotar("no se pudo abrir la memoria") }
+        val m = manager(c); val inicio = SystemClock.elapsedRealtime()
+        fun t() = SystemClock.elapsedRealtime() - inicio
+        fun sigue() = m.deviceList.containsKey(d.deviceName)
+        val i = (0 until d.interfaceCount).map { d.getInterface(it) }.firstOrNull { it.interfaceClass == UsbConstants.USB_CLASS_MASS_STORAGE }
+            ?: return false.also { anotar("no tiene interfaz de memoria") }
+        val sale = bulk(i).firstOrNull { it.direction == UsbConstants.USB_DIR_OUT } ?: return false
+        val entra = bulk(i).firstOrNull { it.direction == UsbConstants.USB_DIR_IN } ?: return false
+        var con: UsbDeviceConnection? = null; var vuelta = 0
         try {
-            val i = (0 until d.interfaceCount).map { d.getInterface(it) }.firstOrNull { it.interfaceClass == UsbConstants.USB_CLASS_MASS_STORAGE }
-                ?: return false.also { anotar("no tiene interfaz de memoria") }
-            val sale = bulk(i).firstOrNull { it.direction == UsbConstants.USB_DIR_OUT } ?: return false
-            val entra = bulk(i).firstOrNull { it.direction == UsbConstants.USB_DIR_IN } ?: return false
-            if (!con.claimInterface(i, true)) return false.also { anotar("el sistema no soltó la memoria") }
-            var ok = false
-            for ((nombre, orden) in listOf("permitir expulsión" to byteArrayOf(0x1E, 0, 0, 0, 0, 0), "expulsar" to byteArrayOf(0x1B, 0, 0, 0, 2, 0))) {
-                val cbw = ByteArray(31)
-                "USBC".toByteArray().copyInto(cbw)
-                cbw[4] = 0x12; cbw[5] = 0x34; cbw[14] = 6
-                orden.copyInto(cbw, 15)
-                val n = con.bulkTransfer(sale, cbw, 31, 3000)
-                val r = con.bulkTransfer(entra, ByteArray(64), 64, 3000)
-                anotar("$nombre: enviado $n, respuesta $r")
-                ok = n == 31
+            while (t() < 30_000 && sigue()) {
+                vuelta++
+                val k = con ?: runCatching { m.openDevice(d) }.getOrNull().also { con = it }
+                if (k == null || !k.claimInterface(i, true)) { Thread.sleep(150); continue }
+                val s = Scsi(k, i, sale, entra)
+                var listo = s.orden(LISTO)
+                if (listo < 0) { s.limpiar(); listo = s.orden(LISTO) }
+                if (listo > 0) s.orden(SENTIDO, 18)                      // recoge el motivo, si no algunos no siguen
+                val permitir = s.orden(PERMITIR); val fuera = s.orden(EXPULSAR)
+                anotar("expulsar, intento $vuelta a los ${t()} ms: lista $listo, permitir $permitir, expulsar $fuera")
+                val tope = SystemClock.elapsedRealtime() + if (fuera == 0) 2500 else 500
+                while (SystemClock.elapsedRealtime() < tope && sigue()) Thread.sleep(40)
+                if (!sigue()) break
+                if (vuelta % 4 == 0) { anotar("reinicio del puerto: ${Motor.reiniciarPuerto(k.fileDescriptor)}"); Thread.sleep(500) }
             }
-            return ok
-        } finally {
-            con.close()
+        } catch (e: Exception) { anotar("expulsar: $e") } finally { con?.close() }
+        val ok = !sigue()
+        anotar(if (ok) "salió del modo memoria a los ${t()} ms" else "no salió del modo memoria en ${t()} ms")
+        return ok
+    }
+
+    private val LISTO = byteArrayOf(0, 0, 0, 0, 0, 0)
+    private val SENTIDO = byteArrayOf(3, 0, 0, 0, 18, 0)
+    private val PERMITIR = byteArrayOf(0x1E, 0, 0, 0, 0, 0)
+    private val EXPULSAR = byteArrayOf(0x1B, 0, 0, 0, 2, 0)
+
+    /** Lo mínimo del protocolo de memorias USB (Bulk-Only Transport). */
+    private class Scsi(val con: UsbDeviceConnection, val i: UsbInterface, val sale: UsbEndpoint, val entra: UsbEndpoint) {
+        private var ficha = 0x100
+
+        /** 0 si la aceptó, 1 si la rechazó, -1 si no contestó. */
+        fun orden(cdb: ByteArray, leer: Int = 0): Int {
+            val id = ++ficha; val b = ByteArray(31)
+            "USBC".toByteArray().copyInto(b)
+            for (k in 0..3) { b[4 + k] = (id ushr 8 * k).toByte(); b[8 + k] = (leer ushr 8 * k).toByte() }
+            if (leer > 0) b[12] = 0x80.toByte()
+            b[14] = cdb.size.toByte(); cdb.copyInto(b, 15)
+            if (con.bulkTransfer(sale, b, 31, 1000) != 31) { Motor.limpiarExtremo(con.fileDescriptor, sale.address); return -1 }
+            if (leer > 0 && con.bulkTransfer(entra, ByteArray(512), 512, 1000) < 0) Motor.limpiarExtremo(con.fileDescriptor, entra.address)
+            val r = ByteArray(512)
+            repeat(3) {
+                val n = con.bulkTransfer(entra, r, 512, 1200)
+                if (n < 0) { Motor.limpiarExtremo(con.fileDescriptor, entra.address); return@repeat }
+                val suya = n >= 13 && String(r, 0, 4) == "USBS" && (0..3).all { k -> r[4 + k] == (id ushr 8 * k).toByte() }
+                if (suya) return if (r[12].toInt() == 0) 0 else 1    // lo que no sea suyo era de la orden anterior
+            }
+            return -1
+        }
+
+        fun limpiar() {
+            con.controlTransfer(0x21, 0xFF, 0, i.id, null, 0, 500)
+            Motor.limpiarExtremo(con.fileDescriptor, entra.address); Motor.limpiarExtremo(con.fileDescriptor, sale.address)
         }
     }
 }

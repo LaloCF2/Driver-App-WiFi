@@ -54,6 +54,9 @@ class Guardado(c: Context) {
         }.getOrNull()
     }
 
+    /** Red (en hexadecimal) y contraseña de todo lo guardado. */
+    fun todas(): List<Pair<String, String>> = p.all.keys.filter { it.startsWith("r_") }.map { it.substring(2) }.sorted().mapNotNull { k -> sacar(k)?.let { k to it } }
+
     fun olvidar(clave: String) {
         p.edit().remove("r_$clave").apply()
         if (ultima == clave) ultima = null

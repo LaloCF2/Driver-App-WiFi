@@ -26,6 +26,7 @@ object Adaptador {
     private var permisoPedido: String? = null
     private var esperaFoco = false
     private var cambioReciente = false
+    private var memoriaVista: String? = null
 
     /** La pantalla la pone al mostrarse y la quita al ocultarse. Dice si tiene el foco. */
     var pantalla: (() -> Boolean)? = null
@@ -46,7 +47,7 @@ object Adaptador {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
                 Usb.PERMISO -> if (i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) revisar(true) else Motor.fase(Fase.SIN_PERMISO)
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> { if (!expulsarYa(DriverService.dispositivo(i))) mano.postDelayed({ revisar(false) }, 300) }
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> { recienConectado(); if (!expulsarYa(DriverService.dispositivo(i))) mano.postDelayed({ revisar(false) }, 300) }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> { permisoPedido = null; if (!Motor.encendido && !expulsando && !atendiendo()) mano.postDelayed({ revisar(false) }, 300) }
             }
         }
@@ -55,7 +56,15 @@ object Adaptador {
     private fun atendiendo() = DriverService.actual?.recuperando == true
 
     /** Android abrió la app porque se conectó el adaptador. */
-    fun alConectar(i: Intent?): Boolean = i?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED && expulsarYa(DriverService.dispositivo(i))
+    fun alConectar(i: Intent?): Boolean {
+        if (i?.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return false
+        recienConectado(); return expulsarYa(DriverService.dispositivo(i))
+    }
+
+    /** Si alguien lo acaba de enchufar es para usarlo, aunque antes se haya apagado o fallado. */
+    private fun recienConectado() {
+        if (!Motor.recienApagado() && !Motor.encendido && Motor.estado.fase == Fase.APAGADO) { Motor.estado.fase = Fase.SIN_ADAPTADOR; Motor.estado.codigo = 0 }
+    }
 
     /**
      * Android tarda alrededor de un segundo en abrir una memoria nueva. Si se expulsa antes, nunca
@@ -78,7 +87,7 @@ object Adaptador {
     }
 
     private fun expulsar(d: UsbDevice) {
-        expulsando = true
+        expulsando = true; memoriaVista = d.deviceName
         // Si la persona lo acaba de apagar, se deja en modo Wi-Fi pero sin arrancar
         val soloExpulsar = Motor.recienApagado() && !atendiendo()
         if (!soloExpulsar) Motor.fase(Fase.CAMBIANDO_MODO)
@@ -99,7 +108,13 @@ object Adaptador {
     private fun esperarWifi(vuelta: Int, soloExpulsar: Boolean) {
         val h = Usb.buscar(app)
         if (h != null && h.modo != Modo.MEMORIA) { expulsando = false; cambioReciente = true; if (!soloExpulsar) revisar(true); return }
-        if (vuelta >= 40) { expulsando = false; if (!soloExpulsar) Motor.fase(Fase.APAGADO, if (h == null) 1 else SIGUE_MEMORIA); return }
+        // Volvió como memoria (lo quitaron y pusieron, o se reinició a medias): se expulsa de nuevo
+        if (h != null && h.equipo.deviceName != memoriaVista) {
+            if (Usb.manager(app).hasPermission(h.equipo)) { expulsar(h.equipo); return }
+            expulsando = false; revisar(false); return
+        }
+        if (h != null) { expulsando = false; if (!soloExpulsar) Motor.fase(Fase.APAGADO, SIGUE_MEMORIA); return }
+        if (vuelta >= 32) { expulsando = false; if (!soloExpulsar && !atendiendo()) Motor.fase(Fase.SIN_ADAPTADOR); return }
         mano.postDelayed({ esperarWifi(vuelta + 1, soloExpulsar) }, 250)
     }
 

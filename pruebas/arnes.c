@@ -65,8 +65,13 @@ int main(int argc, char **argv) {
         ping(inet_addr("10.99.0.1")); for (int i = 0; i < 800 && bulk < 3000; i++) usleep(10000);
         printf("  recibidos %d, fuera de orden o danados %d\n", bulk, bad); CHECK(bulk == 3000 && !bad, "3000 paquetes revueltos y agrupados llegan en orden");
         struct drv_stats q; drv_get_stats(&q); printf("  enlace WiFi %d, %d MHz, %d Mbps\n", q.gen, q.width, q.mbps); CHECK(q.gen == 6 && q.width == 40 && q.mbps == 286, "lee la velocidad WiFi 6 del enlace");
+        { static char t[40000]; drv_watch_link(true); usleep(2600000); drv_info(t, 2048); printf("%s", t);
+          CHECK(strstr(t, "tx_mbps=286\n") && strstr(t, "ocupado=34\n") && strstr(t, "temperatura=47\n") && strstr(t, "rx_mcs=11\n") && strstr(t, "equipos=3\n") && strstr(t, "prioridad=1\n") && strstr(t, "ancho_router=40\n"), "da la informacion completa del enlace");
+          drv_find_hosts(t, sizeof t); printf("%s", t); CHECK(strstr(t, "192.168.50.1|0a:0b:0c:0d:0e:0f\n") && strstr(t, "192.168.50.77|0a:0b:0c:0d:0e:77\n"), "encuentra los equipos de la red");
+          struct drv_opts q2 = {.priority = 1, .power_save = 1}; drv_set_opts(&q2); pongs = 0; ping(gw); usleep(300000); CHECK(pongs == 1, "los paquetes con prioridad tambien llegan"); q2.priority = q2.power_save = 0; drv_set_opts(&q2); }
         ping(inet_addr("10.99.0.2")); usleep(600000); pongs = 0; ping(gw); usleep(200000); CHECK(pongs == 1 && state == ST_ONLINE, "aguanta el cambio de llave de grupo");
         ping(inet_addr("10.99.0.3")); CHECK(wait_state(ST_LOST, 3000), "nota cuando el router lo saca"); CHECK(wait_state(ST_ONLINE, 20000), "se reconecta solo");
+        { uint8_t u[40] = {0x45, [9] = 17, [22] = 0x23, 0x28}; bool g = is_urgent(u, 40); u[22] = 1; u[23] = 0xbb; CHECK(g && !is_urgent(u, 40), "distingue un juego de una descarga"); }
         CHECK(acks_ok(), "quita solo los acuses TCP que sobran");
         ping(inet_addr("10.99.0.5")); CHECK(wait_state(ST_LOST, 20000), "nota que el router dejo de contestar sin avisar"); CHECK(wait_state(ST_ONLINE, 20000), "y vuelve a entrar solo");
         drv_disconnect(); CHECK(wait_state(ST_READY, 5000) && code == E_BY_USER, "se desconecta al pedirlo");

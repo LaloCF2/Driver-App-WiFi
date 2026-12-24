@@ -8,6 +8,8 @@ struct dhcp_lease { struct drv_ip ip; uint32_t server; uint32_t seconds; };
 size_t dhcp_build(uint8_t *b, size_t cap, int type, uint32_t xid, const uint8_t mac[6], uint32_t want, uint32_t server, uint32_t ciaddr);
 int dhcp_parse(const uint8_t *ip_pkt, size_t len, uint32_t xid, const uint8_t mac[6], struct dhcp_lease *out);
 bool is_dhcp_reply(const uint8_t *ip_pkt, size_t len);
+/* Juegos, llamadas, DNS y ping: UDP que no sea una descarga por QUIC, e ICMP */
+bool is_urgent(const uint8_t *ip_pkt, size_t len);
 /* Marca en skip los acuses TCP que uno posterior del mismo lote ya cubre: menos turnos de radio en las bajadas */
 struct pkt { uint8_t *p; size_t n; bool skip; };
 void thin_acks(struct pkt *v, int count);

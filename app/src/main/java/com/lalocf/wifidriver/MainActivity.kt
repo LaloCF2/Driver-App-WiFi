@@ -18,6 +18,10 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import com.lalocf.wifidriver.motor.Adaptador
+import com.lalocf.wifidriver.motor.Ajustes
+import com.lalocf.wifidriver.motor.Consumo
+import com.lalocf.wifidriver.motor.Historial
+import com.lalocf.wifidriver.red.Respaldo
 import com.lalocf.wifidriver.motor.DriverService
 import com.lalocf.wifidriver.motor.Fase
 import com.lalocf.wifidriver.motor.Guardado
@@ -30,7 +34,7 @@ import com.lalocf.wifidriver.motor.Seguridad
 import com.lalocf.wifidriver.motor.Usb
 import com.lalocf.wifidriver.ui.*
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), Anfitrion {
     private lateinit var guardado: Guardado
     private val mano = Handler(Looper.getMainLooper())
 
@@ -45,6 +49,13 @@ class MainActivity : Activity() {
     private lateinit var lista: LinearLayout
     private lateinit var raiz: FrameLayout
     private var registro: RegistroView? = null
+    private lateinit var portada: ScrollView
+    private lateinit var marco: FrameLayout
+    private lateinit var nav: Barra
+    private val secciones = HashMap<Int, Pagina>()
+    private var parte = 0
+    private val pila = ArrayList<Pagina>()
+    private var orillas = listOf(0, 0, 0, 0)
 
     private var redesVistas: List<Red>? = null
     private var clavesBotones = ""
@@ -54,7 +65,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        Adaptador.iniciar(this); Adaptador.alConectar(intent)      // lo primero: le gana a Android a abrir la memoria
+        Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Adaptador.alConectar(intent)      // lo primero: le gana a Android a abrir la memoria
         guardado = Guardado(this)
         armar()
         Motor.escuchar(alCambiar)
@@ -66,14 +77,19 @@ class MainActivity : Activity() {
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (!Adaptador.alConectar(i) && !simulador(i)) mano.postDelayed({ Adaptador.revisar(false) }, 300) }
-    override fun onStart() { super.onStart(); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
-    override fun onStop() { Adaptador.pantalla = null; mano.removeCallbacks(reloj); super.onStop() }
+    override fun onStart() { super.onStart(); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); aLaVista()?.alMostrar(); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
+    override fun onStop() { Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); super.onStop() }
     override fun onDestroy() { Motor.dejar(alCambiar); mano.removeCallbacksAndMessages(null); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val r = registro
-        if (r != null) { registro = null; r.salir { raiz.removeView(r) } } else @Suppress("DEPRECATION") super.onBackPressed()
+        when {
+            r != null -> { registro = null; r.salir { raiz.removeView(r) } }
+            pila.isNotEmpty() -> cerrar()
+            parte != 0 -> ir(0)
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
     }
 
     override fun onWindowFocusChanged(con: Boolean) {
@@ -102,6 +118,10 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(pide: Int, resultado: Int, d: Intent?) {
+        if (pide == COPIA) {
+            val b = d?.data?.let { u -> runCatching { contentResolver.openInputStream(u)?.use { x -> x.readBytes().takeIf { it.size < 1_000_000 } } }.getOrNull() } ?: return
+            (pila.lastOrNull() as? ContrasenasPagina)?.recibir(b); return
+        }
         if (pide != VPN) return
         val p = pendiente; pendiente = null
         if (resultado == RESULT_OK && p != null) conectar(p.first, p.second) else Motor.fase(Fase.LISTO, DriverService.SIN_VPN)
@@ -142,23 +162,39 @@ class MainActivity : Activity() {
             addView(cabezaRedes, medidas(TODO, JUSTO, arriba = dp(20), izq = dp(24), der = dp(12)))
             lista = columna(); addView(lista, medidas(TODO, JUSTO, izq = dp(12), der = dp(12)))
         }
-        val centrado = object : FrameLayout(this) {
-            // En tablet y DeX el contenido no se estira de lado a lado
-            override fun onMeasure(w: Int, h: Int) {
-                val lado = ((View.MeasureSpec.getSize(w) - dp(620)) / 2).coerceAtLeast(0)
-                if (paddingLeft != lado) setPadding(lado, 0, lado, 0)
-                super.onMeasure(w, h)
-            }
-        }.apply { addView(col, FrameLayout.LayoutParams(TODO, JUSTO)) }
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(centrado) }
-        raiz = FrameLayout(this).apply { setBackgroundColor(Color.FONDO); addView(scroll) }
-        raiz.setOnApplyWindowInsetsListener { _, i ->
-            val (arr, aba, iz, de) = i.bordes()
-            scroll.setPadding(iz, arr + dp(6), de, aba + dp(24)); registro?.margenes(arr, aba)
-            i
-        }
+        portada = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(Centrado(context, col)) }
+        marco = FrameLayout(this).apply { addView(portada) }
+        nav = Barra(this, listOf(R.drawable.ic_antena to "Conexión", R.drawable.ic_velocidad to "Velocidad", R.drawable.ic_canales to "Canales", R.drawable.ic_herramientas to "Herramientas", R.drawable.ic_ajustes to "Ajustes")) { ir(it) }
+        raiz = FrameLayout(this).apply { setBackgroundColor(Color.FONDO); addView(columna { addView(marco, medidas(TODO, 0, 1f)); addView(nav, medidas(TODO, JUSTO)) }, FrameLayout.LayoutParams(TODO, TODO)) }
+        raiz.setOnApplyWindowInsetsListener { _, i -> orillas = i.bordes(); acomodar(); i }
         setContentView(raiz)
     }
+
+    private fun acomodar() {
+        val (arr, aba, iz, de) = orillas
+        raiz.setPadding(iz, 0, de, 0); portada.setPadding(0, arr + dp(6), 0, dp(20)); nav.setPadding(nav.paddingLeft, 0, nav.paddingRight, aba)
+        secciones.values.forEach { it.margenes(arr, 0) }; pila.forEach { it.margenes(arr, aba) }; registro?.margenes(arr, aba)
+    }
+
+    // ---------- secciones y páginas ----------
+    private fun aLaVista(): Pagina? = pila.lastOrNull() ?: secciones[parte]
+    private fun ir(i: Int) {
+        if (i == parte) { if (i == 0) portada.smoothScrollTo(0, 0) else secciones[i]?.arriba(); return }
+        if (pila.isEmpty()) secciones[parte]?.alOcultar()
+        parte = i; nav.poner(i); marco.removeAllViews()
+        val v: View = if (i == 0) portada else secciones.getOrPut(i) { when (i) { 1 -> VelocidadSeccion(this); 2 -> CanalesSeccion(this, this); 3 -> HerramientasSeccion(this, this); else -> AjustesSeccion(this, this) } }
+        marco.addView(v); acomodar(); (v as? Pagina)?.alMostrar(); v.alpha = 0f; v.animate().alpha(1f).setDuration(180).start()
+    }
+    override fun abrir(p: Pagina) { aLaVista()?.alOcultar(); pila += p; raiz.addView(p, FrameLayout.LayoutParams(TODO, TODO)); acomodar(); p.entrar(); p.alMostrar() }
+    override fun cerrar() { val p = pila.removeLastOrNull() ?: return; p.alOcultar(); p.salir { raiz.removeView(p) }; ocultarTeclado(); aLaVista()?.alMostrar() }
+    override fun registro() = abrirRegistro()
+    private fun ocultarTeclado() { getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(raiz.windowToken, 0) }
+
+    override fun compartirCopia() {
+        val i = Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, Respaldo.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = android.content.ClipData.newRawUri(Respaldo.NOMBRE, Respaldo.uri); startActivity(Intent.createChooser(i, "Mandar la copia"))
+    }
+    override fun traerCopia() { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), COPIA) } }
 
     private fun abrirRegistro() {
         if (registro != null) return
@@ -190,7 +226,7 @@ class MainActivity : Activity() {
         barra.visibility = if (cargando) View.VISIBLE else View.GONE
         if (cargando) barra.setProgress(e.paso * 1000 / e.pasos, true) else barra.progress = 0
 
-        pintarBotones(); pintarDatos()
+        pintarBotones(); pintarDatos(); aLaVista()?.alCambiar()
         consejo.visibility = if (Adaptador.alcanzoAbrirse && !guardado.consejoVisto && (e.fase == Fase.LISTO || e.fase == Fase.EN_LINEA)) View.VISIBLE else View.GONE
         val conRedes = e.fase in setOf(Fase.LISTO, Fase.BUSCANDO, Fase.EN_LINEA)
         cabezaRedes.visibility = if (conRedes) View.VISIBLE else View.GONE
@@ -204,7 +240,7 @@ class MainActivity : Activity() {
         return when (e.fase) {
             Fase.SIN_ADAPTADOR -> "Conecta tu adaptador" to "Enchúfalo al USB-C del teléfono o la tablet."
             Fase.SIN_PERMISO -> "Falta tu permiso" to "Marca la casilla de abrir siempre: así Android no vuelve a preguntar ni avisa de la memoria."
-            Fase.CAMBIANDO_MODO -> "Pasando a modo Wi-Fi" to "De fábrica se presenta como una memoria con el instalador de Windows."
+            Fase.CAMBIANDO_MODO -> "Pasando a modo Wi-Fi" to "Lo saco del modo memoria. Tarda unos segundos, no lo quites."
             Fase.CARGANDO -> "Preparando el adaptador" to e.queHace
             Fase.RECUPERANDO -> "Reiniciando el adaptador" to "Dejó de contestar. Lo levanto y vuelvo a conectarte, no hace falta quitarlo."
             Fase.BUSCANDO -> "Buscando redes" to "Tarda unos segundos."
@@ -214,7 +250,7 @@ class MainActivity : Activity() {
             Fase.EN_LINEA -> "Conectado a ${e.red}" to (e.internet ?: "Abriendo el paso a las demás apps")
             Fase.PERDIDO -> "Se cortó la conexión" to "Volviendo a conectar a ${e.red}"
             Fase.LISTO -> when (e.codigo) {
-                5 -> "No encontré ${e.red}" to "Acércate al router y vuelve a buscar."
+                5 -> if (e.detalle == "banda") "${e.red} no está en esa banda" to "En Ajustes escogiste ${Ajustes.banda.let { if (it == 2) "2.4" else "5" }} GHz. Ponla en Automática." else "No encontré ${e.red}" to "Acércate al router y vuelve a buscar."
                 6 -> "No puedo usar ${e.red}" to "Esa red usa una seguridad que la app todavía no maneja. Sirve con WPA2 o con redes abiertas."
                 7 -> "${e.red} no aceptó la conexión" to "Inténtalo otra vez. Si sigue igual, reinicia el router." + detalle()
                 8 -> "Contraseña incorrecta" to "Toca ${e.red} y escríbela de nuevo."
@@ -269,21 +305,25 @@ class MainActivity : Activity() {
     }
 
     // ---------- datos en vivo ----------
-    private var vBaja: TextView? = null; private var vSube: TextView? = null; private var vSenal: TextView? = null; private var vTotal: TextView? = null; private var vEnlace: TextView? = null
-    private var ultB = 0L; private var ultS = 0L; private var ultT = 0L; private var ipVista: Ip? = null
+    private var vBaja: TextView? = null; private var vSube: TextView? = null; private var vSenal: TextView? = null; private var vTotal: TextView? = null; private var vEnlace: TextView? = null; private var mBaja: TextView? = null; private var mSube: TextView? = null; private var vivo: LineaView? = null
+    private var ipVista: Ip? = null
 
     private fun pintarDatos() {
         val e = Motor.estado; val ip = if (e.fase == Fase.EN_LINEA) e.ip else null
         if (ip === ipVista) return
-        ipVista = ip; datos.removeAllViews(); ultT = 0
+        ipVista = ip; datos.removeAllViews()
         if (ip == null) return
-        fun cifra(nombre: String, f: (TextView) -> Unit) = columna {
+        fun cifra(nombre: String, col: Int, f: (TextView) -> Unit, g: (TextView) -> Unit) = columna {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(18), dp(14), dp(18), dp(14))
-            addView(texto(nombre, 14f, Color.SUAVE)); addView(texto("0 Kbps", 22f, Color.TEXTO, true).also { it.fontFeatureSettings = "tnum"; f(it) })
+            addView(texto(nombre, 14f, col)); addView(texto("0 Kbps", 22f, Color.TEXTO, true).also { it.fontFeatureSettings = "tnum"; it.maxLines = 1; f(it) }); addView(texto("0.00 MB/s", 14f, Color.SUAVE).also { it.fontFeatureSettings = "tnum"; g(it) })
         }
         datos.addView(fila {
-            addView(cifra("Bajada") { vBaja = it }, medidas(0, JUSTO, 1f, der = dp(5))); addView(cifra("Subida") { vSube = it }, medidas(0, JUSTO, 1f, izq = dp(5)))
+            addView(cifra("Bajada", Color.VERDE, { vBaja = it }) { mBaja = it }, medidas(0, JUSTO, 1f, der = dp(5))); addView(cifra("Subida", PALETA[0], { vSube = it }) { mSube = it }, medidas(0, JUSTO, 1f, izq = dp(5)))
         })
+        datos.addView(columna {
+            background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
+            addView(LineaView(context, 60, 0f, null, 1f) { if (it < 10) "%.1f Mbps".format(it) else "%.0f Mbps".format(it) }.also { vivo = it }, medidas(TODO, dp(110)))
+        }, medidas(TODO, JUSTO, arriba = dp(10)))
         fun renglon(n: String, v: String) = fila {
             setPadding(dp(18), dp(11), dp(18), dp(11)); addView(texto(n, 15f, Color.SUAVE), medidas(0, JUSTO, 1f))
             addView(texto(v, 15f).apply { fontFeatureSettings = "tnum"; tag = "v"; setTextIsSelectable(true) })
@@ -291,8 +331,8 @@ class MainActivity : Activity() {
         datos.addView(columna {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(5), 0, dp(5))
             addView(renglon("Señal", "").also { vSenal = it.findViewWithTag("v") }); addView(renglon("Enlace", "").also { vEnlace = it.findViewWithTag("v") }); addView(renglon("Usado", "").also { vTotal = it.findViewWithTag("v") })
-            addView(renglon("Tu dirección", Ip.texto(ip.direccion))); addView(renglon("Router", Ip.texto(ip.puerta)))
-            addView(renglon("DNS", listOf(ip.dns1, ip.dns2).filter { it != 0 }.joinToString { Ip.texto(it) }.ifEmpty { "1.1.1.1" }))
+            addView(renglon("Tu dirección", Ip.texto(ip.direccion)))
+            addView(enlace("Ver toda la información") { abrir(InfoPagina(context, this@MainActivity)) }, medidas(TODO, dp(48)))
         }, medidas(TODO, JUSTO, arriba = dp(10)))
         datos.entrar(); medirYPintar()
     }
@@ -301,12 +341,9 @@ class MainActivity : Activity() {
 
     private fun medirYPintar() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) return
-        Motor.medir(); val t = android.os.SystemClock.elapsedRealtime()
-        if (ultT > 0 && t > ultT + 200) {
-            val b = (e.bajada - ultB).coerceAtLeast(0) * 1000 / (t - ultT); val s = (e.subida - ultS).coerceAtLeast(0) * 1000 / (t - ultT)
-            vBaja?.text = velocidad(b); vSube?.text = velocidad(s); dibujo.trafico = ((b + s) / 2_500_000f).coerceIn(0f, 1f)
-        }
-        ultB = e.bajada; ultS = e.subida; ultT = t
+        val b = e.bajadaPs; val u = e.subidaPs
+        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f)
+        vivo?.poner(LineaView.Trazo(Historial.subida.ultimos(60), PALETA[0], false), LineaView.Trazo(Historial.bajada.ultimos(60), Color.VERDE))
         val banda = if (e.frecuencia > 3000) "5 GHz" else "2.4 GHz"
         vSenal?.text = if (e.senal < 0) "${e.senal} dBm, $banda" else banda
         vTotal?.text = tamano(e.bajada + e.subida); vEnlace?.text = e.enlace.ifEmpty { "Midiendo" }
@@ -340,6 +377,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val VPN = 7
+        private const val COPIA = 8
     }
 }
 

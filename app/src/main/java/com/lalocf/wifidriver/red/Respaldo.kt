@@ -1,0 +1,56 @@
+package com.lalocf.wifidriver.red
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import com.lalocf.wifidriver.motor.Guardado
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/** Copia de las contraseñas para llevarla a otro dispositivo, cerrada con una clave que pone la persona. */
+object Respaldo {
+    const val NOMBRE = "contrasenas.wifidriver"
+    private val MARCA = "WFD1".toByteArray()
+    private fun llave(clave: String, sal: ByteArray) = SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(clave.toCharArray(), sal, 210_000, 256)).encoded, "AES")
+
+    fun cerrar(g: Guardado, clave: String): ByteArray {
+        val r = JSONArray(); g.todas().forEach { (red, pass) -> r.put(JSONObject().put("r", red).put("p", pass)) }
+        val o = JSONObject().put("redes", r).put("ultima", g.ultima ?: "").toString().toByteArray()
+        val sal = ByteArray(16).also { SecureRandom().nextBytes(it) }; val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, llave(clave, sal)); updateAAD(MARCA) }
+        return MARCA + sal + c.iv + c.doFinal(o)
+    }
+    fun esCopia(b: ByteArray) = b.size > 48 && b.copyOf(4).contentEquals(MARCA)
+
+    /** Cuántas redes trajo, o null si la clave no es. */
+    fun abrir(g: Guardado, b: ByteArray, clave: String): Int? {
+        val t = runCatching { Cipher.getInstance("AES/GCM/NoPadding").run { init(Cipher.DECRYPT_MODE, llave(clave, b.copyOfRange(4, 20)), GCMParameterSpec(128, b, 20, 12)); updateAAD(MARCA); String(doFinal(b, 32, b.size - 32)) } }.getOrNull() ?: return null
+        val o = JSONObject(t); val r = o.getJSONArray("redes")
+        for (k in 0 until r.length()) r.getJSONObject(k).let { g.poner(it.getString("r"), it.getString("p")) }
+        if (g.ultima == null) o.optString("ultima").takeIf { it.isNotEmpty() }?.let { g.ultima = it }
+        return r.length()
+    }
+    fun archivo(c: Context) = File(c.cacheDir, NOMBRE)
+    val uri: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/$NOMBRE")
+}
+
+/** Deja que la hoja de compartir de Android lea la copia, y nada más. */
+class CopiaProvider : ContentProvider() {
+    override fun onCreate() = true
+    override fun getType(u: Uri) = "application/octet-stream"
+    override fun query(u: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?) = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf<Any>(Respaldo.NOMBRE, Respaldo.archivo(context!!).length())) }
+    override fun openFile(u: Uri, modo: String): ParcelFileDescriptor { if (u != Respaldo.uri || modo != "r") throw java.io.FileNotFoundException(); return ParcelFileDescriptor.open(Respaldo.archivo(context!!), ParcelFileDescriptor.MODE_READ_ONLY) }
+    override fun insert(u: Uri, v: ContentValues?) = null
+    override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
+    override fun delete(u: Uri, s: String?, a: Array<out String>?) = 0
+}

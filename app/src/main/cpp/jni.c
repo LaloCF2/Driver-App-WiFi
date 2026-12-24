@@ -61,6 +61,7 @@ static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; pthread_mu
 
 /* Lee todo lo que las apps tengan listo y lo manda en lote, sin los acuses que ya no hacen falta */
 enum { LOTE = 32 };
+static volatile bool first;
 static void *tun_loop(void *x) {
     int f = (int)(intptr_t)x; static uint8_t b[LOTE][2048]; struct pkt v[LOTE]; setpriority(PRIO_PROCESS, 0, -10);
     for (;;) {
@@ -73,7 +74,10 @@ static void *tun_loop(void *x) {
             while (k < LOTE && (n = read(f, b[k], sizeof b[k])) > 0) { v[k] = (struct pkt){b[k], (size_t)n, false}; k++; }
             int err = errno;
             if (k > 1) thin_acks(v, k);
-            for (int i = 0; i < k; i++) if (!v[i].skip) drv_send_ip(v[i].p, v[i].n);
+            for (int turn = first ? 0 : 1; turn < 2; turn++) for (int i = 0; i < k; i++) {      /* con prioridad, los juegos salen antes del lote */
+                if (v[i].skip || (!turn && !is_urgent(v[i].p, v[i].n))) continue;
+                drv_send_ip(v[i].p, v[i].n); v[i].skip = true;
+            }
             if (!k && (n == 0 || (err != EAGAIN && err != EINTR))) break;
         }
     }
@@ -137,3 +141,12 @@ JNIEXPORT jint F(nativeReboot)(JNIEnv *e, jobject self, jint fd, jint in_data, j
     pthread_mutex_unlock(&life); return r;
 }
 JNIEXPORT jint F(nativeResetUsb)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; return usbfs_reset(fd); }
+JNIEXPORT void F(nativeOptions)(JNIEnv *e, jobject self, jintArray v, jbyteArray bssid) {
+    (void)self; jint o[7] = {0}; struct drv_opts d = {0}; (*e)->GetIntArrayRegion(e, v, 0, 7, o); (*e)->GetByteArrayRegion(e, bssid, 0, 6, (jbyte *)d.bssid);
+    d.band = o[0]; d.only20 = o[1]; d.max_gen = o[2]; d.power_cut = o[3]; d.random_mac = o[4]; d.power_save = o[5]; d.priority = o[6];
+    first = d.priority; usbfs_depth(d.priority ? 24 : 1000); drv_set_opts(&d);
+}
+JNIEXPORT void F(nativeWatch)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; drv_watch_link(on); }
+JNIEXPORT jstring F(nativeInfo)(JNIEnv *e, jobject self) { (void)self; char b[2048]; drv_info(b, sizeof b); return str(e, b); }
+JNIEXPORT jstring F(nativeHosts)(JNIEnv *e, jobject self) { (void)self; size_t n = 1024 * 40; char *b = malloc(n); if (!b) return NULL; drv_find_hosts(b, n); jstring s = str(e, b); free(b); return s; }
+JNIEXPORT jint F(nativeClearHalt)(JNIEnv *e, jobject self, jint fd, jint ep) { (void)e; (void)self; return usbfs_clear_halt(fd, (unsigned)ep); }
