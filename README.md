@@ -4,7 +4,7 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 0.7.0.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
+**Estado: 0.8.0.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 
@@ -16,6 +16,10 @@ El driver corre dentro de la app: habla con el adaptador por USB, le carga el fi
 ## Herramientas
 
 Prueba de velocidad (servidores públicos de [LibreSpeed](https://librespeed.org)), ping en vivo, ping por zonas para juegos, analizador de canales, señal en vivo, información completa del enlace, equipos en la red, comparador de DNS, ruta, datos usados por día, bloqueo de anuncios por lista, tráfico por app (cortar, frenar o dejar sin internet) y un afinador que mide los ajustes de radio y deja los mejores. El dibujo de inicio se puede ver plano o en 3D.
+
+Para el módem: una caja negra anota cada minuto la velocidad, el ping, el canal y cuánto lleva encendido; avisa cuando va mucho más rápido de lo normal y pregunta antes de tocar algo. «¿Por qué cambió la velocidad?» revisa siete lugares, uno por toque. Encuentra causas, no quita límites de la compañía. También lleva la cuenta del paquete de datos y hace un reporte en PDF.
+
+Descargas con varias conexiones, pausa y a buena hora (enlaces directos a archivos, no videos de otras apps). Además: buscador de herramientas, QR de la red, antes y después, perfil por red, tablero grande y el módem en 3D.
 
 Lo que hace sola: nota cuándo juegas y hace que lo demás ceda, deja libre un poco del internet para que el ping no suba, baja la potencia si el chip se calienta, cambia de DNS o vuelve a entrar si algo falla, y anota todo en un diario. También hay perfiles de un toque, horarios por app, a dónde se conecta cada una, listas de sitios peligrosos, apuestas y adultos, bloqueo sin el adaptador, comparación entre adaptador, Wi-Fi y datos, suma de dos internet (en prueba), mapa de señal, radar en 3D, horas buenas y malas, y una tarjeta de la semana para compartir.
  En Ajustes: ancho de canal, generación, potencia, ahorro de energía, prioridad para juegos, DNS, MTU, apps que no usan el adaptador y copia cifrada de contraseñas.
