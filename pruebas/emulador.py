@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """La app completa en un Android virtual, con el adaptador simulado por TCP."""
-import os, re, subprocess, sys, time
+import atexit, os, re, subprocess, sys, time
 APP = "com.lalocf.wifidriver"; os.makedirs("capturas", exist_ok=True); fallas = []; diario = open("capturas/diario.txt", "w")
 def adb(*a, bin=False):
     r = subprocess.run(["adb", *a], capture_output=True); return r.stdout if bin else (r.stdout + r.stderr).decode(errors="replace")
@@ -15,6 +15,15 @@ def ver(texto, s=20):
         if texto in pantalla(): return True
         time.sleep(.4)
     return False
+PID = [""]
+def viva():
+    """Si la app se cerró sola no tiene caso seguir: lo demás fallaría en cadena"""
+    p = sh(f"pidof {APP}").strip()
+    if PID[0] and p != PID[0]: di(f"FALLA la app se cerró sola ({PID[0]} -> {p})"); fallas.append("cierre"); foto("cierre"); sys.exit(1)
+    PID[0] = p
+@atexit.register
+def guardar_registro():
+    log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:]); open("capturas/cerebro.xml", "w").write(sh(f"run-as {APP} cat shared_prefs/cerebro.xml"))
 def tocar(texto, s=15):
     fin = time.time() + s
     while time.time() < fin:
@@ -39,9 +48,11 @@ def subir():
 def atras(): sh("input keyevent BACK"); time.sleep(.7)
 def herramienta(t):
     """Busca la herramienta bajando poco a poco: la lista ya no cabe en una pantalla"""
-    tocar("Herramientas"); time.sleep(.5); subir()
+    viva(); tocar("Herramientas"); time.sleep(.8); subir()
     for _ in range(14):
-        for n in re.findall(r"<node[^>]+>", pantalla()):
+        p = pantalla()
+        if 'content-desc="Herramientas"' not in p and 'text="Herramientas"' not in p: atras(); continue      # un arrastre se tomó como toque
+        for n in re.findall(r"<node[^>]+>", p):
             if f'text="{t}"' in n:
                 a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
                 if 250 < b and d < 2050: sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.7); return True
@@ -139,8 +150,8 @@ tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar"
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
     nuevas(); sim.kill(); time.sleep(8); tocar("Conexión"); sin_adaptador()
-    log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:])
-    open("capturas/registro.txt", "w").write(sh(f"run-as {APP} cat shared_prefs/cerebro.xml")); revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")
+    log = sh("logcat -d")
+    revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
@@ -189,7 +200,7 @@ except Exception: sim.kill()
 sim = simular(); tocar("Conexión"); revisar(ver("Conectado a Casa Lalo", 60), "se reinicia con los ajustes nuevos y se reconecta")
 sim.kill(); revisar(ver("Conecta tu adaptador", 10) or ver("Revisar mi conexión", 3), "nota si lo desconectan de golpe"); time.sleep(4); sin_adaptador()
 sh("wm size 2560x1600"); sh("wm density 240"); sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); ver("Conectado a Casa Lalo", 40); time.sleep(2); foto("12-tablet"); tocar("Canales"); time.sleep(1.5); foto("50-tablet-canales"); tocar("Ajustes"); time.sleep(1); foto("51-tablet-ajustes"); sim.kill(); sh("wm size reset"); sh("wm density reset")
-log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:])
+log = sh("logcat -d")
 revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")
 revisar(f"ANR in {APP}" not in log, "la app nunca se queda pasmada")
 di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); diario.close(); sys.exit(bool(fallas))

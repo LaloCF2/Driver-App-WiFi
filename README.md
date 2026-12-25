@@ -4,17 +4,21 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 0.6.0.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
+**Estado: 0.7.0.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 
-- Redes WPA2 (y WPA2/WPA3 mixtas) y abiertas, con IPv4.
-- Todavía no: redes solo WPA3, redes de empresa, compartir como punto de acceso, IPv6.
+- Redes WPA2, WPA3 (SAE con P-256) y abiertas, con IPv4 e IPv6.
+- 20 y 40 MHz. El ancho lo decide el router; la app explica por qué va en uno u otro.
+- Todavía no: redes de empresa ni compartir como punto de acceso.
 - No aparece en el menú de Wi-Fi de Android y no convive con otra VPN.
 
 ## Herramientas
 
-Prueba de velocidad (servidores públicos de [LibreSpeed](https://librespeed.org)), ping en vivo, ping por zonas para juegos, analizador de canales, señal en vivo, información completa del enlace, equipos en la red, comparador de DNS, ruta, datos usados por día, bloqueo de anuncios por lista, tráfico por app (cortar, frenar o dejar sin internet) y un afinador que mide los ajustes de radio y deja los mejores. El dibujo de inicio se puede ver plano o en 3D. En Ajustes: ancho de canal, generación, potencia, ahorro de energía, prioridad para juegos, DNS, MTU, apps que no usan el adaptador y copia cifrada de contraseñas.
+Prueba de velocidad (servidores públicos de [LibreSpeed](https://librespeed.org)), ping en vivo, ping por zonas para juegos, analizador de canales, señal en vivo, información completa del enlace, equipos en la red, comparador de DNS, ruta, datos usados por día, bloqueo de anuncios por lista, tráfico por app (cortar, frenar o dejar sin internet) y un afinador que mide los ajustes de radio y deja los mejores. El dibujo de inicio se puede ver plano o en 3D.
+
+Lo que hace sola: nota cuándo juegas y hace que lo demás ceda, deja libre un poco del internet para que el ping no suba, baja la potencia si el chip se calienta, cambia de DNS o vuelve a entrar si algo falla, y anota todo en un diario. También hay perfiles de un toque, horarios por app, a dónde se conecta cada una, listas de sitios peligrosos, apuestas y adultos, bloqueo sin el adaptador, comparación entre adaptador, Wi-Fi y datos, suma de dos internet (en prueba), mapa de señal, radar en 3D, horas buenas y malas, y una tarjeta de la semana para compartir.
+ En Ajustes: ancho de canal, generación, potencia, ahorro de energía, prioridad para juegos, DNS, MTU, apps que no usan el adaptador y copia cifrada de contraseñas.
 
 ## Cómo está hecho
 
@@ -22,10 +26,11 @@ Prueba de velocidad (servidores públicos de [LibreSpeed](https://librespeed.org
 |---|---|
 | `app/src/main/cpp/vendor` | Partes del driver de Linux, sin cambios |
 | `app/src/main/cpp/shim` | Cabeceras que imitan al kernel para que ese código compile |
-| `app/src/main/cpp` | Lo propio: transporte USB, saludo WPA2, DHCP, ARP y el puente con la app |
+| `app/src/main/cpp` | Lo propio: transporte USB, saludo WPA2 y WPA3, DHCP, ARP, IPv6, filtro y el puente con la app |
 | `app/src/main/assets/fw` | Firmware del fabricante (AICSemi) |
 | `app/src/main/assets/oui.txt` | Fabricantes por dirección MAC: datos públicos de la IEEE, tomados del paquete `oui-data` (BSD-2-Clause) |
 | `app/src/main/assets/anuncios.txt` | Sitios de anuncios: lista unificada de [Steven Black](https://github.com/StevenBlack/hosts) (MIT) |
+| Listas opcionales (se descargan al prenderlas) | Peligrosos: [Dandelion Sprout](https://github.com/DandelionSprout/adfilt) y [DurableNapkin](https://github.com/durablenapkin/scamblocklist). Apuestas y adultos: Steven Black |
 | `pruebas` | Adaptador simulado y pruebas. `pruebas/correr.sh` las corre en una PC con Linux |
 
 ## Licencia y créditos

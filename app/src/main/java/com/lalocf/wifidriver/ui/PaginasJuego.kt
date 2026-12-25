@@ -67,7 +67,7 @@ class UnaApp(c: Context, casa: Anfitrion, titulo: String, primero: (ApplicationI
 // ------------------------------------------------------------------ Modo juego
 class JuegoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Modo juego", casa, 1000) {
     private val estado = c.texto("", 22f, Color.TEXTO, true).apply { gravity = Gravity.CENTER }; private val sub = c.texto("", 15f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }
-    private val rFila = c.renglon("Tope para que no suba el ping", "—"); private val juegos = c.opcion(R.drawable.ic_juego, "Tus juegos", "") {
+    private val rFila = c.renglon("Tope para que no suba el ping", "—"); private val juegos = c.opcion(R.drawable.ic_juego, "Tus juegos", "…") {
         casa.abrir(VariasApps(c, casa, "Tus juegos", "Android ya dice cuáles son juegos. Marca los que falten y quita los que no quieras.", Juego::es) { i, si -> Juego.marcar(i, si) })
     }
     init {
@@ -160,7 +160,7 @@ class CompararPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Por
 // ------------------------------------------------------------------ Sumar dos internet
 class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar dos internet", casa, 1000) {
     private val est = c.renglon("Segundo internet", "—"); private val vel = c.renglon("Pasa por él", "—"); private val aviso = c.texto("", 14f, Color.AMBAR).apply { setLineSpacing(0f, 1.15f) }
-    private val apps = c.opcion(R.drawable.ic_apps, "Apps que usan los dos", "") { casa.abrir(VariasApps(c, casa, "Apps que usan los dos", "Escoge las que descargan: tienda, navegador, gestor de descargas. No pongas juegos ni bancos, porque verían dos direcciones distintas.", { it.packageName in Suma.apps }) { i, si -> Suma.apps = if (si) Suma.apps + i.packageName else Suma.apps - i.packageName }) }
+    private val apps = c.opcion(R.drawable.ic_apps, "Apps que usan los dos", "…") { casa.abrir(VariasApps(c, casa, "Apps que usan los dos", "Escoge las que descargan: tienda, navegador, gestor de descargas. No pongas juegos ni bancos, porque verían dos direcciones distintas.", { it.packageName in Suma.apps }) { i, si -> Suma.apps = if (si) Suma.apps + i.packageName else Suma.apps - i.packageName }) }
     init {
         parrafo("Usa el adaptador y el internet propio del teléfono al mismo tiempo. Reparte las conexiones entre los dos: una descarga con varias conexiones va más rápido, una sola no.", 4)
         tarjeta(14) {

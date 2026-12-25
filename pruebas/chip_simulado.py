@@ -32,6 +32,7 @@ AP = {b"Casa Lalo": (bytes.fromhex("aabbcc000001"), 2437, "secreto123"), b"Cafe 
       b"Solo WPA3": (bytes.fromhex("aabbcc000003"), 2412, "secreto de lalo"), b"Solo H2E": (bytes.fromhex("aabbcc000004"), 2412, "12345678")}
 SAE = (b"Solo WPA3", b"Solo H2E")
 VECINOS = [(b"INFINITUM2F4A", 1, -58, 0, 90), (b"Totalplay-9C11", 1, -71, 0, 140), (b"IZZI-77D0", 6, -66, 1, 200), (b"Familia Ruiz", 11, -79, 3, 30), (b"MEGACABLE-3B", 6, -83, 0, 60)]
+CASA = {"temp": 47, "ancho": 5}        # lo que se puede cambiar con un ping a 10.99.x.x
 GW = bytes([192, 168, 50, 1]); LEASE = bytes([192, 168, 50, 23])
 errors = []
 def need(c, w):
@@ -87,7 +88,7 @@ def _frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=No
     else: h += b"\xaa\xaa\x03\0\0\0" + struct.pack(">H", etype) + payload
     if enc: h += os.urandom(8)
     head = bytearray(60); struct.pack_into("<HB", head, 0, len(h), 0)
-    head[12] = 5 | 1 << 4; struct.pack_into("<I", head, 12 + V1 - 4, 11 | 1 << 7); struct.pack_into("<b", head, HRSSI, -48)
+    head[12] = 5 | 1 << 4; struct.pack_into("<I", head, 12 + V1 - 4, 11 | (1 << 7 if CASA["ancho"] else 0)); struct.pack_into("<b", head, HRSSI, -48)
     struct.pack_into("<I", head, HSTAT, (3 << 2) if enc else 0)
     struct.pack_into("<I", head, HFLAGS, (1 << 5 if reord else 0) | 1 << 6 | 0 << 8 | 5 << 16 | 0xff << 24)
     usb_in(bytes(head) + h)
@@ -205,7 +206,7 @@ def disc(reason):
     state["on"] = state["keys"] = False; e2a("SM_DISCONNECT_IND", struct.pack("<HBBBx", reason, 0, 0, 0))
 
 def udp(sp, dp, b): return struct.pack(">HHHH", sp, dp, 8 + len(b), 0) + b
-NET = None; CASA = {"temp": 47, "ancho": 5}
+NET = None
 if sock_path.startswith("tcp:"):
     import salida; NET = salida.Salida(lambda src, dst, proto, b: None if state.get("dead") or not state.get("open") else frame(MAC, GWMAC, 0x800, ip4(src, dst, proto, b)))
 def on_ip(p):
@@ -328,7 +329,7 @@ def on_msg(b):
     elif nm == "ME_SET_CONTROL_PORT_REQ": need(p[:2] == b"\5\1", "abre el puerto"); state["open"] = True; e2a("ME_SET_CONTROL_PORT_CFM")
     elif nm == "MM_GET_STA_INFO_REQ":
         need(p[:4] == b"\5sta", "consulta del enlace"); state["ct"] = state.get("ct", 0) + 1; n = state["ct"]
-        e2a("MM_GET_STA_INFO_CFM", struct.pack("<IIBxxxIIIII", 11 | 1 << 7 | 5 << 11, 3, 208, 1000 * n, 340 * n, 40, 9000, 100))
+        e2a("MM_GET_STA_INFO_CFM", struct.pack("<IIBxxxIIIII", 11 | (1 << 7 if CASA["ancho"] else 0) | 5 << 11, 3, 208, 1000 * n, 340 * n, 40, 9000, 100))
     elif nm == "MM_SET_VENDOR_HWCONFIG_REQ": need(u(1)[0] == 5, "consulta de temperatura"); e2a("MM_SET_VENDOR_HWCONFIG_CFM", struct.pack("<Ibxxx", 5, CASA["temp"]) + bytes(8))
     elif nm.endswith("_REQ"): e2a(nm[:-4] + "_CFM", b"\0" * 32 if nm in ("MM_VERSION_REQ", "MM_SET_RF_CALIB_REQ") else b"")
     else: need(False, "orden desconocida " + nm)
