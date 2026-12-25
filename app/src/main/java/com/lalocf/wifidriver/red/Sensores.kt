@@ -35,7 +35,7 @@ class Rumbo(private val c: Context, private val alMover: () -> Unit, private val
     /** Radianes, hacia la derecha. [acostado]: 1 plano sobre la mano, 0 parado de frente. */
     @Volatile var rumbo = 0f; private set
     @Volatile var acostado = .5f; private set
-    fun empezar() { if (falso) { if (!vivo) { vivo = true; Falso.mover({ vivo }, { rumbo = Ubica.giro(it); alMover() }, alPaso) }; return }; giro?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }; acel?.let { sm.registerListener(this, it, 20_000) } }
+    fun empezar() { if (falso) { if (!vivo) { vivo = true; val m = android.os.Handler(android.os.Looper.getMainLooper()); Falso.mover({ vivo }, { g -> m.post { if (vivo) { rumbo = Ubica.giro(g); alMover() } } }, { m.post { if (vivo) alPaso() } }) }; return }; giro?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }; acel?.let { sm.registerListener(this, it, 20_000) } }
     fun parar() { vivo = false; sm.unregisterListener(this) }
     @Suppress("DEPRECATION") private fun vuelta() = (if (Build.VERSION.SDK_INT >= 30) runCatching { c.display }.getOrNull() else c.getSystemService(WindowManager::class.java).defaultDisplay)?.rotation ?: Surface.ROTATION_0
     override fun onSensorChanged(e: SensorEvent) {

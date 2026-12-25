@@ -135,6 +135,9 @@ def chrome(u, espera="Example Domain", s=20):
     sh(f"am start -a android.intent.action.VIEW -d '{u}' com.android.chrome"); return ver(espera, s)
 def reglas_sin_adaptador():
     """Una app frenada o sin internet con el Wi-Fi del propio teléfono, y que al cambiar de red cambie lo que tiene puesto"""
+    for _ in range(20):      # que arranque con Wi-Fi, no con datos
+        if "wlan0" in sh("ip route get 8.8.8.8"): break
+        time.sleep(3)
     revisar(chrome("http://example.com/?a"), "Chrome navega antes de ponerle nada"); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1); directo("Tráfico por app"); time.sleep(1); foto("131-reglas"); red = re.search(r'text="([^"]+), sin el adaptador"', pantalla()); di(f"  red: {red and red.group(1)}"); revisar(bool(red), "reconoce el internet del teléfono")
     bajar_a("Escoger otra app"); time.sleep(3); bajar_a("Chrome"); time.sleep(.8); tocar("Sin internet"); time.sleep(1)
     if "Connection request" in pantalla(): tocar("OK"); time.sleep(1.5)
@@ -239,7 +242,11 @@ def nuevas():
     tocar("Ajustes"); subir(); bajar_a("Apariencia"); tocar("Verde"); time.sleep(2.5); tocar("Carbón"); time.sleep(2.5); atras(); tocar("Conexión")
     for t in ("BotonPerfil", "BotonAdaptador"): sh(f"cmd statusbar add-tile {APP}/.motor.{t}")
     sh("cmd statusbar expand-settings"); time.sleep(3); foto("105-botones"); sh("cmd statusbar collapse"); time.sleep(1)
-    sh(f"cmd statusbar click-tile {APP}/.motor.BotonPerfil"); time.sleep(2); revisar(ver("Tus juegos van primero", 6), "el botón rápido cambia el perfil"); tocar("Perfil Normal")
+    bien = False
+    for _ in range(3):      # Android a veces todavía no escucha al botón
+        sh(f"cmd statusbar click-tile {APP}/.motor.BotonPerfil"); time.sleep(2); bien = ver("Tus juegos van primero", 6)
+        if bien: break
+    revisar(bien, "el botón rápido cambia el perfil"); tocar("Perfil Normal")
     tocar("Desconectar"); ver("Adaptador listo", 15); sh("input swipe 540 1700 540 1000 300"); time.sleep(.8); bajar_a("Solo WPA3"); time.sleep(1); clave("secreto de lalo"); tocar("Conectar"); time.sleep(1.2); foto("106-onda")
     revisar(ver("Conectado a Solo WPA3", 25), "se conecta a una red solo WPA3"); r = sh("ping -c 3 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "y pasa datos por ella"); foto("106b-wpa3")
     subir(); tocar("Desconectar"); ver("Adaptador listo", 15); sh("input swipe 540 1700 540 1000 300"); time.sleep(.8); bajar_a("Casa Lalo"); time.sleep(.8); tocar("Conectar"); revisar(ver("Conectado a Casa Lalo", 25), "y regresa a la de siempre"); subir()
