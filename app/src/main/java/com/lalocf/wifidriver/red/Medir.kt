@@ -35,7 +35,7 @@ object Medir {
     fun bajadaCorta(bytes: Int, red: Network? = null): Float? = runCatching {
         val u = URL("https://speed.cloudflare.com/__down?bytes=$bytes"); ((red?.openConnection(u) ?: u.openConnection()) as HttpURLConnection).run {
             connectTimeout = 5000; readTimeout = 5000; useCaches = false
-            try { inputStream.use { i -> val b = ByteArray(65536); var n = 0L; var t0 = 0L; var n0 = 0L; val fin = System.nanoTime() + 12_000_000_000L; while (System.nanoTime() < fin) { val k = i.read(b); if (k < 0) break; n += k; if (t0 == 0L && n > bytes / 5) { t0 = System.nanoTime(); n0 = n } }; if (t0 == 0L || n == n0) null else (n - n0) * 8000f / (System.nanoTime() - t0) } } finally { disconnect() }
+            try { inputStream.use { i -> val b = ByteArray(65536); var n = 0L; var t0 = 0L; var n0 = 0L; val ini = System.nanoTime(); val fin = ini + 12_000_000_000L; while (System.nanoTime() < fin) { val k = i.read(b); if (k < 0) break; n += k; if (t0 == 0L && (n > bytes / 5 || System.nanoTime() - ini > 3_000_000_000L)) { t0 = System.nanoTime(); n0 = n } }; if (t0 == 0L || n == n0) null else (n - n0) * 8000f / (System.nanoTime() - t0) } } finally { disconnect() }
         }
     }.getOrNull()
     /** Baja del servidor con [hilos] conexiones durante [ms] y regresa los Mbps de cada cuarto de segundo, ya sin el arranque. */

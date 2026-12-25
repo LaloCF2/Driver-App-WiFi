@@ -36,6 +36,7 @@ fun Estado3D.deMotor() {
 
 // ------------------------------------------------------------------ Qué módem es
 class ModeloPagina(c: Context, casa: Anfitrion) : Pagina(c, "¿Qué módem es?", casa::cerrar) {
+    private var listo = false      // al abrir sale de frente; la vuelta es al escoger
     private val red = Motor.estado.red.ifEmpty { Donde.nombre() }; private val vista = Vista3D(c) {}; private val nota = c.texto("", 15f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }; private val filas = ArrayList<Pair<ModeloModem, TextView>>()
     init {
         vista.estado.apply { soloModem = true; conectado = true; antenas = true; ondas = AdaptadorOndas.EN_LINEA; baja = .45f; sube = .2f }
@@ -44,7 +45,7 @@ class ModeloPagina(c: Context, casa: Anfitrion) : Pagina(c, "¿Qué módem es?",
         cuerpo.addView(c.boton("Que lo detecte la app", true) { Modelo.poner(red, null); if (Motor.estado.fase != Fase.EN_LINEA) { Toast.makeText(c, "Conéctate con el adaptador para que lo busque", Toast.LENGTH_SHORT).show(); pintar(); return@boton }; nota.text = "Buscando…"; Modelo.detectar(c) { m -> if (m == null) Toast.makeText(c, "No dijo qué es. Escógelo tú", Toast.LENGTH_SHORT).show(); pintar() } }, medidas(TODO, dp(52), arriba = dp(14)))
         parrafo("Se guarda para esta red: en la próxima sale solo.", 10).textSize = 14f; pintar()
     }
-    private fun pintar() { val m = Modelo.de(red); vista.estado.modelo = m; vista.vuelta(); nota.text = if (Modelo.aMano(red) != null) "Lo escogiste tú." else Modelo.visto(red)?.let { "Lo detecté: ${Modelo.porque(red)}." } ?: "Todavía no sé cuál es. Escógelo abajo."; filas.forEach { (k, v) -> v.text = if (k == m) "Este" else "" } }
+    private fun pintar() { val m = Modelo.de(red); if (listo) vista.vuelta(); listo = true; vista.estado.modelo = m; nota.text = if (Modelo.aMano(red) != null) "Lo escogiste tú." else Modelo.visto(red)?.let { "Lo detecté: ${Modelo.porque(red)}." } ?: "Todavía no sé cuál es. Escógelo abajo."; filas.forEach { (k, v) -> v.text = if (k == m) "Este" else "" } }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); vista.cerrar() }
 }
 
@@ -237,7 +238,7 @@ class MapaCasaPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Dó
     private fun probar() {
         if (Motor.estado.fase != Fase.EN_LINEA && Donde.clave.isEmpty()) { Toast.makeText(context, "Conéctate a tu módem primero", Toast.LENGTH_SHORT).show(); return }
         Hoja(context, "¿En qué lugar está el módem?", true) { h -> val n = context.campo("Sala, ventana, recámara…"); addView(context.texto("Pon el módem donde lo quieras probar, espera como un minuto a que agarre señal y quédate junto a él.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(6))); addView(n, medidas(TODO, JUSTO, arriba = dp(12)))
-            addView(context.boton("Medir", true) { val s = n.text.toString().trim().take(16).ifEmpty { "Lugar ${pruebas.size + 1}" }; h.dismiss(); nota.text = "Midiendo en $s…"; if (cual == 0L) { cual = System.currentTimeMillis(); ubicar() }; val a = x; val b = y; thread { val v = (1..3).mapNotNull { Medir.bajadaCorta(4_000_000) }.sorted(); val p = Medir.ping("1.1.1.1", 8, 120).mediana ?: -1f; post { if (v.isEmpty()) nota.text = "No llegaron datos. Revisa que tenga internet." else { pruebas.removeAll { it.n == s }; pruebas += Prueba(s, a, b, v[v.size / 2], p); guardar(); pintar(); nota.text = "$s: ${mbps(v[v.size / 2])} Mbps" } } } }, medidas(TODO, dp(52), arriba = dp(14))) }
+            addView(context.boton("Medir", true) { val s = n.text.toString().trim().take(16).ifEmpty { "Lugar ${pruebas.size + 1}" }; h.dismiss(); nota.text = "Midiendo en $s…"; if (cual == 0L) { cual = System.currentTimeMillis(); ubicar() }; val a = x; val b = y; thread { val v = (1..3).mapNotNull { k -> post { nota.text = "Midiendo en $s… $k de 3" }; Medir.bajadaCorta(4_000_000) }.sorted(); val p = Medir.ping("1.1.1.1", 8, 120).mediana ?: -1f; post { if (v.isEmpty()) nota.text = "No llegaron datos. Revisa que tenga internet." else { pruebas.removeAll { it.n == s }; pruebas += Prueba(s, a, b, v[v.size / 2], p); guardar(); pintar(); nota.text = "$s: ${mbps(v[v.size / 2])} Mbps" } } } }, medidas(TODO, dp(52), arriba = dp(14))) }
     }
     // ---- guardar ----
     @SuppressLint("MissingPermission") private fun ubicar() { val c = context; if (c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return; val m = c.getSystemService(LocationManager::class.java); val l = runCatching { m.getProviders(true).mapNotNull { m.getLastKnownLocation(it) }.maxByOrNull { it.time } }.getOrNull() ?: return; lat = Math.round(l.latitude * 1000) / 1000.0; lon = Math.round(l.longitude * 1000) / 1000.0 }
