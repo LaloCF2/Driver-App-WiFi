@@ -315,7 +315,7 @@ class MainActivity : Activity(), Anfitrion {
         }
         val antenas = conectado && e.fase !in setOf(Fase.SIN_PERMISO, Fase.APAGADO, Fase.CAMBIANDO_MODO, Fase.CARGANDO, Fase.RECUPERANDO)
         dibujo.poner(conectado, antenas, ondas)
-        volumen?.estado?.let { it.figura = Figura.ADAPTADOR; it.conectado = conectado; it.antenas = antenas; it.ondas = AdaptadorOndas.valueOf(ondas.name) }
+        volumen?.estado?.let { it.figura = Figura.ADAPTADOR; it.conectado = conectado; it.antenas = antenas; it.ondas = AdaptadorOndas.valueOf(ondas.name); it.deMotor() }
 
         val cargando = e.fase == Fase.CARGANDO
         barra.visibility = if (cargando) View.VISIBLE else View.GONE
@@ -337,7 +337,7 @@ class MainActivity : Activity(), Anfitrion {
 
     private fun pintarTelefono(tel: Enlace) {
         val wifi = tel.transporte == Transporte.WIFI
-        mostrarDibujo(true); volumen?.estado?.let { it.figura = if (wifi) Figura.WIFI else Figura.CABLE; it.nivel = tel.barras; it.trafico = 0f }
+        mostrarDibujo(true); volumen?.estado?.let { it.figura = if (wifi) Figura.WIFI else Figura.CABLE; it.nivel = tel.barras; it.trafico = 0f; it.deMotor() }
         redDibujo.poner(if (wifi) RedView.Clase.WIFI else RedView.Clase.CABLE, tel.barras)
         val clave = "$wifi|${tel.nombre}|${tel.senal}|${tel.velocidadMbps}|${tel.frecuencia}|${tel.generacion}|${tel.ip}|${tel.puerta}|${tel.dns}|${tel.faltaPermiso}"
         if (enModoTel && clave == telClave) return
