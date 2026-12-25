@@ -113,8 +113,8 @@ object Detective {
         val r = g.mapNotNull { (t, q) -> val x = v.filter { it.encendido in q }.groupBy { it.t / 1_800_000 }.values.map { w -> w.maxOf { it.tope } }; if (x.size < 3) null else Triple(t, x.sorted()[x.size / 2], x.size) }
         val ya = "Módem encendido ahora" to largo(Caja.encendido()); if (Caja.encendido() == 0L && v.isEmpty()) return Pista(5, "Tu módem no dice cuánto lleva encendido", "El reloj que manda en sus avisos viene vacío, así que esto no se puede comparar.", 0)
         if (r.size < 2) return Pista(5, "Faltan ratos para comparar", "Necesito verlo descargando recién encendido y también después de varias horas. Sigue usándolo normal y vuelve en unos días.", 0, listOf(ya))
-        val m = r.maxByOrNull { it.second }!!; val p = r.minByOrNull { it.second }!!; val d = r.map { it.first to "${n(it.second)} Mbps, ${it.third} ratos" } + ya
-        return if (m.second > p.second * 1.4f) Pista(5, "Va mejor: ${m.first.lowercase()}", "Tu módem ha dado ${n(m.second)} Mbps con ese tiempo encendido, contra ${n(p.second)}. Puede ser coincidencia con la hora: revisa también ese lugar.", 2, d) else Pista(5, "No depende del tiempo encendido", "Da parecido recién prendido que después de horas.", 0, d)
+        val mas = r.maxOf { it.second }; val m = r.first { it.second >= mas * .9f }; val p = r.minByOrNull { it.second }!!; val d = r.map { it.first to "${n(it.second)} Mbps, ${it.third} ratos" } + ya
+        return if (m.second > p.second * 1.4f) Pista(5, "El tiempo encendido influye", "Encendido ${m.first.replaceFirstChar(Char::lowercase)}, tu módem ha dado ${n(m.second)} Mbps; encendido ${p.first.replaceFirstChar(Char::lowercase)}, ${n(p.second)}. Puede ser coincidencia con la hora: revisa también ese lugar.", 2, d) else Pista(5, "No depende del tiempo encendido", "Da parecido recién prendido que después de horas.", 0, d)
     }
     private fun canal(): Pista {
         Motor.mirar(true); try {

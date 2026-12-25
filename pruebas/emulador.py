@@ -120,8 +120,9 @@ def nuevas8():
     tocar("Dibujo en 3D"); time.sleep(5); foto("110-duo"); sh("input swipe 300 560 520 580 300"); time.sleep(.3); foto("110b-duo")
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=s.serve_forever, daemon=True).start()
     compartir("mira http://10.99.2.2:8099/pagina"); revisar(ver("http://10.99.2.2:8099/pagina", 8), "recibe un enlace compartido"); tocar("Bajar ya"); revisar(ver("es una página, no un archivo", 20), "avisa si el enlace no es un archivo"); foto("111-descargas");
-    sh(f"am start -n {APP}/.MainActivity --ei normal 1"); compartir("http://10.99.2.2:8099/ir"); tocar("Bajar ya"); revisar(ver("canción de prueba.bin", 20), "saca el nombre del archivo, con acentos y espacios"); time.sleep(5); foto("112-bajando")
-    tocar("Pausar"); revisar(ver("En pausa", 8), "se puede pausar"); foto("112b-pausa"); antes = sum(1 for a, b in Archivo.vistos if b - a > 1); time.sleep(3); revisar(ver("En pausa", 2) and antes == sum(1 for a, b in Archivo.vistos if b - a > 1), "y en pausa no pide nada"); revisar(antes >= 4, f"usa varias conexiones ({antes})")
+    sh(f"am start -n {APP}/.MainActivity --ei normal 1"); compartir("http://10.99.2.2:8099/ir"); tocar("Bajar ya"); time.sleep(12); foto("112-bajando")
+    sh("input tap 882 972"); revisar(ver("En pausa", 20), "se puede pausar"); revisar("canción de prueba.bin" in pantalla(), "saca el nombre del archivo, con acentos y espacios");        # mientras baja, la pantalla cambia tanto que uiautomator no alcanza a leerla
+    foto("112b-pausa"); antes = sum(1 for a, b in Archivo.vistos if b - a > 1); time.sleep(3); revisar(ver("En pausa", 2) and antes == sum(1 for a, b in Archivo.vistos if b - a > 1), "y en pausa no pide nada"); revisar(antes >= 4, f"usa varias conexiones ({antes})")
     atras(); time.sleep(.6); herramienta("Descargas"); time.sleep(1); tocar_ultimo("Seguir"); time.sleep(7); atras(); tocar("Conexión"); time.sleep(1); foto("113-volando"); revisar(ver("Va volando", 8), "nota que va mucho más rápido de lo normal")
     subir(); bajar_a("Desconectar"); revisar(ver("Tu internet va volando", 6), "con el candado pregunta antes de desconectar"); foto("114-candado"); tocar("Dejarlo como está"); subir()
     sh("cmd statusbar expand-notifications"); time.sleep(4); foto("115-avisos"); sh("cmd statusbar collapse"); time.sleep(1)
@@ -139,7 +140,7 @@ def nuevas8():
         bien = ver("Buscar en otro lado" if k < 6 else "Empezar de nuevo", 120); revisar(bien, f"el investigador revisa el lugar {k + 1}"); time.sleep(.6); foto(f"118-{k + 1}")
         if not bien: break
         if k < 6: tocar("Buscar en otro lado"); time.sleep(1)
-    revisar("Va mejor: de 4 a 12 h" in pantalla() or ver("Va mejor", 2), "y nota que influye el tiempo encendido"); bajar(); foto("118-8"); atras(); sh(f"am start -n {APP}/.MainActivity --ei normal 0"); time.sleep(1)
+    revisar(ver("El tiempo encendido influye", 5), "y nota que influye el tiempo encendido"); bajar(); foto("118-8"); atras(); sh(f"am start -n {APP}/.MainActivity --ei normal 0"); time.sleep(1)
     tocar("Velocidad"); tocar("Empezar prueba"); time.sleep(20); revisar(ver("Empezar prueba", 80), "mide la velocidad con el adaptador"); time.sleep(.5); foto("118-9")
     herramienta("Tu paquete"); tocar("Poner mi paquete"); time.sleep(1); tocar("GB del paquete"); sh("input text 50"); time.sleep(.5); foto("119-editar"); tocar("Guardar"); revisar(ver("quedan de 50", 6), "lleva la cuenta del paquete"); time.sleep(1); foto("119b-paquete"); bajar(); tocar("Toca para ponerlo"); time.sleep(.8); sh("input text 150"); tocar("Guardar"); time.sleep(1.5); foto("119e-prometen"); bajar(); bajar_a("Hacer el reporte en PDF"); time.sleep(5); foto("119c-compartir")
     d = adb("exec-out", "run-as", APP, "cat", "cache/reporte-de-internet.pdf", bin=True); open("capturas/119d-reporte.pdf", "wb").write(d); revisar(d[:5] == b"%PDF-", "hace el reporte en PDF"); atras(); time.sleep(.6)
@@ -187,7 +188,7 @@ def nuevas():
 def sin_adaptador():
     herramienta("Bloqueo de anuncios"); tocar("También sin el adaptador"); r = ""; fin = time.time() + 20
     while time.time() < fin and "0.0.0.0" not in r and "127.0.0.1" not in r: time.sleep(2); r = sh("ping -c 1 -W 1 www.googletagmanager.com")
-    revisar("0.0.0.0" in r or "127.0.0.1" in r, "sin el adaptador también bloquea anuncios"); di(sh("ping -c 1 -W 2 example.com").strip()[:90]); r = sh("ping -c 2 -W 4 example.com"); revisar("bytes from" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
+    revisar("0.0.0.0" in r or "127.0.0.1" in r, "sin el adaptador también bloquea anuncios"); di(sh("ping -c 1 -W 2 example.com").strip()[:90]); r = sh("printf 'HEAD / HTTP/1.0\\r\\nHost: example.com\\r\\n\\r\\n' | nc -w 10 example.com 80"); di("  web: " + r.strip()[:60]); revisar("HTTP/1" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
 def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
 
 sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity")

@@ -85,7 +85,7 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
     open fun alOcultar() {}
     /** Cambió algo del adaptador. */
     open fun alCambiar() {}
-    fun arriba() = desliza.smoothScrollTo(0, 0)
+    open fun arriba() = desliza.smoothScrollTo(0, 0)
     fun salir(f: () -> Unit) { animate().alpha(0f).translationX(dp(56).toFloat()).setStartDelay(0).setDuration(200).setInterpolator(android.view.animation.AccelerateInterpolator(1.4f)).withEndAction(f).start() }
 
     fun parrafo(s: String, arriba: Int = 0, color: Int = Color.SUAVE) = context.texto(s, 15f, color).apply { setLineSpacing(0f, 1.18f) }.also { destino.addView(it, medidas(TODO, JUSTO, arriba = dp(arriba))) }

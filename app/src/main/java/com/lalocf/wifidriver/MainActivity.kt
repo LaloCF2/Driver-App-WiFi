@@ -122,6 +122,7 @@ class MainActivity : Activity(), Anfitrion {
         when {
             r != null -> { registro = null; r.salir { raiz.removeView(r) } }
             pila.isNotEmpty() -> cerrar()
+            (secciones[parte] as? HerramientasSeccion)?.limpiar() == true -> {}
             parte != 0 -> ir(0)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
@@ -257,7 +258,7 @@ class MainActivity : Activity(), Anfitrion {
     private fun ir(i: Int) {
         if (i == parte) { if (i == 0) portada.smoothScrollTo(0, 0) else secciones[i]?.arriba(); return }
         if (pila.isEmpty()) secciones[parte]?.alOcultar()
-        val lado = if (i > parte) 26 else -26; parte = i; nav.poner(i); marco.removeAllViews(); val nueva = i != 0 && i !in secciones
+        (secciones[parte] as? HerramientasSeccion)?.limpiar(); val lado = if (i > parte) 26 else -26; parte = i; nav.poner(i); marco.removeAllViews(); val nueva = i != 0 && i !in secciones
         val v: View = if (i == 0) portada else secciones.getOrPut(i) { when (i) { 1 -> VelocidadSeccion(this, this); 2 -> CanalesSeccion(this, this); 3 -> HerramientasSeccion(this, this); else -> AjustesSeccion(this, this) } }
         marco.addView(v); acomodar(); (v as? Pagina)?.alMostrar(); v.deLado(lado); if (nueva) (v as? Pagina)?.cuerpo?.enCascada()
     }

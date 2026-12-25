@@ -23,7 +23,7 @@ object Reporte {
         val veredicto = when {
             b.isEmpty() -> "Todavía no hay pruebas de velocidad con el adaptador en los últimos 30 días."
             promete <= 0 -> "Mediana de ${"%.1f".format(mediana)} Mbps en ${b.size} pruebas."
-            mediana < promete * .8f -> "La mediana es de ${"%.1f".format(mediana)} Mbps, el ${(mediana * 100 / promete).toInt()} % de los ${"%.1f".format(promete)} Mbps contratados. $debajo de ${b.size} pruebas quedaron por debajo."
+            mediana < promete * .8f -> "La mediana es de ${"%.1f".format(mediana)} Mbps, el ${(mediana * 100 / promete).toInt()} % de los ${"%.1f".format(promete)} Mbps contratados." + if (b.size > 1) " $debajo de ${b.size} pruebas quedaron por debajo." else ""
             mediana < promete -> "La mediana es de ${"%.1f".format(mediana)} Mbps, un poco menos de los ${"%.1f".format(promete)} Mbps contratados."
             else -> "La mediana es de ${"%.1f".format(mediana)} Mbps, igual o más de los ${"%.1f".format(promete)} Mbps contratados."
         }

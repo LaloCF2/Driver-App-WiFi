@@ -197,11 +197,15 @@ fun reporte(c: Context) {
 private class Util(val icono: Int, val titulo: String, val nota: String, val palabras: String, val abre: () -> Unit)
 class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Herramientas", ancha = true) {
     private val todas = ArrayList<Util>(); private val dos = Columnas(c); private val hallado = c.columna { visibility = GONE }; private val campo = c.campo("Buscar: ping, QR, anuncios…")
+    private val cruz = c.icono(R.drawable.ic_cruz, Color.SUAVE).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); contentDescription = "Borrar la búsqueda"; visibility = INVISIBLE; tocable(0, 23) { limpiar() } }
+    /** Regresa a la lista completa. Falso si no había nada escrito. */
+    fun limpiar(): Boolean { if (campo.text.isEmpty()) return false; campo.setText(""); campo.clearFocus(); return true }
+    override fun arriba() { limpiar(); super.arriba() }
     private fun sin(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
     private fun grupo(t: String, vararg u: Util) { todas += u; dos.grupo { seccion(t); tarjeta { u.forEach { addView(context.opcion(it.icono, it.titulo, it.nota, it.abre)) } } } }
     init {
         fun u(i: Int, t: String, n: String, w: String, p: () -> Pagina) = Util(i, t, n, w) { casa.abrir(p()) }
-        cuerpo.addView(c.fila { background = placa(Color.PIEZA, dp(26).toFloat()); setPadding(dp(18), 0, dp(6), 0); addView(c.icono(R.drawable.ic_lupa, Color.SUAVE, 22), medidas(dp(22), dp(22))); campo.background = null; campo.setPadding(dp(12), 0, dp(8), 0); campo.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH; addView(campo, medidas(0, dp(52), 1f)) }, medidas(TODO, JUSTO, arriba = dp(2)))
+        cuerpo.addView(c.fila { background = placa(Color.PIEZA, dp(26).toFloat()); setPadding(dp(18), 0, dp(6), 0); addView(c.icono(R.drawable.ic_lupa, Color.SUAVE, 22), medidas(dp(22), dp(22))); campo.background = null; campo.setPadding(dp(12), 0, dp(8), 0); campo.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH; addView(campo, medidas(0, dp(52), 1f)); addView(cruz, medidas(dp(46), dp(46))) }, medidas(TODO, JUSTO, arriba = dp(2)))
         cuerpo.addView(hallado, medidas(TODO, JUSTO, arriba = dp(14))); cuerpo.addView(dos, medidas(TODO, JUSTO))
         grupo("Módem portátil",
             u(R.drawable.ic_modem, "Tu módem", "Cómo va, cuánto lleva encendido y cuándo ha volado", "caja negra candado velocidad rapido bait mifi portatil") { ModemPagina(c, casa) },
@@ -250,7 +254,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
         campo.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: android.text.Editable?) = buscar(s?.toString() ?: "") })
     }
     private fun buscar(t: String) {
-        val q = sin(t).split(' ').filter { it.isNotEmpty() }; dos.visibility = if (q.isEmpty()) VISIBLE else GONE; hallado.visibility = if (q.isEmpty()) GONE else VISIBLE; hallado.vaciar(); if (q.isEmpty()) return
+        val q = sin(t).split(' ').filter { it.isNotEmpty() }; dos.visibility = if (q.isEmpty()) VISIBLE else GONE; hallado.visibility = if (q.isEmpty()) GONE else VISIBLE; hallado.vaciar(); cruz.visibility = if (t.isEmpty()) INVISIBLE else VISIBLE; if (q.isEmpty()) return
         // Primero las que lo llevan en el nombre
         val r = todas.mapNotNull { x -> val n = sin(x.titulo); val o = sin("${x.nota} ${x.palabras}"); if (q.all { it in n || it in o }) x to (if (n.startsWith(q[0])) 0 else if (q.all { it in n }) 1 else 2) else null }.sortedBy { it.second }.map { it.first }
         if (r.isEmpty()) hallado.addView(context.texto("No hay ninguna herramienta con «${t.trim()}». Prueba con otra palabra.", 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, izq = dp(4)))
