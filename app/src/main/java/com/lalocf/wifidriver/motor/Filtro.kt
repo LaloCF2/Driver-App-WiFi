@@ -63,9 +63,29 @@ object Filtro {
     /** De qué día es la lista en uso, en milisegundos. 0: la que viene con la app. */
     val actualizada get() = if (descargada.exists()) p.getLong("bajada", 0) else 0L
 
-    fun modo(paquete: String) = p.getInt("m_$paquete", NORMAL)
-    fun ponerModo(paquete: String, m: Int) { p.edit().apply { if (m == NORMAL) remove("m_$paquete") else putInt("m_$paquete", m) }.apply(); aplicar() }
-    fun conRegla(): Map<String, Int> = p.all.filterKeys { it.startsWith("m_") }.map { it.key.substring(2) to it.value as Int }.toMap()
+    // ---- lo de cada app, por red. Abajo va el modo y arriba su tope en kbps ----
+    private fun k(red: String, paquete: String) = "r2|$red|$paquete"
+    private fun regla(paquete: String, red: String) = p.getInt(k(red, paquete), NORMAL)
+    fun modo(paquete: String, red: String = Donde.clave) = regla(paquete, red) and 15
+    /** El tope propio de esa app en kbps, o el de todas. */
+    fun topeDe(paquete: String, red: String = Donde.clave) = (regla(paquete, red) shr 4).let { if (it > 0) it else tope }
+    fun redesConReglas() = p.all.keys.filter { it.startsWith("r2|") }.map { it.substring(3).substringBeforeLast('|') }.distinct()
+    fun copiarReglas(de: String, a: String) { val e = p.edit(); p.all.keys.filter { it.startsWith("r2|$a|") }.forEach { e.remove(it) }; conRegla(de).forEach { (q, v) -> e.putInt(k(a, q), v) }; e.apply(); cambio() }
+    fun quitarReglas(red: String) { val e = p.edit(); p.all.keys.filter { it.startsWith("r2|$red|") }.forEach { e.remove(it) }; e.apply(); cambio() }
+    fun revisarServicio() = FiltroService.ajustar(app)
+    private fun cambio() { aplicar(); FiltroService.ajustar(app) }
+    /** Hasta la 0.8.0 eran para todas las redes: se quedan en la primera a la que se conecte. */
+    fun mudar(red: String) {
+        val v = p.all.filterKeys { it.startsWith("m_") }; if (v.isEmpty()) return
+        val e = p.edit(); v.forEach { (q, m) -> e.remove(q); if (m is Int) e.putInt(k(red, q.substring(2)), m) }; e.apply(); Diario.anotar(Diario.AVISO, "Lo que tenías puesto en Tráfico por app quedó en ${Donde.nombre(red)}. Ahora cada internet guarda lo suyo.")
+    }
+    fun ponerModo(paquete: String, m: Int, kbps: Int = 0, red: String = Donde.clave) { if (red.isEmpty()) return; p.edit().apply { if (m == NORMAL) remove(k(red, paquete)) else putInt(k(red, paquete), m or (if (m == FRENO) kbps shl 4 else 0)) }.apply(); cambio() }
+    fun conRegla(red: String = Donde.clave): Map<String, Int> = p.all.filterKeys { it.startsWith("r2|$red|") }.map { it.key.substringAfterLast('|') to it.value as Int }.toMap()
+    /** Las que hoy tienen freno o no salen, contando los horarios. */
+    fun controladas(): Map<String, Int> {
+        // De la regla de siempre y la del horario, manda la más estricta
+        val h = Horarios.activas(); val v = conRegla(); return (v.keys + h.keys).associateWith { q -> val a = v[q] ?: NORMAL; val b = h[q] ?: NORMAL; if (b > a and 15) b else a }.filterValues { it != NORMAL }
+    }
 
     /** La persona puso un DNS privado fijo en Android: los nombres van cifrados y la lista no los ve. */
     @Volatile var dnsPrivado: String? = null; private set
@@ -78,8 +98,7 @@ object Filtro {
     fun aplicar() {
         Motor.filtro(anuncios && dnsPrivado == null, true, sinQuic, tope, Process.myUid())
         Motor.excepciones(permitidos.joinToString("\n"), bloqueados.joinToString("\n"))
-        // De la regla de siempre y la del horario, manda la más estricta
-        val h = Horarios.activas(); val todas = conRegla(); val r = (todas.keys + h.keys).associateWith { maxOf(todas[it] ?: NORMAL, h[it] ?: NORMAL) }.mapNotNull { (k, m) -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid to m }.getOrNull() }
+        val r = controladas().mapNotNull { (k, m) -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid to m }.getOrNull() }
         Motor.reglas(r.map { it.first }.toIntArray(), r.map { it.second }.toIntArray())
     }
 

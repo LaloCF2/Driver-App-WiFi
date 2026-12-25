@@ -242,6 +242,15 @@ object Motor {
     fun mirarRouter() = nativePeek()
     fun reentrar() = nativeRejoin()
     fun enfriar(db: Int) = nativeCool(db)
+    /** Las conexiones de las apps se atienden aquí y salen con una ventana grande. Solo hace falta si el adaptador es el único internet. */
+    @Volatile var acelerado = false; private set
+    fun acelerar(si: Boolean) { if (si != acelerado) { acelerado = si; nativeFast(si); anotar(if (si) "acelerador de conexiones: encendido" else "acelerador de conexiones: apagado") } }
+    private external fun nativeFast(on: Boolean)
+    /** Sin adaptador: las apps con freno pasan por el descriptor [fd]. -1 lo termina. */
+    fun telefono(fd: Int) = nativePhone(fd)
+    fun telefonoSale(p: ByteArray, n: Int) = nativePhoneOut(p, n)
+    private external fun nativePhone(fd: Int)
+    private external fun nativePhoneOut(p: ByteArray, n: Int)
     fun revisarPaquete(p: ByteArray, n: Int): ByteArray? = nativeCheck(p, n)
     fun respuestaDns(pregunta: ByteArray, n: Int, d: ByteArray, dn: Int): ByteArray? = nativeAnswer(pregunta, n, d, dn)
     private external fun nativeDests(uid: Int): String

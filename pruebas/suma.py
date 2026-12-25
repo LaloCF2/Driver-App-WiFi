@@ -25,17 +25,17 @@ def atiende(c):
 def oye():
     while True: c, _ = srv.accept(); threading.Thread(target=atiende, args=(c,), daemon=True).start()
 threading.Thread(target=oye, daemon=True).start()
-L = ctypes.CDLL(sys.argv[1]); PK = ctypes.CFUNCTYPE(None, ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t); PR = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int)
+L = ctypes.CDLL(sys.argv[1]); PK = ctypes.CFUNCTYPE(None, ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t); PR = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int); PP = ctypes.CFUNCTYPE(None, ctypes.c_int, ctypes.c_int)
 pierde = [0]; regres = []
 def a_app(p, n):
     if pierde[0] and random.random() < pierde[0]: return
     os.write(A, ctypes.string_at(p, n))
-class O(ctypes.Structure): _fields_ = [("a", PK), ("b", PK), ("c", PR)]
-ops = O(PK(a_app), PK(lambda p, n: regres.append(ctypes.string_at(p, n))), PR(lambda fd: 0)); assert L.suma_iniciar(ctypes.byref(ops)) == 0; L.suma_pesos(1, 1000000); L.suma_sale.restype = ctypes.c_bool; os.setns(nsA, os.CLONE_NEWNET); fuera = []
+class O(ctypes.Structure): _fields_ = [("a", PK), ("b", PK), ("c", PR), ("d", PK), ("e", PP)]
+ops = O(PK(a_app), PK(lambda p, n: regres.append(ctypes.string_at(p, n))), PR(lambda fd: 0), PK(a_app), PP(lambda p, u: None)); assert L.suma_iniciar(ctypes.byref(ops)) == 0; L.suma_pesos(1, 1000000); L.suma_sale.restype = ctypes.c_bool; os.setns(nsA, os.CLONE_NEWNET); fuera = []
 def lee():
     while True:
         b = os.read(A, 2048)
-        if not L.suma_sale(b, ctypes.c_size_t(len(b)), True): fuera.append(b)
+        if not L.suma_sale(b, ctypes.c_size_t(len(b)), True, -2, None): fuera.append(b)
 threading.Thread(target=lee, daemon=True).start(); mal = 0
 def ok(c, q):
     global mal; print("BIEN " if c else "FALLA", q); mal += not c

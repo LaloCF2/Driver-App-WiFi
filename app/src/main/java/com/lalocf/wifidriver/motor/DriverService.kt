@@ -61,7 +61,8 @@ class DriverService : VpnService() {
     private fun cambio(antes: Fase?, f: Fase) {
         if (f == Fase.LISTO && antes == Fase.CARGANDO) conectarGuardada()
         if (f == Fase.EN_LINEA) { estuvoEnLinea = true; Motor.intento?.let { (red, clave) -> guardado.poner(red, clave); guardado.ultima = red } }
-        if (f == Fase.EN_LINEA) PerfilRed.alConectar()
+        if (f == Fase.EN_LINEA) { PerfilRed.alConectar(); Punto.alConectar(Motor.estado.red) }
+        if (f == Fase.EN_LINEA || antes == Fase.EN_LINEA) Donde.pronto(if (f == Fase.EN_LINEA) 0 else 1200)
         if (antes == Fase.EN_LINEA) Caja.corte()
         if (!Afinador.corriendo && !recuperando) { if (f == Fase.EN_LINEA) com.lalocf.wifidriver.ui.Sonido.tocar(this, com.lalocf.wifidriver.ui.Sonido.CONECTAR) else if (antes == Fase.EN_LINEA) com.lalocf.wifidriver.ui.Sonido.tocar(this, com.lalocf.wifidriver.ui.Sonido.DESCONECTAR) }
         if (f == Fase.CONECTANDO) laQuito = false
@@ -156,6 +157,9 @@ class DriverService : VpnService() {
     private fun fallo() = Motor.enPrincipal { Motor.estado.fase = Fase.APAGADO; Motor.estado.codigo = 1; seApago(); Motor.avisar() }
 
     val conTunel get() = activa != null
+    /** Android escoge la ventana de cada conexión según la red propia del teléfono; sin ninguna, la deja chiquita. */
+    private fun ventana() = Motor.acelerar(Mem.b("acelera", true) && Donde.sinRedPropia)
+    fun alCambiarVentana() { val antes = Motor.acelerado; ventana(); if (antes != Motor.acelerado && Motor.estado.ip6 != null) rehacerTunel() }
     fun refrescarAviso() = notificar()
     private fun tunel(ip: Ip?, misma: Boolean = false) {
         if (ip != null && ip.igual(activa)) { probarInternet(); return }
@@ -167,7 +171,7 @@ class DriverService : VpnService() {
             return
         }
         if (!misma) Medico.nueva()
-        FiltroService.soltar(); val seis = Motor.estado.ip6?.takeIf { Ajustes.ipv6 && !Medico.sin6 }
+        FiltroService.soltar(); ventana(); val seis = Motor.estado.ip6?.takeIf { Ajustes.ipv6 && !Medico.sin6 && !Motor.acelerado }
         val fd = runCatching {
             Builder().setSession("WiFi Driver").setMtu((if (Ajustes.mtu > 0) minOf(Ajustes.mtu, 1500) else ip.mtu).let { m -> if (seis != null) minOf(m, seis.mtu).coerceAtLeast(1280) else m })
                 .addAddress(direccion(ip.direccion), ip.prefijo)
@@ -313,7 +317,7 @@ class DriverService : VpnService() {
     private val vigia = object : Runnable {
         override fun run() {
             val para = activa ?: return
-            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar() }; Vigilados.revisar(::avisarVigilado); Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
+            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar() }; Vigilados.revisar(::avisarVigilado); if (ok) Punto.revisar(); Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
             mano.postDelayed(this, if (Perfil.ligero) 120_000 else 60_000)
         }
     }

@@ -23,6 +23,7 @@ enum { LISTA_ANUNCIOS = 0, LISTA_PELIGRO, LISTA_APUESTAS, LISTA_ADULTO, LISTAS, 
 int filtro_lista(int cual, const char *texto, size_t n);       /* n = 0: la quita */
 /* Lo que la persona permitio o bloqueo a mano: gana sobre la lista */
 void filtro_excepciones(const char *permitidos, const char *bloqueados);
+/* modo: enum filtro_modo; en MODO_FRENO, los bits de arriba (modo >> 4) son su propio tope en kbps, 0 el de todas */
 void filtro_reglas(const int *uid, const int *modo, int n);
 /* Paquete de una app. false: no se manda. Si *rn queda mayor que 0, resp es la respuesta para la app */
 enum { FILTRO_RESP = 640 };
@@ -38,6 +39,11 @@ void filtro_juego(const int *uid, int n, int kbps);
 /* Apps que pueden usar tambien el internet del telefono (suma.h) */
 void filtro_suma(const int *uid, int n);
 bool filtro_escogida(const uint8_t *p, size_t n);
+/* De que app es esta conexion, para acelerarla. SUMA_NADIE (-2): ya es la de afuera, o no se puede */
+int filtro_de_quien(const uint8_t *p, size_t n);
+/* La conexion de la app se atiende aqui mismo: lo que cuenta y se frena es la de afuera */
+void filtro_interna(const uint8_t *p, size_t n);
+void filtro_prestado(int puerto, int uid);
 /* Cuenta un paquete que llego por el otro lado */
 void filtro_anota(const uint8_t *p, size_t n);
 /* Tope de todo lo pesado, para que nunca se forme fila en el router. 0: sin tope */

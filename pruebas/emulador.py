@@ -115,6 +115,36 @@ class Archivo(http.server.BaseHTTPRequestHandler):
         except OSError: pass
 def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.MainActivity"); time.sleep(1.5)
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
+def directo(t): sh(f"am start -n {APP}/.MainActivity --es herramienta '{t}'"); time.sleep(.9)
+def titulos(): return [x for l in open("app/src/main/java/com/lalocf/wifidriver/ui/Secciones.kt", encoding="utf8") for x in re.findall(r'(?:u|Util)\(R\.drawable\.\w+, "([^"]+)"', l)]
+def cada_una(cuando):
+    """Todas las herramientas, una por una. Cortes y Despertar cerraban la app cuando no había adaptador, y nadie lo probaba"""
+    v = [t for t in titulos() if t != "Compartir un reporte"]; sh("logcat -c"); antes = sh(f"pidof {APP}").strip(); malas = []
+    for t in v:
+        directo(t); p = sh(f"pidof {APP}").strip()
+        if p != antes: malas.append(t); sh(f"am start -n {APP}/.MainActivity"); time.sleep(3); antes = sh(f"pidof {APP}").strip(); PID[0] = antes
+    if malas: di(sh("logcat -d -s AndroidRuntime:E")[-2500:])
+    revisar(len(v) > 30 and not malas, f"las {len(v)} herramientas abren {cuando}" + (f": se cierran {malas}" if malas else "")); sh(f"am start -n {APP}/.MainActivity --es herramienta 'Cortes de internet'"); time.sleep(1); foto(f"130-cortes-{cuando[:3]}"); atras()
+def chrome(u, espera="Example Domain", s=20):
+    sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS"); sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check --disable-quic' > /data/local/tmp/chrome-command-line"); sh("am force-stop com.android.chrome")
+    sh(f"am start -a android.intent.action.VIEW -d '{u}' com.android.chrome"); return ver(espera, s)
+def reglas_sin_adaptador():
+    """Una app frenada o sin internet con el Wi-Fi del propio teléfono, y que al cambiar de red cambie lo que tiene puesto"""
+    revisar(chrome("http://example.com/?a"), "Chrome navega antes de ponerle nada"); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1); directo("Tráfico por app"); time.sleep(1); foto("131-reglas"); red = re.search(r'text="([^"]+), sin el adaptador"', pantalla()); di(f"  red: {red and red.group(1)}"); revisar(bool(red), "reconoce el internet del teléfono")
+    bajar_a("Escoger otra app"); time.sleep(3); bajar_a("Chrome"); time.sleep(.8); tocar("Sin internet"); time.sleep(1)
+    if "Connection request" in pantalla(): tocar("OK"); time.sleep(1.5)
+    foto("131b-regla"); tocar("Listo"); time.sleep(2); revisar(not chrome("http://example.com/?b", s=12), "sin internet solo en esa app"); foto("131c-chrome"); r = sh("echo | nc -w 5 example.com 80; echo $?"); revisar(r.strip().endswith("0"), "y las demás salen normal")
+    sh(f"am start -n {APP}/.MainActivity"); time.sleep(1); directo("Tráfico por app"); tocar("Chrome"); time.sleep(.8); tocar("Frenar"); time.sleep(.8); foto("131d-freno"); tocar("Listo"); time.sleep(2); revisar(chrome("https://example.com/?c", s=30), "frenada sí navega, pasando por la app"); foto("131e-chrome")
+    sh("svc wifi disable"); time.sleep(6); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1); directo("Tráfico por app"); time.sleep(1); p = pantalla(); foto("131f-otra-red"); revisar("Aquí ninguna app tiene freno" in p, "en otra red no lleva lo que se puso en la primera")
+    sh("svc wifi enable"); time.sleep(14); directo("Tráfico por app"); time.sleep(1); revisar("3 Mbps" in pantalla(), "y al regresar vuelve solo"); foto("131g-regresa"); tocar("Chrome"); time.sleep(.8); tocar("Normal"); time.sleep(.6); tocar("Listo"); atras()
+def solo_adaptador():
+    """Sin Wi-Fi ni datos propios: es cuando Android encoge la ventana de cada conexión"""
+    r1 = sh("su 0 cat /proc/sys/net/ipv4/tcp_rmem").strip(); sh("svc wifi disable; svc data disable"); time.sleep(5); r2 = sh("su 0 cat /proc/sys/net/ipv4/tcp_rmem").strip(); di(f"  tcp_rmem con red propia: {r1}; solo adaptador: {r2}; rmem_max {sh('su 0 cat /proc/sys/net/core/rmem_max').strip()}")
+    revisar(chrome("https://example.com/?d", s=30), "solo con el adaptador las páginas abren"); foto("132-solo"); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1); revisar("acelerador de conexiones: encendido" in sh("logcat -d -s WifiDriver"), "y se enciende el acelerador")
+    try: s = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=s.serve_forever, daemon=True).start()
+    except OSError: pass
+    sh("rm -f '/sdcard/Download/WiFi Driver/'*"); compartir("http://10.99.2.2:8099/video.bin"); tocar("Bajar ya"); revisar(ver("Lista · ", 150), "la descarga termina por la conexión acelerada"); d = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/'*.bin", bin=True); revisar(hashlib.sha256(d).digest() == hashlib.sha256(Archivo.D).digest(), f"y llega idéntica ({len(d)} bytes)"); atras()
+    sh("svc wifi enable; svc data enable"); time.sleep(8)
 def nuevas8():
     """Lo de la 0.8.0"""
     tocar("Dibujo en 3D"); time.sleep(5); foto("110-duo"); sh("input swipe 300 560 520 580 300"); time.sleep(.3); foto("110b-duo")
@@ -204,23 +234,26 @@ if not RAPIDO:
     herramienta("Ping para juegos"); revisar(ver("Medir otra vez", 60), "mide las zonas de juego"); foto("24-juegos"); atras()
     herramienta("DNS más rápido"); revisar(ver("Comparar otra vez", 60), "compara los DNS"); foto("25-dns"); atras()
     herramienta("Ping en vivo"); time.sleep(5); foto("26-ping-sin-adaptador"); atras(); foto("27-herramientas"); tocar("Conexión")
+if RAPIDO: sh(f"am start -n {APP}/.MainActivity"); time.sleep(3)
+cada_una("sin adaptador"); reglas_sin_adaptador()
 sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); time.sleep(.5); foto("2-cargando")
 hay = ver("Casa Lalo", 40); revisar(hay, "carga el firmware y lista las redes")
 if not hay: di("sin redes no tiene caso seguir"); diario.close(); sys.exit(1)
 time.sleep(1.2); foto("3-redes")
 tocar("Casa Lalo"); time.sleep(1); foto("4-contrasena"); sh("input text malamala1"); tocar("Conectar")
-revisar(ver("Connection request", 10), "Android pide el permiso de VPN"); foto("5-permiso-vpn"); tocar("OK")
+foto("5-permiso-vpn")       # el permiso de VPN ya se dio al frenar una app
+if "Connection request" in pantalla(): tocar("OK")
 revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal"); foto("6-contrasena-mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    nuevas8(); sumar(); sim.kill(); time.sleep(8); tocar("Conexión"); sin_adaptador()
+    solo_adaptador(); cada_una("con adaptador"); sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8()
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); solo_adaptador()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")

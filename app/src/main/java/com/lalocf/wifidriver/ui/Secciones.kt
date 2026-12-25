@@ -201,6 +201,8 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
     /** Regresa a la lista completa. Falso si no había nada escrito. */
     fun limpiar(): Boolean { if (campo.text.isEmpty()) return false; campo.setText(""); campo.clearFocus(); return true }
     override fun arriba() { limpiar(); super.arriba() }
+    fun abrir(titulo: String) { val x = todas.firstOrNull { it.titulo == titulo }; if (x == null) Motor.anotar("no hay herramienta «$titulo»") else x.abre() }
+    fun titulos() = todas.map { it.titulo }
     private fun sin(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
     private fun grupo(t: String, vararg u: Util) { todas += u; dos.grupo { seccion(t); tarjeta { u.forEach { addView(context.opcion(it.icono, it.titulo, it.nota, it.abre)) } } } }
     init {

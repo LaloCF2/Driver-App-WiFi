@@ -304,7 +304,7 @@ object Horarios {
         set(v) { Mem.pon("horarios", JSONArray().apply { v.forEach { put(JSONObject().put("p", it.paquete).put("d", it.desde).put("h", it.hasta).put("s", it.dias).put("m", it.modo)) } }.toString()); puestas = null; revisar() }
     private var puestas: Map<String, Int>? = null
     fun activas(): Map<String, Int> = reglas.filter { it.ahora() }.groupBy { it.paquete }.mapValues { x -> x.value.maxOf { it.modo } }
-    fun revisar() { val a = activas(); if (a != puestas) { puestas = a; Filtro.aplicar() } }
+    fun revisar() { val a = activas(); if (a != puestas) { puestas = a; Filtro.aplicar(); DriverService.actual ?: Filtro.revisarServicio() } }
 }
 
 // ------------------------------------------------------------------ Equipos vigilados

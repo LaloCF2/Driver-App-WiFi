@@ -65,7 +65,7 @@ object Ajustes {
     fun pendiente() = firmaPuesta != null && firmaPuesta != firma()
 
     fun aplicar() {
-        val f = ByteArray(6); fijo?.split(':')?.forEachIndexed { i, x -> if (i < 6) f[i] = x.toInt(16).toByte() }
+        val f = ByteArray(6); (fijo ?: Punto.elegido())?.split(':')?.forEachIndexed { i, x -> if (i < 6) f[i] = x.toInt(16).toByte() }
         Motor.opciones(intArrayOf(banda, if (solo20) 1 else 0, generacion, recorte, if (macAleatoria) 1 else 0, if (Perfil.ahorro) 1 else 0, if (Perfil.prioridad) 1 else 0, if (ipv6) 1 else 0), f)
     }
 }

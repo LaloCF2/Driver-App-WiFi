@@ -150,8 +150,8 @@ static bool filtra(void) { bool f = op.anuncios; for (int i = 1; i < LISTAS; i++
 
 /* ---------- conexiones y apps ---------- */
 struct cubo { double s, b; int64_t t; };        /* fichas de subida y bajada */
-struct app { int uid, modo; bool juega; int64_t sube, baja, tirados, urg_t; int urg_n, urg_ps; struct cubo q; };
-struct flujo { uint8_t ip[16]; uint16_t aqui, alla; uint8_t proto; bool corte; int16_t app, dest; int64_t visto, corte_t, vent; uint32_t en_vent, bps; };
+struct app { int uid, modo, kbps; bool juega; int64_t sube, baja, tirados, urg_t; int urg_n, urg_ps; struct cubo q; };
+struct flujo { uint8_t ip[16]; uint16_t aqui, alla; uint8_t proto; bool corte, interna; int16_t app, dest; int64_t visto, corte_t, vent; uint32_t en_vent, bps; };
 struct destino { int uid; char s[64]; int64_t sube, baja, t; };
 enum { CUBETAS = 512, VIAS = 4, APPS = 256, DESTINOS = 1024, PESADO = 60000 };       /* bytes por segundo */
 static struct flujo fl[CUBETAS][VIAS]; static struct app ap[APPS]; static int n_ap; static struct destino de[DESTINOS]; static int n_de;
@@ -159,6 +159,7 @@ static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static int64_t cortadas;
 static struct { int uid, modo; } regla[128]; static int n_regla;
 static int juegos[64], n_juegos, juego_kbps, fila_b, fila_s; static struct cubo resto, total, total_s;
 
+static int32_t prestado[65536];      /* puerto nuestro -> uid + 2 de la app para la que trabaja */
 static int modo_de(int uid) { for (int i = 0; i < n_regla; i++) if (regla[i].uid == uid) return regla[i].modo; return MODO_NORMAL; }
 static int dobles[64], n_dobles;
 static bool juega(int uid) { for (int i = 0; i < n_juegos; i++) if (juegos[i] == uid) return true; return false; }
@@ -166,7 +167,7 @@ static int app_de(int uid) {        /* con mx. La 0 junta lo que no se sabe de q
     if (!n_ap) { ap[0] = (struct app){.uid = -1}; n_ap = 1; }
     for (int i = 0; i < n_ap; i++) if (ap[i].uid == uid) return i;
     if (n_ap == APPS) return 0;
-    ap[n_ap] = (struct app){.uid = uid, .modo = uid == op.uid_propio ? MODO_NORMAL : modo_de(uid), .juega = juega(uid)}; return n_ap++;
+    ap[n_ap] = (struct app){.uid = uid, .modo = uid == op.uid_propio ? MODO_NORMAL : modo_de(uid) & 15, .kbps = modo_de(uid) >> 4, .juega = juega(uid)}; return n_ap++;
 }
 static int destino_de(int uid, const uint8_t ip[16], int64_t t) {      /* con mx */
     char s[64]; pthread_mutex_lock(&lx); unsigned c = casilla(ip); bool hay = !memcmp(visto[c].ip, ip, 16) && visto[c].s[0]; if (hay) memcpy(s, visto[c].s, 64); pthread_mutex_unlock(&lx);
@@ -198,7 +199,7 @@ static bool cabe(struct cubo *q, bool sale, size_t n, int64_t t, int kbps, int r
 /* Los tres frenos: el de la app, el de "se esta jugando" y el de la fila */
 static bool pasa_topes(struct app *a, const struct flujo *f, const uint8_t *p, size_t n, int64_t t, bool sale) {
     if (n <= 100) return true;
-    bool ok = a->modo != MODO_FRENO || cabe(&a->q, sale, n, t, op.freno_kbps, 250);
+    bool ok = a->modo != MODO_FRENO || cabe(&a->q, sale, n, t, a->kbps ? a->kbps : op.freno_kbps, 250);
     if (a->uid == op.uid_propio && f->alla != 443) return ok;
     if (ok && juego_kbps && !a->juega && a->uid != op.uid_propio) ok = cabe(&resto, sale, n, t, juego_kbps, 80);
     if (ok && fila_b && !a->juega && !is_urgent(p, n)) {
@@ -228,7 +229,8 @@ bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn)
     struct flujo *f = buscar(o.proto, o.a, o.sp, o.dp, true, t, &nuevo);
     if (nuevo || (saludo && t - f->visto > 1000)) {           /* un puerto reusado puede ser de otra app */
         pthread_mutex_unlock(&mx); int uid = dueno ? dueno(o.proto, o.v6 ? 16 : 4, o.src, (int)o.sp, o.dst, (int)o.dp) : -1; pthread_mutex_lock(&mx);
-        nuevo = false; f = buscar(o.proto, o.a, o.sp, o.dp, true, t, &nuevo); f->corte = false; f->app = (int16_t)app_de(uid < 0 ? -1 : uid); f->dest = (int16_t)destino_de(ap[f->app].uid, o.a, t);
+        if (uid == op.uid_propio && o.proto == 6 && prestado[o.sp]) uid = prestado[o.sp] - 2;
+        nuevo = false; f = buscar(o.proto, o.a, o.sp, o.dp, true, t, &nuevo); f->corte = f->interna = false; f->app = (int16_t)app_de(uid < 0 ? -1 : uid); f->dest = (int16_t)destino_de(ap[f->app].uid, o.a, t);
     }
     struct app *a = &ap[f->app]; bool propio = a->uid == op.uid_propio, pasa = true, avisa = false;
     if (f->corte) { if (t > f->corte_t) f->corte = false; else pasa = false, avisa = true; }
@@ -237,9 +239,9 @@ bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn)
         else if (tapa && (o.dp == 853 || (o.dp == 443 && ip_dns(o.a)))) { pasa = false; avisa = true; }
         else if (op.sin_quic && o.proto == 17 && o.dp == 443) { pasa = false; avisa = true; }
     }
-    if (pasa) pasa = pasa_topes(a, f, p, n, t, true);
+    if (pasa && !f->interna) pasa = pasa_topes(a, f, p, n, t, true);
     if (o.proto == 6 && p[o.h + 13] & 4) pasa = true;             /* la despedida siempre sale: asi el servidor deja de mandar */
-    if (pasa) contar(f, n, t, true); else f->visto = t;
+    if (pasa && !f->interna) contar(f, n, t, true); else f->visto = t;
     pthread_mutex_unlock(&mx);
     if (!pasa && avisa) *rn = rechaza(p, n, &o, r);
     return pasa;
@@ -274,12 +276,12 @@ void filtro_iniciar(filtro_dueno f) { pthread_mutex_lock(&mx); dueno = f; memset
 void filtro_opciones(const struct filtro_opts *o) { pthread_mutex_lock(&mx); op = *o; pthread_mutex_unlock(&mx); }
 void filtro_reglas(const int *uid, const int *modo, int n) {
     pthread_mutex_lock(&mx); n_regla = 0; for (int i = 0; i < n && i < 128; i++) { regla[n_regla].uid = uid[i]; regla[n_regla++].modo = modo[i]; }
-    for (int i = 0; i < n_ap; i++) { ap[i].modo = ap[i].uid == op.uid_propio || ap[i].uid < 0 ? MODO_NORMAL : modo_de(ap[i].uid); ap[i].q.t = 0; }
+    for (int i = 0; i < n_ap; i++) { int m = ap[i].uid == op.uid_propio || ap[i].uid < 0 ? MODO_NORMAL : modo_de(ap[i].uid); ap[i].modo = m & 15; ap[i].kbps = m >> 4; ap[i].q.t = 0; }
     pthread_mutex_unlock(&mx);
 }
 int filtro_apps(int64_t *v, int max) {
     static int act[APPS]; static int64_t bps[APPS]; int k = 0; int64_t t = ahora(); pthread_mutex_lock(&mx); memset(act, 0, sizeof act); memset(bps, 0, sizeof bps);
-    for (int i = 0; i < CUBETAS; i++) for (int j = 0; j < VIAS; j++) { struct flujo *f = &fl[i][j]; if (f->proto && t - f->visto < 10000) { act[f->app]++; if (t - f->visto < 1500) bps[f->app] += f->bps; } }
+    for (int i = 0; i < CUBETAS; i++) for (int j = 0; j < VIAS; j++) { struct flujo *f = &fl[i][j]; if (f->proto && !f->interna && t - f->visto < 10000) { act[f->app]++; if (t - f->visto < 1500) bps[f->app] += f->bps; } }
     for (int i = 0; i < n_ap && k < max; i++) { if (!(ap[i].sube + ap[i].baja + ap[i].tirados) && !act[i]) continue; int64_t *q = v + FILTRO_CAMPOS * k++; q[0] = ap[i].uid; q[1] = ap[i].sube; q[2] = ap[i].baja; q[3] = act[i]; q[4] = bps[i]; q[5] = ap[i].tirados; q[6] = t - ap[i].urg_t < 2500 ? ap[i].urg_ps : 0; }
     pthread_mutex_unlock(&mx); return k;
 }
@@ -316,6 +318,12 @@ bool filtro_escogida(const uint8_t *p, size_t n) {
     struct abierto o; if (!n_dobles || !abre(p, n, &o) || o.v6 || o.proto != 6 || (p[o.h + 13] & 0x12) != 2) return false;
     bool si_ = false; pthread_mutex_lock(&mx); struct flujo *f = buscar(6, o.a, o.sp, o.dp, false, 0, NULL); if (f) for (int i = 0; i < n_dobles; i++) si_ |= dobles[i] == ap[f->app].uid; pthread_mutex_unlock(&mx); return si_;
 }
+int filtro_de_quien(const uint8_t *p, size_t n) {
+    struct abierto o; int r = -2; if (!abre(p, n, &o) || o.v6 || o.proto != 6 || (p[o.h + 13] & 0x12) != 2) return r;
+    pthread_mutex_lock(&mx); struct flujo *f = buscar(6, o.a, o.sp, o.dp, false, 0, NULL); if (f && !prestado[o.sp]) r = ap[f->app].uid; pthread_mutex_unlock(&mx); return r;
+}
+void filtro_interna(const uint8_t *p, size_t n) { struct abierto o; if (!abre(p, n, &o)) return; pthread_mutex_lock(&mx); struct flujo *f = buscar(o.proto, o.a, o.sp, o.dp, false, 0, NULL); if (f) f->interna = true; pthread_mutex_unlock(&mx); }
+void filtro_prestado(int puerto, int uid) { if (puerto > 0 && puerto < 65536) { pthread_mutex_lock(&mx); prestado[puerto] = uid + 2; pthread_mutex_unlock(&mx); } }
 void filtro_anota(const uint8_t *p, size_t n) { struct abierto o; if (!abre(p, n, &o)) return; int64_t t = ahora(); pthread_mutex_lock(&mx); struct flujo *f = buscar(o.proto, o.de, o.dp, o.sp, false, t, NULL); if (f) contar(f, n, t, false); pthread_mutex_unlock(&mx); }
 size_t dns_vuelta(const uint8_t *q, size_t qn, uint8_t *o, size_t dn) {
     struct abierto a; if (!abre(q, qn, &a) || a.proto != 17) return 0;

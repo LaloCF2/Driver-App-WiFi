@@ -15,15 +15,18 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { CONEXIONES = 256, BAJA = 1 << 18, SUBE = 1 << 16, ESCALA = 4 };
+enum { CONEXIONES = 1024, UDPS = 256, BAJA = 1 << 18, SUBE = 1 << 16, ESCALA = 4 };
 enum { LIBRE = 0, NUEVA, CONECTA, SALUDA, ABIERTA, REGRESADA, REPOSO };
+enum { OTRA = 0, RAPIDA, TODO };           /* via: por la otra red, por el adaptador con ventana grande, o sin adaptador */
 enum { FIN = 1, SYN = 2, RST = 4, PSH = 8, ACK = 16 };
 struct con {
-    int est, fd; uint32_t yo, el; uint16_t aqui, alla;                 /* yo y aqui: la app. Direcciones en orden de red */
+    int est, fd, via, uid; uint32_t yo, el; uint16_t aqui, alla, mio;            /* mio: nuestro puerto. yo y aqui: la app. Direcciones en orden de red */
     uint32_t una, sig, espera, inicio; uint32_t vent; int escala, mss;  /* una: primero sin confirmar; espera: lo que sigue de la app */
     uint8_t *b, *s; uint32_t bi, bn, si, sn;                            /* anillos de bajada (empieza en una) y subida */
     bool app_fin, red_fin, fin_ido, corto, lee, escribe; int dobles, retro, tramo; int64_t t, visto; uint8_t syn[120]; int syn_n;
 };
+struct udp { int fd; uint32_t yo, el; uint16_t aqui, alla; int64_t visto; };
+static struct udp u[UDPS]; static volatile bool acelera, todo;
 static struct con k[CONEXIONES]; static int16_t por_puerto[65536]; static struct suma_ops op; static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static pthread_t hilo;
 static int ep = -1, despierta = -1; static volatile bool anda; static int peso_a = 1, peso_t; static double credito; static int fallas; static int64_t pausa, cuenta[5];
 
@@ -42,12 +45,15 @@ static void manda(struct con *c, uint32_t seq, int marcas, uint32_t desde, uint3
     uint32_t libre = SUBE - c->sn; w16(q + 14, marcas & SYN ? (libre > 65535 ? 65535 : libre) : libre >> ESCALA > 65535 ? 65535 : libre >> ESCALA);
     if (marcas & SYN) { q[20] = 2; q[21] = 4; w16(q + 22, (unsigned)c->mss); if (c->escala >= 0) { q[24] = 1; q[25] = 3; q[26] = 3; q[27] = ESCALA; } }
     for (uint32_t i = 0; i < n;) { uint32_t o = (c->bi + desde + i) % BAJA, m = BAJA - o; if (m > n - i) m = n - i; memcpy(q + (h - 20) + i, c->b + o, m); i += m; }
-    w16(q + 16, cierra(suma16(suma16((uint32_t)(6 + h - 20 + n), p + 12, 8), q, h - 20 + n))); op.app(p, h + n);
+    w16(q + 16, cierra(suma16(suma16((uint32_t)(6 + h - 20 + n), p + 12, 8), q, h - 20 + n))); (c->via == RAPIDA ? op.directa : op.app)(p, h + n);
 }
 static void acusa(struct con *c) { manda(c, c->sig, ACK, 0, 0); }
-static void suelta(struct con *c) { if (c->fd >= 0) close(c->fd); free(c->b); free(c->s); if (por_puerto[c->aqui] == c - k + 1) por_puerto[c->aqui] = 0; if (c->est >= CONECTA && c->est <= ABIERTA) cuenta[2]--; memset(c, 0, sizeof *c); c->fd = -1; }
+static void suelta(struct con *c) {
+    if (c->fd >= 0) close(c->fd);
+    if (c->mio) op.prestado(c->mio, -2);
+    free(c->b); free(c->s); if (por_puerto[c->aqui] == c - k + 1) por_puerto[c->aqui] = 0; if (!c->via && c->est >= CONECTA && c->est <= ABIERTA) cuenta[2]--; memset(c, 0, sizeof *c); c->fd = -1; }
 /* Ya termino, pero a la app le pueden quedar acuses en camino: se recogen un rato para que no salgan perdidos por el adaptador */
-static void reposa(struct con *c, int64_t t) { struct con v = *c; suelta(c); c->est = REPOSO; c->fd = -1; c->yo = v.yo; c->el = v.el; c->aqui = v.aqui; c->alla = v.alla; c->espera = v.espera; c->sig = v.sig; c->visto = t; por_puerto[c->aqui] = (int16_t)(c - k + 1); }
+static void reposa(struct con *c, int64_t t) { struct con v = *c; suelta(c); c->est = REPOSO; c->via = v.via; c->fd = -1; c->yo = v.yo; c->el = v.el; c->aqui = v.aqui; c->alla = v.alla; c->espera = v.espera; c->sig = v.sig; c->visto = t; por_puerto[c->aqui] = (int16_t)(c - k + 1); }
 static void corta(struct con *c) { manda(c, c->sig, RST | ACK, 0, 0); reposa(c, ahora()); }
 static void vigila(struct con *c) {
     bool lee = c->est == ABIERTA && !c->red_fin && c->bn < BAJA, esc = c->est == CONECTA || c->sn; if (lee == c->lee && esc == c->escribe) return;
@@ -61,16 +67,25 @@ static void empuja(struct con *c, int64_t t) {
     if (c->red_fin && !c->fin_ido && vuelo == c->bn) { manda(c, c->sig, FIN | ACK, 0, 0); c->sig++; c->fin_ido = true; c->t = t; }
 }
 static void escribe(struct con *c) {
-    while (c->sn) { uint32_t m = SUBE - c->si; if (m > c->sn) m = c->sn; ssize_t n = send(c->fd, c->s + c->si, m, MSG_NOSIGNAL); if (n <= 0) { if (n < 0 && errno != EAGAIN && errno != EINTR) c->sn = 0; break; } c->si = (c->si + (uint32_t)n) % SUBE; c->sn -= (uint32_t)n; cuenta[1] += n; }
+    while (c->sn) { uint32_t m = SUBE - c->si; if (m > c->sn) m = c->sn; ssize_t n = send(c->fd, c->s + c->si, m, MSG_NOSIGNAL); if (n <= 0) { if (n < 0 && errno != EAGAIN && errno != EINTR) c->sn = 0; break; } c->si = (c->si + (uint32_t)n) % SUBE; c->sn -= (uint32_t)n; if (!c->via) cuenta[1] += n; }
     if (c->app_fin && !c->sn && !c->corto) { shutdown(c->fd, SHUT_WR); c->corto = true; }
 }
 /* Por aqui no hubo camino: la misma conexion sigue por el adaptador, y la app ni se entera */
 static void regresa(struct con *c, int64_t t) {
-    close(c->fd); c->fd = -1; cuenta[2]--; cuenta[4]++; c->est = REGRESADA; c->visto = t; op.adaptador(c->syn, (size_t)c->syn_n); if (++fallas >= 3) { pausa = t + 30000; fallas = 0; }
+    if (c->via == TODO) { corta(c); return; }
+    close(c->fd); c->fd = -1; if (!c->via) cuenta[2]--;
+    c->est = REGRESADA; c->visto = t; op.adaptador(c->syn, (size_t)c->syn_n); if (c->via) return;
+    cuenta[4]++; if (++fallas >= 3) { pausa = t + 30000; fallas = 0; }
 }
 static void abre(struct con *c, int64_t t) {
-    c->fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0); cuenta[2]++; c->est = CONECTA; c->t = t;
-    pthread_mutex_unlock(&mx); int mal = c->fd < 0 || op.prepara(c->fd); pthread_mutex_lock(&mx); if (c->est != CONECTA) return;
+    c->fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0); if (!c->via) cuenta[2]++;
+    c->est = CONECTA; c->t = t;
+    pthread_mutex_unlock(&mx); int fd = c->fd, via = c->via, mal = fd < 0 || (via != RAPIDA && op.prepara(fd));
+    if (!mal && via == RAPIDA) {        /* la ventana se escoge antes de conectar; el sistema la recorta a lo que permita */
+        int v = 4 << 20; setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &v, sizeof v); setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &v, sizeof v);
+        struct sockaddr_in m = {.sin_family = AF_INET}; socklen_t l = sizeof m; mal = bind(fd, (void *)&m, sizeof m) || getsockname(fd, (void *)&m, &l); if (!mal) op.prestado(c->mio = ntohs(m.sin_port), c->uid);
+    }
+    pthread_mutex_lock(&mx); if (c->est != CONECTA || c->fd != fd) return;
     int uno = 1; setsockopt(c->fd, IPPROTO_TCP, TCP_NODELAY, &uno, sizeof uno);
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(c->alla), .sin_addr.s_addr = c->el}; struct epoll_event e = {.events = EPOLLOUT, .data.u32 = (uint32_t)(c - k)}; c->escribe = true;
     if (mal || (connect(c->fd, (void *)&a, sizeof a) && errno != EINPROGRESS) || epoll_ctl(ep, EPOLL_CTL_ADD, c->fd, &e)) regresa(c, t);
@@ -78,20 +93,30 @@ static void abre(struct con *c, int64_t t) {
 static void evento(struct con *c, uint32_t ev, int64_t t) {
     if (c->est == CONECTA) {
         int e = 0; socklen_t l = sizeof e; getsockopt(c->fd, SOL_SOCKET, SO_ERROR, &e, &l); if (e || ev & (EPOLLERR | EPOLLHUP)) { regresa(c, t); return; }
-        fallas = 0; c->b = malloc(BAJA); c->s = malloc(SUBE); if (!c->b || !c->s) { regresa(c, t); return; }
-        cuenta[3]++; c->est = SALUDA; c->t = t; manda(c, c->inicio, SYN | ACK, 0, 0); vigila(c); return;
+        if (!c->via) fallas = 0;
+        c->b = malloc(BAJA); c->s = malloc(SUBE); if (!c->b || !c->s) { regresa(c, t); return; }
+        if (!c->via) cuenta[3]++;
+        c->est = SALUDA; c->t = t; manda(c, c->inicio, SYN | ACK, 0, 0); vigila(c); return;
     }
     if (c->est != ABIERTA) return;
     if (ev & EPOLLOUT) { bool lleno = SUBE - c->sn < 8192; escribe(c); if (lleno && SUBE - c->sn >= 8192) acusa(c); }
     if (ev & (EPOLLIN | EPOLLHUP | EPOLLERR)) while (c->bn < BAJA && !c->red_fin) {
         uint32_t o = (c->bi + c->bn) % BAJA, m = BAJA - o; if (m > BAJA - c->bn) m = BAJA - c->bn;
-        ssize_t n = recv(c->fd, c->b + o, m, 0); if (n > 0) { c->bn += (uint32_t)n; cuenta[0] += n; c->visto = t; if ((uint32_t)n < m) break; continue; }
+        ssize_t n = recv(c->fd, c->b + o, m, 0); if (n > 0) { c->bn += (uint32_t)n; if (!c->via) cuenta[0] += n; c->visto = t; if ((uint32_t)n < m) break; continue; }
         if (!n) c->red_fin = true; else if (errno != EAGAIN && errno != EINTR) { corta(c); return; }
         break;
     }
     empuja(c, t); vigila(c);
 }
+static void suelta_u(struct udp *x) { if (x->fd > 0) close(x->fd); memset(x, 0, sizeof *x); }
+static void llega_u(struct udp *x, int64_t t) {
+    uint8_t p[1500]; ssize_t n; while ((n = recv(x->fd, p + 28, sizeof p - 28, 0)) >= 0) {
+        x->visto = t; memset(p, 0, 28); p[0] = 0x45; w16(p + 2, (unsigned)n + 28); p[6] = 0x40; p[8] = 64; p[9] = 17; memcpy(p + 12, &x->el, 4); memcpy(p + 16, &x->yo, 4); w16(p + 10, cierra(suma16(0, p, 20)));
+        w16(p + 20, x->alla); w16(p + 22, x->aqui); w16(p + 24, (unsigned)n + 8); unsigned s = cierra(suma16(suma16((uint32_t)(17 + 8 + n), p + 12, 8), p + 20, (size_t)n + 8)); w16(p + 26, s ? s : 0xffff); op.app(p, (size_t)n + 28);
+    }
+}
 static void reloj(int64_t t) {
+    for (int i = 0; i < UDPS; i++) if (u[i].fd > 0 && t - u[i].visto > 60000) suelta_u(&u[i]);
     for (int i = 0; i < CONEXIONES; i++) {
         struct con *c = &k[i]; if (c->est == LIBRE || c->est == NUEVA) continue;
         if (c->est == REPOSO) { if (t - c->visto > 3000) suelta(c); continue; }
@@ -106,7 +131,7 @@ static void *vuelta(void *x) {
     (void)x; struct epoll_event e[64]; int64_t ult = 0;
     while (anda) {
         int n = epoll_wait(ep, e, 64, 100); int64_t t = ahora(); pthread_mutex_lock(&mx);
-        for (int i = 0; i < n; i++) { if (e[i].data.u32 == CONEXIONES) { uint64_t v; ssize_t r = read(despierta, &v, 8); (void)r; } else if (k[e[i].data.u32].fd >= 0) evento(&k[e[i].data.u32], e[i].events, t); }
+        for (int i = 0; i < n; i++) { if (e[i].data.u32 == CONEXIONES) { uint64_t v; ssize_t r = read(despierta, &v, 8); (void)r; } else if (e[i].data.u32 > CONEXIONES) { struct udp *x = &u[e[i].data.u32 - CONEXIONES - 1]; if (x->fd > 0) llega_u(x, t); } else if (k[e[i].data.u32].fd >= 0) evento(&k[e[i].data.u32], e[i].events, t); }
         for (int i = 0; i < CONEXIONES; i++) if (k[i].est == NUEVA) abre(&k[i], t);
         if (t - ult > 100) { ult = t; reloj(t); }
         pthread_mutex_unlock(&mx);
@@ -115,22 +140,38 @@ static void *vuelta(void *x) {
 }
 
 static bool local(const uint8_t *a) { return a[0] == 10 || a[0] == 127 || a[0] >= 224 || (a[0] == 192 && a[1] == 168) || (a[0] == 172 && (a[1] & 0xf0) == 16) || (a[0] == 169 && a[1] == 254); }
-bool suma_sale(const uint8_t *p, size_t n, bool escogida) {
+bool suma_udp(const uint8_t *p, size_t n) {
+    if (!anda || !todo || n < 28 || p[0] >> 4 != 4 || p[9] != 17 || (p[6] & 0x3f) || p[7]) return false;
+    size_t h = (size_t)(p[0] & 15) * 4; if (n < h + 8 || p[16] >= 224) return false;
+    uint16_t aqui = (uint16_t)r16(p + h), alla = (uint16_t)r16(p + h + 2); uint32_t el, yo; memcpy(&yo, p + 12, 4); memcpy(&el, p + 16, 4); int64_t t = ahora(); pthread_mutex_lock(&mx); struct udp *x = NULL, *v = &u[0];
+    for (int i = 0; i < UDPS && !x; i++) { if (u[i].fd > 0 && u[i].aqui == aqui && u[i].alla == alla && u[i].el == el) x = &u[i]; else if (u[i].visto < v->visto) v = &u[i]; }
+    if (!x) {
+        pthread_mutex_unlock(&mx); int fd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0); struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(alla), .sin_addr.s_addr = el};
+        if (fd < 0 || op.prepara(fd) || connect(fd, (void *)&a, sizeof a)) { if (fd >= 0) close(fd); return true; }
+        pthread_mutex_lock(&mx); suelta_u(v); x = v; *x = (struct udp){fd, yo, el, aqui, alla, t}; struct epoll_event e = {.events = EPOLLIN, .data.u32 = (uint32_t)(CONEXIONES + 1 + (x - u))}; epoll_ctl(ep, EPOLL_CTL_ADD, fd, &e);
+    }
+    x->visto = t; ssize_t r = send(x->fd, p + h + 8, n - h - 8, MSG_NOSIGNAL); (void)r; pthread_mutex_unlock(&mx); return true;
+}
+bool suma_sale(const uint8_t *p, size_t n, bool escogida, int uid, bool *tomada) {
     if (!anda || n < 40 || p[0] >> 4 != 4 || p[9] != 6 || (p[6] & 0x3f) || p[7]) return false;
     size_t h = (size_t)(p[0] & 15) * 4; if (n < h + 20) return false;
     const uint8_t *q = p + h; size_t th = (size_t)(q[12] >> 4) * 4; unsigned aqui = r16(q), alla = r16(q + 2); int m = q[13]; uint32_t el; memcpy(&el, p + 16, 4); if (th < 20 || h + th > n) return false;
-    if (!por_puerto[aqui] && !((m & (SYN | ACK)) == SYN && escogida && peso_t)) return false;
+    bool puede = !local(p + 16) && n <= sizeof k[0].syn, rapida = acelera && uid != SUMA_NADIE && puede; if (tomada) *tomada = false;
+    if (!por_puerto[aqui] && !((m & (SYN | ACK)) == SYN && ((escogida && peso_t) || rapida || todo))) return false;
     pthread_mutex_lock(&mx); int64_t t = ahora(); struct con *c = por_puerto[aqui] ? &k[por_puerto[aqui] - 1] : NULL; if (c && (c->el != el || c->alla != alla)) c = NULL;
     bool aqui_es = false;
     if ((m & (SYN | ACK)) == SYN) {
         if (c && c->est == REGRESADA) goto fin;
         if (c && c->inicio && r32(q + 4) + 1 == c->espera && c->est < ABIERTA) { aqui_es = true; goto fin; }     /* repite el saludo: ya se esta en eso */
         if (c) { suelta(c); c = NULL; }
-        if (!escogida || !peso_t || por_puerto[aqui] || local(p + 16) || t < pausa || n > sizeof k[0].syn) goto fin;
-        credito += (double)peso_t / (peso_a + peso_t); if (credito < 1) goto fin;
+        if (por_puerto[aqui] || n > sizeof k[0].syn) goto fin;
+        int via = -1; if (todo) via = TODO; else { if (escogida && peso_t && puede && t >= pausa) { credito += (double)peso_t / (peso_a + peso_t); if (credito >= 1) via = OTRA; } if (via < 0 && rapida) via = RAPIDA; }
+        if (via < 0) goto fin;
         for (int i = 0; i < CONEXIONES && !c; i++) if (k[i].est == LIBRE) c = &k[i];
         if (!c) { for (int i = 0; i < CONEXIONES; i++) if (k[i].est == REPOSO && (!c || k[i].visto < c->visto)) c = &k[i]; if (!c) goto fin; suelta(c); }
-        credito -= 1; memset(c, 0, sizeof *c); c->fd = -1; c->est = NUEVA; memcpy(&c->yo, p + 12, 4); c->el = el; c->aqui = (uint16_t)aqui; c->alla = (uint16_t)alla; c->espera = r32(q + 4) + 1; c->vent = r16(q + 14); c->escala = -1; c->mss = 536; c->tramo = 24; c->visto = c->t = t;
+        if (via == OTRA) credito -= 1;
+        memset(c, 0, sizeof *c); c->fd = -1; c->est = NUEVA; c->via = via; c->uid = uid; if (tomada) *tomada = via == RAPIDA;
+        memcpy(&c->yo, p + 12, 4); c->el = el; c->aqui = (uint16_t)aqui; c->alla = (uint16_t)alla; c->espera = r32(q + 4) + 1; c->vent = r16(q + 14); c->escala = -1; c->mss = 536; c->tramo = 24; c->visto = c->t = t;
         c->inicio = (uint32_t)rand() * 2654435761u ^ (uint32_t)t << 12; if (!c->inicio) c->inicio = 1; c->una = c->sig = c->inicio + 1; memcpy(c->syn, p, n); c->syn_n = (int)n;
         for (size_t i = 20; i < th;) { if (!q[i]) break; if (q[i] == 1) { i++; continue; } if (i + 1 >= th || q[i + 1] < 2) break; if (q[i] == 2 && i + 4 <= th) c->mss = (int)r16(q + i + 2); if (q[i] == 3 && i + 3 <= th) c->escala = q[i + 2] > 14 ? 14 : q[i + 2]; i += q[i + 1]; }
         if (c->mss > 1460) c->mss = 1460;
@@ -155,7 +196,7 @@ subida:
     if (datos || m & FIN) {
         uint32_t ya = c->espera - seq; bool bien = ya <= datos + (m & FIN ? 1 : 0) && !c->app_fin;
         if (bien && ya < datos) {
-            d += ya; size_t nuevos = datos - ya; if (!c->sn && nuevos) { ssize_t w = send(c->fd, d, nuevos, MSG_NOSIGNAL); if (w > 0) { d += w; nuevos -= (size_t)w; c->espera += (uint32_t)w; cuenta[1] += w; } }
+            d += ya; size_t nuevos = datos - ya; if (!c->sn && nuevos) { ssize_t w = send(c->fd, d, nuevos, MSG_NOSIGNAL); if (w > 0) { d += w; nuevos -= (size_t)w; c->espera += (uint32_t)w; if (!c->via) cuenta[1] += w; } }
             if (nuevos > SUBE - c->sn) { nuevos = SUBE - c->sn; bien = false; }
             c->espera += (uint32_t)nuevos; while (nuevos) { uint32_t o = (c->si + c->sn) % SUBE, w = SUBE - o; if (w > nuevos) w = (uint32_t)nuevos; memcpy(c->s + o, d, w); d += w; nuevos -= w; c->sn += w; }
         }
@@ -168,6 +209,8 @@ fin:
 }
 /* Al aparecer el segundo internet le toca la primera conexion: con pocas, si no, nunca le llegaria una */
 void suma_pesos(int a, int t) { pthread_mutex_lock(&mx); if (!peso_t && t > 0) credito = 1; peso_a = a < 1 ? 1 : a; peso_t = t < 0 ? 0 : t; pthread_mutex_unlock(&mx); }
+void suma_acelera(bool si) { acelera = si; }
+void suma_todo(bool si) { todo = si; }
 void suma_cuentas(int64_t v[5]) { pthread_mutex_lock(&mx); memcpy(v, cuenta, sizeof cuenta); pthread_mutex_unlock(&mx); }
 int suma_iniciar(const struct suma_ops *o) {
     if (anda) return 0;
@@ -180,6 +223,8 @@ int suma_iniciar(const struct suma_ops *o) {
 void suma_parar(void) {
     if (!anda) return;
     anda = false; uint64_t uno = 1; ssize_t r = write(despierta, &uno, 8); (void)r; pthread_join(hilo, NULL);
-    pthread_mutex_lock(&mx); for (int i = 0; i < CONEXIONES; i++) if (k[i].est) { if (k[i].est >= SALUDA && k[i].est <= ABIERTA) manda(&k[i], k[i].sig, RST | ACK, 0, 0); suelta(&k[i]); } pthread_mutex_unlock(&mx);
+    pthread_mutex_lock(&mx); for (int i = 0; i < CONEXIONES; i++) if (k[i].est) { if (k[i].est >= SALUDA && k[i].est <= ABIERTA) manda(&k[i], k[i].sig, RST | ACK, 0, 0); suelta(&k[i]); }
+    for (int i = 0; i < UDPS; i++) suelta_u(&u[i]);
+    pthread_mutex_unlock(&mx);
     close(ep); close(despierta); ep = despierta = -1;
 }

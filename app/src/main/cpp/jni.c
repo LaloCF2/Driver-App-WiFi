@@ -28,7 +28,7 @@ static JavaVM *vm; static jobject cb; static AAssetManager *am; static jobject a
 static jmethodID m_log, m_state, m_progress, m_scan, m_ip, m_ip6, m_owner, m_socket;
 static pthread_key_t key; static pthread_once_t once = PTHREAD_ONCE_INIT;
 static pthread_mutex_t life = PTHREAD_MUTEX_INITIALIZER, tun_mx = PTHREAD_MUTEX_INITIALIZER;
-static int tun = -1, wake = -1; static pthread_t tun_th;
+static int tun = -1, wake = -1, phone = -1; static pthread_t tun_th; static bool viva;
 
 static void detach(void *x) { (void)x; (*vm)->DetachCurrentThread(vm); }
 static void mk(void) { pthread_key_create(&key, detach); }
@@ -77,6 +77,8 @@ static void shared(const uint8_t *p, size_t n) { filtro_anota(p, n); to_apps(p, 
 /* Lee todo lo que las apps tengan listo y lo manda en lote, sin los acuses que ya no hacen falta */
 enum { LOTE = 32 };
 static volatile bool first;
+static volatile bool fast;
+static int quien(const uint8_t *p, size_t n) { return fast ? filtro_de_quien(p, n) : SUMA_NADIE; }
 static void *tun_loop(void *x) {
     int f = (int)(intptr_t)x; static uint8_t b[LOTE][2048]; struct pkt v[LOTE]; setpriority(PRIO_PROCESS, 0, -10);
     for (;;) {
@@ -92,7 +94,7 @@ static void *tun_loop(void *x) {
             for (int turn = first ? 0 : 1; turn < 2; turn++) for (int i = 0; i < k; i++) {      /* con prioridad, los juegos salen antes del lote */
                 if (v[i].skip || (!turn && !is_urgent(v[i].p, v[i].n))) continue;
                 uint8_t resp[FILTRO_RESP]; size_t rn;
-                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) { if (!suma_sale(v[i].p, v[i].n, filtro_escogida(v[i].p, v[i].n))) drv_send_ip(v[i].p, v[i].n); } else if (rn) to_apps(resp, rn);
+                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) { bool t = false; if (!suma_sale(v[i].p, v[i].n, filtro_escogida(v[i].p, v[i].n), quien(v[i].p, v[i].n), &t)) drv_send_ip(v[i].p, v[i].n); else if (t) filtro_interna(v[i].p, v[i].n); } else if (rn) to_apps(resp, rn);
                 v[i].skip = true;
             }
             if (!k && (n == 0 || (err != EAGAIN && err != EINTR))) break;
@@ -105,8 +107,8 @@ static void set_tun(int f) {       /* con life */
         uint64_t one = 1; ssize_t r = write(wake, &one, 8); (void)r; pthread_join(tun_th, NULL);
         pthread_mutex_lock(&tun_mx); close(tun); tun = -1; pthread_mutex_unlock(&tun_mx); close(wake); wake = -1;
     }
-    if (f < 0) { suma_parar(); return; }
-    static const struct suma_ops so = {shared, drv_send_ip, prepare}; suma_iniciar(&so);
+    if (f < 0) { if (phone < 0) suma_parar(); return; }
+    static const struct suma_ops so = {shared, drv_send_ip, prepare, to_apps, filtro_prestado}; suma_parar(); suma_todo(false); suma_iniciar(&so);
     fcntl(f, F_SETFL, fcntl(f, F_GETFL) | O_NONBLOCK); wake = eventfd(0, EFD_CLOEXEC);
     pthread_mutex_lock(&tun_mx); tun = f; pthread_mutex_unlock(&tun_mx);
     if (pthread_create(&tun_th, NULL, tun_loop, (void *)(intptr_t)f)) { close(f); tun = -1; close(wake); wake = -1; }
@@ -115,34 +117,39 @@ static void set_tun(int f) {       /* con life */
 JNIEXPORT jint JNI_OnLoad(JavaVM *v, void *r) { (void)r; vm = v; return JNI_VERSION_1_6; }
 #define F(name) JNICALL Java_com_lalocf_wifidriver_motor_Motor_##name
 
+/* Motor es uno solo y vive lo que la app: se guarda una vez */
+static void know(JNIEnv *e, jobject self) {
+    if (cb) return;
+    jclass k = (*e)->GetObjectClass(e, self); jobject g = (*e)->NewGlobalRef(e, self);
+    m_log = (*e)->GetMethodID(e, k, "onLog", "(ILjava/lang/String;)V"); m_state = (*e)->GetMethodID(e, k, "onState", "(IILjava/lang/String;)V");
+    m_progress = (*e)->GetMethodID(e, k, "onProgress", "(IILjava/lang/String;)V"); m_scan = (*e)->GetMethodID(e, k, "onScan", "(Ljava/lang/String;)V");
+    m_ip = (*e)->GetMethodID(e, k, "onIp", "(IIIIII)V"); m_owner = (*e)->GetMethodID(e, k, "onOwner", "(I[BI[BI)I"); m_ip6 = (*e)->GetMethodID(e, k, "onIp6", "([BI[BI)V"); m_socket = (*e)->GetMethodID(e, k, "onSocket", "(I)Z"); cb = g;
+}
 JNIEXPORT jint F(nativeStart)(JNIEnv *e, jobject self, jint fd, jint in_data, jint in_msg, jint out_data, jint out_msg, jboolean dw, jobject assets) {
     pthread_mutex_lock(&life); int r = -1;
-    if (!cb) {
-        jclass k = (*e)->GetObjectClass(e, self); cb = (*e)->NewGlobalRef(e, self); am_ref = (*e)->NewGlobalRef(e, assets); am = AAssetManager_fromJava(e, am_ref);
-        m_log = (*e)->GetMethodID(e, k, "onLog", "(ILjava/lang/String;)V"); m_state = (*e)->GetMethodID(e, k, "onState", "(IILjava/lang/String;)V");
-        m_progress = (*e)->GetMethodID(e, k, "onProgress", "(IILjava/lang/String;)V"); m_scan = (*e)->GetMethodID(e, k, "onScan", "(Ljava/lang/String;)V");
-        m_ip = (*e)->GetMethodID(e, k, "onIp", "(IIIIII)V"); m_owner = (*e)->GetMethodID(e, k, "onOwner", "(I[BI[BI)I"); m_ip6 = (*e)->GetMethodID(e, k, "onIp6", "([BI[BI)V"); m_socket = (*e)->GetMethodID(e, k, "onSocket", "(I)Z"); filtro_iniciar(owner);
+    if (!viva) {
+        know(e, self); am_ref = (*e)->NewGlobalRef(e, assets); am = AAssetManager_fromJava(e, am_ref); if (phone < 0) filtro_iniciar(owner);
         struct drv_ops o = {NULL, usbfs_tx, asset, on_log, on_state, on_progress, on_scan, on_ip, on_ip6, on_packet}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg};
         
 #ifdef SIMULADOR
         simulated = in_data < 0; if (simulated) { o.usb_tx = sim_tx; r = sim_start(fd); if (!r && (r = drv_start(&o, dw))) sim_stop(); } else
 #endif
         { r = usbfs_start(fd, &ep); if (!r) r = drv_start(&o, dw); }
-        if (r) { usbfs_stop(); (*e)->DeleteGlobalRef(e, cb); (*e)->DeleteGlobalRef(e, am_ref); cb = NULL; am_ref = NULL; }
+        viva = !r; if (r) { usbfs_stop(); (*e)->DeleteGlobalRef(e, am_ref); am_ref = NULL; }
     }
     pthread_mutex_unlock(&life); return r;
 }
 JNIEXPORT void F(nativeStop)(JNIEnv *e, jobject self, jboolean reboot) {
     (void)self; pthread_mutex_lock(&life);
-    if (cb) {
+    if (viva) {
         set_tun(-1); drv_stop(reboot);
 #ifdef SIMULADOR
         if (simulated) sim_stop();
 #endif
-        usbfs_stop(); (*e)->DeleteGlobalRef(e, cb); (*e)->DeleteGlobalRef(e, am_ref); cb = NULL; am_ref = NULL; }
+        usbfs_stop(); (*e)->DeleteGlobalRef(e, am_ref); am_ref = NULL; viva = false; }
     pthread_mutex_unlock(&life);
 }
-JNIEXPORT void F(nativeSetTun)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; pthread_mutex_lock(&life); if (cb) set_tun(fd); else if (fd >= 0) close(fd); pthread_mutex_unlock(&life); }
+JNIEXPORT void F(nativeSetTun)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; pthread_mutex_lock(&life); if (viva) set_tun(fd); else if (fd >= 0) close(fd); pthread_mutex_unlock(&life); }
 JNIEXPORT void F(nativeScan)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_scan(); }
 JNIEXPORT void F(nativeDisconnect)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_disconnect(); }
 JNIEXPORT void F(nativeConnect)(JNIEnv *e, jobject self, jbyteArray ssid, jbyteArray pass, jboolean insist) {
@@ -155,7 +162,7 @@ JNIEXPORT jlongArray F(nativeStats)(JNIEnv *e, jobject self) {
 /* El chip quedo encendido de otra vez (Android cerro la app): se le pide que empiece de cero */
 JNIEXPORT jint F(nativeReboot)(JNIEnv *e, jobject self, jint fd, jint in_data, jint in_msg, jint out_data, jint out_msg) {
     (void)e; (void)self; pthread_mutex_lock(&life); int r = -1;
-    if (!cb) { struct drv_ops o = {.usb_tx = usbfs_tx, .log = on_log}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg}; r = usbfs_start(fd, &ep); if (!r) r = drv_reboot_chip(&o); usbfs_stop(); }
+    if (!viva) { struct drv_ops o = {.usb_tx = usbfs_tx, .log = on_log}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg}; r = usbfs_start(fd, &ep); if (!r) r = drv_reboot_chip(&o); usbfs_stop(); }
     pthread_mutex_unlock(&life); return r;
 }
 JNIEXPORT jint F(nativeResetUsb)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; return usbfs_reset(fd); }
@@ -197,6 +204,22 @@ JNIEXPORT void F(nativeCool)(JNIEnv *e, jobject self, jint db) { (void)e; (void)
 JNIEXPORT jbyteArray F(nativeCheck)(JNIEnv *e, jobject self, jbyteArray p, jint n) {
     (void)self; uint8_t b[2048], r[FILTRO_RESP]; size_t rn; if (n < 1 || n > (jint)sizeof b) return NULL;
     (*e)->GetByteArrayRegion(e, p, 0, n, (jbyte *)b); return filtro_sale(b, (size_t)n, r, &rn) ? NULL : bytes(e, r, rn);
+}
+JNIEXPORT void F(nativeFast)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; fast = on; suma_acelera(on); }
+/* ---- sin adaptador: las apps con freno salen por el internet del telefono, pero pasando por aqui ---- */
+static void to_phone(const uint8_t *p, size_t n) { if (!filtro_entra(p, n)) return; pthread_mutex_lock(&tun_mx); if (phone >= 0) { ssize_t r = write(phone, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
+static void nowhere(const uint8_t *p, size_t n) { (void)p; (void)n; }
+JNIEXPORT void F(nativePhone)(JNIEnv *e, jobject self, jint fd) {
+    pthread_mutex_lock(&life); know(e, self);
+    if (fd >= 0) {
+        static const struct suma_ops so = {to_phone, nowhere, prepare, to_phone, filtro_prestado}; suma_parar(); if (!viva) filtro_iniciar(owner);
+        pthread_mutex_lock(&tun_mx); phone = fd; pthread_mutex_unlock(&tun_mx); suma_todo(true); suma_iniciar(&so);
+    } else if (phone >= 0) { suma_parar(); suma_todo(false); pthread_mutex_lock(&tun_mx); phone = -1; pthread_mutex_unlock(&tun_mx); }
+    pthread_mutex_unlock(&life);
+}
+JNIEXPORT void F(nativePhoneOut)(JNIEnv *e, jobject self, jbyteArray p, jint n) {
+    (void)self; uint8_t b[2048]; if (n < 20 || n > (jint)sizeof b || phone < 0) return;
+    (*e)->GetByteArrayRegion(e, p, 0, n, (jbyte *)b); if (!suma_sale(b, (size_t)n, false, SUMA_NADIE, NULL)) suma_udp(b, (size_t)n);
 }
 /* Respuesta de un DNS con su cabecera IP, para la app que hizo la pregunta q */
 JNIEXPORT jbyteArray F(nativeAnswer)(JNIEnv *e, jobject self, jbyteArray q, jint qn, jbyteArray d, jint dn) {

@@ -93,7 +93,7 @@ class AnunciosPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Bloqueo de an
 class TraficoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Tráfico por app", casa, 1000) {
     private class Vista(val v: LinearLayout, val dato: TextView, val sub: TextView, val barra: BarraUso)
     private val total = c.texto("0 Kbps", 34f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }; private val sub = c.texto("", 15f, Color.SUAVE).apply { gravity = Gravity.CENTER }
-    private val lista = c.columna(); private val vistas = HashMap<Int, Vista>(); private var orden = ""
+    private val lista = c.columna(); private val vistas = HashMap<Int, Vista>(); private var orden = ""; private val deRed = c.columna(); private var redVista = "-"
 
     init {
         cuerpo.addView(total, medidas(TODO, JUSTO, arriba = dp(4))); cuerpo.addView(sub, medidas(TODO, JUSTO))
@@ -101,18 +101,34 @@ class TraficoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Tr
             val n = Motor.cortar(-1); Toast.makeText(c, when (n) { 0 -> "No hay nada pesado en este momento"; 1 -> "Corté 1 descarga"; else -> "Corté $n descargas" }, Toast.LENGTH_SHORT).show()
         }, medidas(TODO, dp(54), arriba = dp(16)))
         parrafo("Suelta lo que esté llenando tu internet. No toca los juegos ni las llamadas. Si una app vuelve a descargar, frénala.", 8).textSize = 14f
+        seccion("En este internet"); cuerpo.addView(deRed, medidas(TODO, JUSTO))
         seccion("Quién lo está usando"); cuerpo.addView(lista, medidas(TODO, JUSTO))
         cuerpo.addView(c.boton("Escoger otra app") { casa.abrir(ReglasPagina(c, casa)) }, medidas(TODO, dp(50), arriba = dp(10)))
         seccion("Ajustes")
         tarjeta {
-            val t = listOf(1000, 3000, 8000); addView(c.eleccion("Tope de las apps frenadas", "Lo más rápido que puede bajar cada una.", listOf("1 Mbps", "3 Mbps", "8 Mbps"), t.indexOf(Filtro.tope).coerceAtLeast(0)) { Filtro.tope = t[it] })
             addView(c.interruptor("Menos paquetes en descargas", "Hace que videos y páginas usen TCP en vez de QUIC. El adaptador manda menos acuses; en algunas redes va mejor y en otras no cambia.", Filtro.sinQuic) { Filtro.sinQuic = it })
         }
         if (Build.VERSION.SDK_INT < 29) parrafo("En Android 9 y anteriores el sistema no dice de qué app es cada conexión.", 10, Color.AMBAR)
     }
+    /** De quién es lo que se está viendo y qué tiene puesto. */
+    private fun pintarRed() {
+        val r = Donde.clave; val v = Filtro.conRegla(r); val otras = Filtro.redesConReglas().filter { it != r }; val k = "$r $v $otras ${FiltroService.encendido} ${Donde.conAdaptador}"; if (k == redVista) return
+        redVista = k; deRed.vaciar(); val c = context
+        deRed.addView(c.tarjeta {
+            addView(c.renglon("Conectado a", Donde.nombre(r) + if (r.isEmpty()) "" else if (Donde.conAdaptador) ", con el adaptador" else ", sin el adaptador"))
+            if (v.isEmpty()) addView(c.texto("Aquí ninguna app tiene freno. Lo que pongas se queda en esta red y vuelve solo cada vez que te conectes a ella.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f); setPadding(dp(18), dp(4), dp(18), dp(10)) })
+            v.forEach { (q, _) -> val i = runCatching { c.packageManager.getApplicationInfo(q, 0) }.getOrNull() ?: return@forEach; val a = Apps.vista(c, i); val m = Filtro.modo(q, r)
+                addView(c.fila { setPadding(dp(16), dp(8), dp(16), dp(8)); minimumHeight = dp(52); addView(iconoApp(c, a.icono), medidas(dp(30), dp(30), der = dp(14))); addView(c.texto(a.nombre, 16f), medidas(0, JUSTO, 1f)); addView(c.texto(if (m == Filtro.BLOQUEO) "Sin internet" else "${Filtro.topeDe(q, r) / 1000} Mbps", 14f, if (m == Filtro.BLOQUEO) Color.ROJO else Color.AMBAR)); tocable(0, 14) { reglaDe(c, q, a.nombre, i.uid, casa) { latido() } } }) }
+        })
+        if (r.isNotEmpty() && otras.isNotEmpty()) deRed.addView(c.boton("Copiar lo de otra red") { Hoja(c, "¿De cuál red?") { h -> otras.forEach { o -> addView(c.texto("${Donde.nombre(o)} (${Filtro.conRegla(o).size})", 16f).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0); tocable(0, 12) { Filtro.copiarReglas(o, r); h.dismiss(); latido() } }, medidas(TODO, dp(52))) } } }, medidas(TODO, dp(50), arriba = dp(10)))
+        if (!Donde.conAdaptador && v.isNotEmpty() && Filtro.sinAdaptador) deRed.addView(c.texto("Mientras haya apps con freno y sin adaptador, los anuncios se bloquean solo en esas apps. Android no permite las dos cosas completas a la vez.", 13f, Color.AMBAR).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4)))
+        if (Donde.sinNombre) deRed.addView(c.texto("Android no me deja ver el nombre de este Wi-Fi. Da el permiso de ubicación en la pantalla de Conexión para reconocerlo siempre.", 13f, Color.AMBAR).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4)))
+    }
     override fun latido() {
-        val e = Motor.estado; val on = e.fase == Fase.EN_LINEA; total.text = if (on) velocidad(e.bajadaPs + e.subidaPs) else "Sin conexión"
-        if (!on) { sub.text = "Conecta el adaptador para ver el tráfico."; if (vistas.isEmpty()) return }
+        pintarRed()
+        val e = Motor.estado; val enlace = e.fase == Fase.EN_LINEA; val on = enlace || FiltroService.controlando; total.text = if (enlace) velocidad(e.bajadaPs + e.subidaPs) else if (Donde.clave.isEmpty()) "Sin conexión" else Donde.nombre()
+        if (!enlace) sub.text = if (FiltroService.controlando) "Abajo salen solo las apps que tienen freno." else if (Donde.clave.isEmpty()) "" else "Puedes frenar apps también sin el adaptador."
+        if (!on && vistas.isEmpty()) return
         thread {
             val g = if (on) Motor.gastos() else emptyList(); val l = g.filter { it.uid >= 0 || it.bajada + it.subida > 20_000 }.map { it to Apps.de(context, it.uid) }.groupBy { it.second.paquete ?: it.second.nombre }.values
                 .map { x -> val m = x.maxBy { it.first.bajada + it.first.subida }; Gasto(m.first.uid, x.sumOf { it.first.subida }, x.sumOf { it.first.bajada }, x.sumOf { it.first.conexiones }, x.sumOf { it.first.porSegundo }, 0) to m.second }.sortedWith(compareByDescending<Pair<Gasto, AppVista>> { it.first.bajada + it.first.subida }).take(30)
@@ -127,7 +143,7 @@ class TraficoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Tr
         val mas = l.maxOfOrNull { it.first.bajada + it.first.subida }?.coerceAtLeast(1) ?: 1
         l.forEach { (g, a) -> vistas[g.uid]?.let { v ->
             val m = a.paquete?.let(Filtro::modo) ?: 0; v.dato.text = if (g.porSegundo > 500) velocidad(g.porSegundo) else "—"; v.dato.setTextColor(if (g.porSegundo > 60_000) Color.VERDE else Color.SUAVE)
-            v.sub.text = (if (m == Filtro.FRENO) "Frenada · " else if (m == Filtro.BLOQUEO) "Sin internet · " else "") + "↓ ${tamano(g.bajada)}  ↑ ${tamano(g.subida)}"; v.sub.setTextColor(if (m == Filtro.BLOQUEO) Color.ROJO else if (m == Filtro.FRENO) Color.AMBAR else Color.SUAVE)
+            v.sub.text = (if (m == Filtro.FRENO) "${Filtro.topeDe(a.paquete!!) / 1000} Mbps · " else if (m == Filtro.BLOQUEO) "Sin internet · " else "") + "↓ ${tamano(g.bajada)}  ↑ ${tamano(g.subida)}"; v.sub.setTextColor(if (m == Filtro.BLOQUEO) Color.ROJO else if (m == Filtro.FRENO) Color.AMBAR else Color.SUAVE)
             v.barra.poner((g.bajada + g.subida) / mas.toFloat(), if (m == Filtro.BLOQUEO) Color.ROJO else if (m == Filtro.FRENO) Color.AMBAR else Color.VERDE)
         } }
     }
@@ -140,13 +156,25 @@ class TraficoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Tr
 }
 fun iconoApp(c: Context, d: android.graphics.drawable.Drawable?): View = if (d != null) ImageView(c).apply { setImageDrawable(d) } else c.icono(R.drawable.ic_apps, Color.SUAVE, 34).apply { setPadding(dp(5), dp(5), dp(5), dp(5)) }
 
-private fun reglaDe(c: Context, paquete: String, nombre: String, uid: Int, casa: Anfitrion, listo: () -> Unit) = Hoja(c, nombre) { h ->
-    val n = c.texto("", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f); minLines = 2 }; fun di(m: Int) { n.text = when (m) { Filtro.FRENO -> "No pasa de ${Filtro.tope / 1000} Mbps, para que deje lugar a lo demás."; Filtro.BLOQUEO -> "No sale a internet por el adaptador hasta que la regreses a Normal."; else -> "Usa todo el internet que necesite." } }
-    addView(Segmentos(c, MODOS, Filtro.modo(paquete)) { Filtro.ponerModo(paquete, it); if (it == Filtro.BLOQUEO && uid >= 0) Motor.cortar(uid); di(it); listo() }, medidas(TODO, JUSTO, arriba = dp(16))); di(Filtro.modo(paquete)); addView(n, medidas(TODO, JUSTO, arriba = dp(10)))
-    if (uid >= 0) addView(c.boton("A dónde se conecta") { h.dismiss(); casa.abrir(DestinosPagina(c, casa, uid, nombre)) }, medidas(TODO, dp(50), arriba = dp(14)))
-    if (uid >= 0) addView(c.boton("Cortar sus conexiones") { val k = Motor.cortar(uid); Toast.makeText(c, if (k == 1) "Corté 1 conexión" else "Corté $k conexiones", Toast.LENGTH_SHORT).show(); h.dismiss() }, medidas(TODO, dp(50), arriba = dp(8)))
-    addView(c.boton("Listo", true) { h.dismiss() }, medidas(TODO, dp(52), arriba = dp(8)))
-}.let { }
+private val TOPES = listOf(1000, 2000, 3000, 5000, 8000, 15000)
+/** Lo que se le pone a una app se guarda para el internet en el que se está. */
+private fun reglaDe(c: Context, paquete: String, nombre: String, uid: Int, casa: Anfitrion, listo: () -> Unit) {
+    if (Donde.clave.isEmpty()) { Toast.makeText(c, "Conéctate a un internet primero: lo que pongas se guarda para esa red", Toast.LENGTH_LONG).show(); return }
+    Hoja(c, nombre) { h ->
+        val red = Donde.clave; var kbps = Filtro.topeDe(paquete, red); val n = c.texto("", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f); minLines = 2 }; val topes = c.columna()
+        fun di(m: Int) { topes.visibility = if (m == Filtro.FRENO) View.VISIBLE else View.GONE; n.text = when (m) { Filtro.FRENO -> "No pasa de ${kbps / 1000} Mbps en ${Donde.nombre(red)}."; Filtro.BLOQUEO -> "No sale a internet en ${Donde.nombre(red)}. En las demás redes sigue igual."; else -> "Usa todo el internet que necesite en ${Donde.nombre(red)}." } }
+        fun poner(m: Int) {
+            fun va() { Filtro.ponerModo(paquete, m, kbps, red); if (m == Filtro.BLOQUEO && uid >= 0) Motor.cortar(uid); di(m); listo() }
+            // Con el adaptador el permiso ya está; sin él hace falta la VPN de la app para poder frenarla
+            if (m != Filtro.NORMAL && DriverService.actual?.conTunel != true) casa.pedirVpn { si -> if (si) va() else Toast.makeText(c, "Sin ese permiso no se puede frenar cuando no está el adaptador", Toast.LENGTH_LONG).show() } else va()
+        }
+        addView(Segmentos(c, MODOS, Filtro.modo(paquete, red)) { poner(it) }, medidas(TODO, JUSTO, arriba = dp(16))); addView(n, medidas(TODO, JUSTO, arriba = dp(10)))
+        topes.addView(c.texto("Lo más que puede usar, en Mbps", 14f, Color.SUAVE)); topes.addView(Segmentos(c, TOPES.map { "${it / 1000}" }, TOPES.indexOf(kbps).coerceAtLeast(0)) { kbps = TOPES[it]; poner(Filtro.FRENO) }, medidas(TODO, JUSTO, arriba = dp(6))); addView(topes, medidas(TODO, JUSTO, arriba = dp(6))); di(Filtro.modo(paquete, red))
+        if (uid >= 0) addView(c.boton("A dónde se conecta") { h.dismiss(); casa.abrir(DestinosPagina(c, casa, uid, nombre)) }, medidas(TODO, dp(50), arriba = dp(14)))
+        if (uid >= 0) addView(c.boton("Cortar sus conexiones") { val k = Motor.cortar(uid); Toast.makeText(c, if (k == 1) "Corté 1 conexión" else "Corté $k conexiones", Toast.LENGTH_SHORT).show(); h.dismiss() }, medidas(TODO, dp(50), arriba = dp(8)))
+        addView(c.boton("Listo", true) { h.dismiss() }, medidas(TODO, dp(52), arriba = dp(8)))
+    }
+}
 
 /** Todas las apps, para frenar o bloquear una que todavía no ha usado la red. */
 class ReglasPagina(c: Context, casa: Anfitrion) : Pagina(c, "Escoger una app", casa::cerrar) {

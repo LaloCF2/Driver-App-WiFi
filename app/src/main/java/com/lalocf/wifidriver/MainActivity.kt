@@ -32,6 +32,7 @@ import com.lalocf.wifidriver.motor.Fase
 import com.lalocf.wifidriver.motor.Guardado
 import com.lalocf.wifidriver.motor.Hallazgo
 import com.lalocf.wifidriver.motor.Caja
+import com.lalocf.wifidriver.motor.Donde
 import com.lalocf.wifidriver.motor.Calor
 import com.lalocf.wifidriver.motor.Ip
 import com.lalocf.wifidriver.motor.Juego
@@ -144,6 +145,7 @@ class MainActivity : Activity(), Anfitrion {
     }
 
     private fun simulador(i: Intent?): Boolean {
+        if (BuildConfig.DEBUG) i?.getStringExtra("herramienta")?.let { t -> while (pila.isNotEmpty()) cerrar(); if (parte != 3) ir(3); (secciones[3] as? HerramientasSeccion)?.abrir(t); return true }
         if (BuildConfig.DEBUG && i?.hasExtra("normal") == true) { Caja.dePrueba = i.getIntExtra("normal", 0).toFloat(); if (Caja.dePrueba == 0f) Caja.corte(); return true }
         if (!BuildConfig.DEBUG || i?.hasExtra(DriverService.SIMULADOR) != true) return false
         startForegroundService(Intent(this, DriverService::class.java).putExtra(DriverService.SIMULADOR, i.getIntExtra(DriverService.SIMULADOR, 0)))
@@ -373,13 +375,13 @@ class MainActivity : Activity(), Anfitrion {
     }
 
     private fun pedirUbicacion() {
-        val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
-        if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(p), 2) else pintar()
+        val p = Manifest.permission.ACCESS_FINE_LOCATION
+        if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(p, Manifest.permission.ACCESS_COARSE_LOCATION), 2) else pintar()
     }
 
     override fun onRequestPermissionsResult(codigo: Int, permisos: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(codigo, permisos, r)
-        if (codigo == 2) { telClave = null; pintar() }
+        if (codigo == 2) { telClave = null; Donde.pronto(0); pintar() }
     }
 
     private fun textos(): Pair<String, String> {
