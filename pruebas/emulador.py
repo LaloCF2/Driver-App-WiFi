@@ -9,6 +9,9 @@ def di(s): print(s, flush=True); diario.write(s + "\n"); diario.flush()
 def foto(n): open(f"capturas/{n}.png", "wb").write(adb("exec-out", "screencap", "-p", bin=True))
 def pantalla():
     sh("uiautomator dump /sdcard/v.xml"); return sh("cat /sdcard/v.xml")
+def fresca():
+    """Como pantalla(), pero vacía si no se pudo leer: con textos que cambian siempre, queda la lectura vieja"""
+    sh("rm -f /sdcard/v.xml"); return pantalla()
 def ver(texto, s=20):
     fin = time.time() + s
     while time.time() < fin:
@@ -148,9 +151,15 @@ def solo_adaptador():
     try: s = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=s.serve_forever, daemon=True).start()
     except OSError: pass
     sh("rm -f '/sdcard/Download/WiFi Driver/'*"); compartir("http://10.99.2.2:8099/video.bin"); tocar("Bajar ya"); time.sleep(4); fin = time.time() + 200
-    while 'text="Pausar"' in pantalla() and time.time() < fin: time.sleep(2)
+    while time.time() < fin and not (lambda p: '<node' in p and 'text="Pausar"' not in p)(fresca()): time.sleep(2)
     revisar(ver("Lista · ", 10), "la descarga termina por la conexión acelerada"); d = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/'*.bin", bin=True); revisar(hashlib.sha256(d).digest() == hashlib.sha256(Archivo.D).digest(), f"y llega idéntica ({len(d)} bytes)"); atras()
     sh("svc wifi enable; svc data enable"); time.sleep(8)
+def ancho():
+    herramienta("20 o 40 MHz"); revisar(ver("Vas en 40 MHz", 20), "dice que va en 40 MHz"); foto("92-ancho"); sh("ping -c 1 -W 1 10.99.0.6"); time.sleep(1); bien = False
+    for k in range(2):
+        tocar("Revisar otra vez"); time.sleep(.6); foto(f"92b-toque{k}"); bien = ver("Tus vecinos lo tienen en 20", 25); di(f"  20 MHz, intento {k + 1}: {bien}")
+        if bien: break
+    revisar(bien, "explica por qué el router se queda en 20 MHz"); time.sleep(1); foto("93-ancho20"); bajar(); foto("93b-ancho20"); sh("ping -c 1 -W 1 10.99.0.7"); atras()
 def nuevas9():
     """Lo de la 0.9.0. Con el adaptador en Casa Lalo"""
     s = lambda t, n=1.2: (directo(t), time.sleep(n))
@@ -209,7 +218,7 @@ def nuevas():
     r = sh("ping -c 1 -W 4 example.com"); revisar("bytes from" in r, "resuelve nombres por el adaptador")
     tocar("Perfil Jugar"); revisar(ver("Tus juegos van primero", 5), "cambia de perfil"); time.sleep(.5); foto("90-perfil"); tocar("Perfil Normal")
     herramienta("Radar"); revisar(ver("equipos en tu red ·", 40), "el radar encuentra equipos y vecinos"); time.sleep(12); foto("91-radar"); sh("input swipe 300 700 620 760 350"); time.sleep(.6); foto("91b-radar"); atras()
-    herramienta("20 o 40 MHz"); revisar(ver("Vas en 40 MHz", 20), "dice que va en 40 MHz"); foto("92-ancho"); sh("ping -c 1 -W 1 10.99.0.6"); tocar("Revisar otra vez"); revisar(ver("Tus vecinos lo tienen en 20", 25), "explica por qué el router se queda en 20 MHz"); time.sleep(1); foto("93-ancho20"); bajar(); foto("93b-ancho20"); sh("ping -c 1 -W 1 10.99.0.7"); atras()
+    ancho()
     herramienta("Mapa de señal"); punto("Plano de tu casa", .3, .4); tocar("Sala"); time.sleep(2); foto("94-midiendo"); revisar(ver("Sala: -48 dBm", 15), "mide un cuarto"); punto("Plano de tu casa", .75, .75); tocar("Cocina"); ver("Cocina: -48 dBm", 15); time.sleep(.5); foto("94b-mapa"); atras()
     herramienta("Modo juego"); time.sleep(1.5); foto("95-juego"); atras()
     herramienta("¿Por dónde juego mejor?"); tocar("Medir"); revisar(ver("Medir otra vez", 120), "compara por dónde jugar"); time.sleep(.6); foto("96-comparar"); atras()
@@ -266,7 +275,7 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    nuevas9(); solo_adaptador(); cada_una("con adaptador"); sim.kill(); time.sleep(8)
+    ancho(); nuevas9(); solo_adaptador(); solo_adaptador(); cada_una("con adaptador"); sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
