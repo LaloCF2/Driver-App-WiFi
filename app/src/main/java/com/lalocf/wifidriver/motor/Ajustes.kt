@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 /** Lo que la persona escoge. Se lee en cualquier hilo. */
 object Ajustes {
     private lateinit var p: SharedPreferences
-    fun iniciar(c: Context) { if (!::p.isInitialized) { p = c.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE); Afinador.recuperar() } }
+    fun iniciar(c: Context) { if (!::p.isInitialized) { p = c.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE); Mem.iniciar(c); Afinador.recuperar() } }
 
     private fun n(k: String, d: Int) = p.getInt(k, d)
     private fun pon(k: String, v: Int) = p.edit().putInt(k, v).apply()
@@ -31,6 +31,7 @@ object Ajustes {
     /** 0: el que diga el router. */
     var mtu get() = n("mtu", 0); set(v) = pon("mtu", v)
     var fuera: Set<String> get() = p.getStringSet("fuera", emptySet())?.toSet() ?: emptySet(); set(v) = p.edit().putStringSet("fuera", v).apply()
+    var ipv6 get() = b("ipv6", true); set(v) = pon("ipv6", v)
     // Solo de la app
     var velocidadEnAviso get() = b("aviso", true); set(v) = pon("aviso", v)
     var avisarEquipos get() = b("avisarEquipos", true); set(v) = pon("avisarEquipos", v)
@@ -65,6 +66,6 @@ object Ajustes {
 
     fun aplicar() {
         val f = ByteArray(6); fijo?.split(':')?.forEachIndexed { i, x -> if (i < 6) f[i] = x.toInt(16).toByte() }
-        Motor.opciones(intArrayOf(banda, if (solo20) 1 else 0, generacion, recorte, if (macAleatoria) 1 else 0, if (ahorro) 1 else 0, if (prioridad) 1 else 0), f)
+        Motor.opciones(intArrayOf(banda, if (solo20) 1 else 0, generacion, recorte, if (macAleatoria) 1 else 0, if (Perfil.ahorro) 1 else 0, if (Perfil.prioridad) 1 else 0, if (ipv6) 1 else 0), f)
     }
 }

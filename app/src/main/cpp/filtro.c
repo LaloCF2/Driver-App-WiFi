@@ -160,6 +160,7 @@ static struct { int uid, modo; } regla[128]; static int n_regla;
 static int juegos[64], n_juegos, juego_kbps, fila_b, fila_s; static struct cubo resto, total, total_s;
 
 static int modo_de(int uid) { for (int i = 0; i < n_regla; i++) if (regla[i].uid == uid) return regla[i].modo; return MODO_NORMAL; }
+static int dobles[64], n_dobles;
 static bool juega(int uid) { for (int i = 0; i < n_juegos; i++) if (juegos[i] == uid) return true; return false; }
 static int app_de(int uid) {        /* con mx. La 0 junta lo que no se sabe de quien es */
     if (!n_ap) { ap[0] = (struct app){.uid = -1}; n_ap = 1; }
@@ -309,4 +310,14 @@ void filtro_destinos(int uid, char *o, size_t cap) {
         int x = snprintf(o + w, cap - w, "%s|%lld|%lld|%lld|%d\n", v[i].s, (long long)v[i].sube, (long long)v[i].baja, (long long)((t - v[i].t) / 1000), malo); if (x < 0 || (size_t)x >= cap - w) { o[w] = 0; break; } w += (size_t)x;
     }
     free(v);
+}
+void filtro_suma(const int *uid, int n) { pthread_mutex_lock(&mx); n_dobles = n > 64 ? 64 : n; if (n_dobles) memcpy(dobles, uid, (size_t)n_dobles * sizeof *uid); pthread_mutex_unlock(&mx); }
+bool filtro_escogida(const uint8_t *p, size_t n) {
+    struct abierto o; if (!n_dobles || !abre(p, n, &o) || o.v6 || o.proto != 6 || (p[o.h + 13] & 0x12) != 2) return false;
+    bool si_ = false; pthread_mutex_lock(&mx); struct flujo *f = buscar(6, o.a, o.sp, o.dp, false, 0, NULL); if (f) for (int i = 0; i < n_dobles; i++) si_ |= dobles[i] == ap[f->app].uid; pthread_mutex_unlock(&mx); return si_;
+}
+void filtro_anota(const uint8_t *p, size_t n) { struct abierto o; if (!abre(p, n, &o)) return; int64_t t = ahora(); pthread_mutex_lock(&mx); struct flujo *f = buscar(o.proto, o.de, o.dp, o.sp, false, t, NULL); if (f) contar(f, n, t, false); pthread_mutex_unlock(&mx); }
+size_t dns_vuelta(const uint8_t *q, size_t qn, uint8_t *o, size_t dn) {
+    struct abierto a; if (!abre(q, qn, &a) || a.proto != 17) return 0;
+    size_t cab = a.v6 ? 40 : 20; memmove(o + cab + 8, o + 48, dn); vuelta(o, &a, 17, 8 + dn); uint8_t *u = o + cab; w16(u, a.dp); w16(u + 2, a.sp); w16(u + 4, (unsigned)(8 + dn)); w16(u + 6, 0); unsigned c = suma_l4(o, a.v6, 17, u, 8 + dn); w16(u + 6, c ? c : 0xffff); return cab + 8 + dn;
 }

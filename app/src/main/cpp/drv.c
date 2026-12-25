@@ -1094,7 +1094,7 @@ void drv_find_hosts(char *out, size_t cap) {
     if (!on || prefix > 30) return;
     if (prefix < 22) prefix = 24;                   /* en redes enormes solo se revisa la vecindad */
     uint32_t mask = 0xffffffffu << (32 - prefix), net = me & mask, last = net | ~mask; finding = true;
-    for (int turn = 0; turn < 2 && running; turn++) {
+    for (int turn = 0; turn < 3 && running; turn++) {
         for (uint32_t h = net + 1; h < last && running; h++) {
             if (h == me) continue;
             bool seen = false; pthread_mutex_lock(&link_mx); for (int k = 0; k < n_hosts; k++) if (hosts[k].ip == htonl(h)) seen = true; pthread_mutex_unlock(&link_mx);

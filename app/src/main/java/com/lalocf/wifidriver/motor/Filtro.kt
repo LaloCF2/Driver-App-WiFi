@@ -27,8 +27,32 @@ object Filtro {
     fun iniciar(c: Context) {
         if (::p.isInitialized) return
         app = c.applicationContext; cm = app.getSystemService(ConnectivityManager::class.java); p = app.getSharedPreferences("filtro", Context.MODE_PRIVATE)
-        aplicar(); thread(name = "lista") { cargar() }
+        aplicar(); thread(name = "lista") { cargar(); temas.forEach { t -> if (conTema(t)) runCatching { Motor.lista(t.id, archivo(t).readBytes()) } } }
     }
+
+    // ---- listas por tema: se descargan cuando la persona las prende ----
+    class Tema(val id: Int, val nombre: String, val nota: String, val origen: List<String>)
+    private const val SB = "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/"
+    val temas = listOf(
+        Tema(1, "Sitios peligrosos", "Virus, estafas y páginas que se hacen pasar por otras.", listOf("https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt", "https://raw.githubusercontent.com/durablenapkin/scamblocklist/master/hosts.txt")),
+        Tema(2, "Apuestas", "Casinos y casas de apuestas.", listOf(SB + "gambling-only/hosts")),
+        Tema(3, "Contenido adulto", "Páginas para mayores de edad.", listOf(SB + "porn-only/hosts")))
+    val nombresListas = listOf("Anuncio o rastreador", "Peligroso", "Apuestas", "Adulto", "Bloqueado por ti")
+    private fun archivo(t: Tema) = File(app.filesDir, "lista-${t.id}.txt")
+    fun conTema(t: Tema) = p.getBoolean("tema_${t.id}", false) && archivo(t).exists()
+    fun hayListas() = anuncios || temas.any(::conTema)
+    /** [fin] recibe null si salió bien o el motivo. Llega en otro hilo. */
+    fun ponerTema(t: Tema, si: Boolean, fin: (String?) -> Unit) {
+        if (!si) { p.edit().putBoolean("tema_${t.id}", false).apply(); Motor.lista(t.id, ByteArray(0)); archivo(t).delete(); aplicar(); fin(null); return }
+        thread(name = "lista") { val r = runCatching { bajarTema(t) }; if (r.isSuccess) { p.edit().putBoolean("tema_${t.id}", true).apply(); aplicar() }; fin(r.exceptionOrNull()?.let { it.message ?: "falló la descarga" }) }
+    }
+    private fun bajarTema(t: Tema) {
+        val s = StringBuilder(); t.origen.forEach { u -> Web.texto(u, 20_000).lineSequence().forEach { l -> if (l.isNotEmpty() && l[0] != '#' && l[0] != '!') s.append(l).append('\n') } }
+        val b = s.toString().toByteArray(); if (Motor.lista(t.id, b) < 500) throw java.io.IOException("la lista llegó incompleta")
+        archivo(t).writeBytes(b)
+    }
+    /** El bloqueo sigue con el Wi-Fi o los datos del teléfono. */
+    var sinAdaptador get() = p.getBoolean("sinAdaptador", false); set(v) { p.edit().putBoolean("sinAdaptador", v).apply(); FiltroService.ajustar(app) }
 
     var anuncios get() = p.getBoolean("anuncios", true); set(v) { p.edit().putBoolean("anuncios", v).apply(); aplicar() }
     var sinQuic get() = p.getBoolean("sinQuic", false); set(v) { p.edit().putBoolean("sinQuic", v).apply(); aplicar() }
@@ -54,14 +78,15 @@ object Filtro {
     fun aplicar() {
         Motor.filtro(anuncios && dnsPrivado == null, true, sinQuic, tope, Process.myUid())
         Motor.excepciones(permitidos.joinToString("\n"), bloqueados.joinToString("\n"))
-        val r = conRegla().mapNotNull { (k, m) -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid to m }.getOrNull() }
+        // De la regla de siempre y la del horario, manda la más estricta
+        val h = Horarios.activas(); val todas = conRegla(); val r = (todas.keys + h.keys).associateWith { maxOf(todas[it] ?: NORMAL, h[it] ?: NORMAL) }.mapNotNull { (k, m) -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid to m }.getOrNull() }
         Motor.reglas(r.map { it.first }.toIntArray(), r.map { it.second }.toIntArray())
     }
 
     private fun cargar() {
         val t = SystemClock.elapsedRealtime()
-        var n = runCatching { if (descargada.exists()) Motor.lista(descargada.readBytes()) else 0 }.getOrDefault(0)
-        if (n < MINIMO) n = runCatching { app.assets.open("anuncios.txt").use { Motor.lista(it.readBytes()) } }.getOrDefault(0)
+        var n = runCatching { if (descargada.exists()) Motor.lista(0, descargada.readBytes()) else 0 }.getOrDefault(0)
+        if (n < MINIMO) n = runCatching { app.assets.open("anuncios.txt").use { Motor.lista(0, it.readBytes()) } }.getOrDefault(0)
         cargada = true; Motor.anotar("lista de anuncios: $n sitios en ${SystemClock.elapsedRealtime() - t} ms")
     }
 
@@ -75,10 +100,10 @@ object Filtro {
             val r = runCatching {
                 val s = Web.texto(ORIGEN, 20_000); val limpia = StringBuilder(s.length)
                 s.lineSequence().forEach { if (it.startsWith("0.0.0.0 ")) limpia.append(it, 8, it.length).append('\n') }
-                val b = limpia.toString().toByteArray(); val n = Motor.lista(b)
+                val b = limpia.toString().toByteArray(); val n = Motor.lista(0, b)
                 if (n < MINIMO) { cargar(); throw java.io.IOException("la lista llegó incompleta") }
                 val x = File(app.filesDir, "anuncios.nueva"); x.writeBytes(b); if (!x.renameTo(descargada)) throw java.io.IOException("no se pudo guardar")
-                p.edit().putLong("bajada", System.currentTimeMillis()).apply(); Motor.anotar("lista de anuncios renovada: $n sitios")
+                p.edit().putLong("bajada", System.currentTimeMillis()).apply(); Motor.anotar("lista de anuncios renovada: $n sitios"); temas.filter(::conTema).forEach { t -> runCatching { bajarTema(t) } }
             }
             bajando = false; fin(r.exceptionOrNull()?.let { it.message ?: "falló la descarga" })
         }
@@ -94,14 +119,14 @@ object Filtro {
     fun bloqueadosEn(dias: Int): Long { val h = LocalDate.now().toEpochDay(); return (0 until dias).sumOf { p.getLong("d_${h - it}", 0) } }
 
     /** De qué app es una conexión. Android lo contesta desde la versión 10, y solo a la VPN que está en uso. */
-    fun dueno(proto: Int, ip: Int, puerto: Int, otraIp: Int, otroPuerto: Int): Int {
+    fun dueno(proto: Int, ip: ByteArray, puerto: Int, otraIp: ByteArray, otroPuerto: Int): Int {
         if (Build.VERSION.SDK_INT < 29 || !::cm.isInitialized) return -1
-        return runCatching { cm.getConnectionOwnerUid(proto, InetSocketAddress(DriverService.direccion(ip), puerto), InetSocketAddress(DriverService.direccion(otraIp), otroPuerto)) }.getOrDefault(-1)
+        return runCatching { cm.getConnectionOwnerUid(proto, InetSocketAddress(java.net.InetAddress.getByAddress(ip), puerto), InetSocketAddress(java.net.InetAddress.getByAddress(otraIp), otroPuerto)) }.getOrDefault(-1)
     }
 }
 
 /** Lo que gastó una app desde que se encendió el adaptador. */
-class Gasto(val uid: Int, val subida: Long, val bajada: Long, val conexiones: Int, val porSegundo: Long, val tirados: Long)
+class Gasto(val uid: Int, val subida: Long, val bajada: Long, val conexiones: Int, val porSegundo: Long, val tirados: Long, val juegoPs: Int = 0)
 
 /** Nombre e icono de quien usa la red. Se consulta fuera del hilo principal la primera vez. */
 class AppVista(val nombre: String, val paquete: String?, val icono: Drawable?)
@@ -119,5 +144,8 @@ object Apps {
             }
         }
     }
+    /** Las que tienen icono en el menú, sin esta. */
+    fun instaladas(c: Context): List<android.content.pm.ApplicationInfo> { @Suppress("DEPRECATION") val v = c.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0); return v.map { it.activityInfo.applicationInfo }.distinctBy { it.packageName }.filter { it.packageName != c.packageName } }
+    fun vista(c: Context, i: android.content.pm.ApplicationInfo) = AppVista(c.packageManager.getApplicationLabel(i).toString(), i.packageName, icono(c.packageManager, i.packageName))
     private fun icono(pm: PackageManager, k: String) = runCatching { pm.getApplicationIcon(k) }.getOrNull()
 }

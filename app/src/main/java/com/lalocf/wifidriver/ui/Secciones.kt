@@ -23,6 +23,10 @@ interface Anfitrion {
     fun registro()
     fun compartirCopia()
     fun traerCopia()
+    /** Pide el permiso de VPN si falta y dice si se tiene. */
+    fun pedirVpn(f: (Boolean) -> Unit)
+    /** Vuelve a dibujar todo con los colores nuevos. */
+    fun repintar()
 }
 
 private val ES = Locale("es", "MX")
@@ -79,7 +83,7 @@ class VelocidadSeccion(c: Context, casa: Anfitrion) : Pagina(c, "Velocidad") {
             addView(context.renglon("Ping mientras descargas", mseg(r.conCarga), colorPing(r.conCarga)))
             addView(context.renglon("Servidor", r.servidor)); if (r.proveedor.isNotEmpty()) addView(context.renglon("Tu internet", r.proveedor))
         }, medidas(TODO, JUSTO, arriba = dp(10)))
-        fun alcanza(n: String, si: Boolean) = context.renglon(n, if (si) "Sí" else "Justo o no", if (si) Color.VERDE else Color.AMBAR)
+        fun alcanza(n: String, si: Boolean) = context.renglon(n, if (si) "Sí" else "Justo o no", if (si) Color.BIEN else Color.AMBAR)
         resultado.addView(context.tarjeta {
             addView(context.texto("Para qué te alcanza", 15f, Color.TEXTO, true).apply { setPadding(dp(18), dp(8), dp(18), dp(4)) })
             addView(alcanza("Video en 4K", r.bajada >= 25)); addView(alcanza("Videollamadas", r.bajada >= 4 && r.subida >= 3 && r.ping < 200)); addView(alcanza("Juegos en línea", r.ping < 90 && r.variacion < 25 && r.bajada >= 3)); addView(alcanza("Subir videos", r.subida >= 10))
@@ -143,7 +147,7 @@ class CanalesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Canal
         fun sec(s: String) = context.texto(s, 16f, Color.TEXTO, true)
         tabla.addView(sec("Qué tan ocupado está cada canal"), medidas(TODO, JUSTO, arriba = dp(24), abajo = dp(10), izq = dp(4)))
         tabla.addView(context.tarjeta { setPadding(dp(18), dp(10), dp(18), dp(10)); (if (cinco) canales else (1..13).toList()).forEach { k ->
-            val x = estorbo(l.filter { it !== yo }, k); val nivel = (x / 170f).coerceIn(.02f, 1f); val col = if (nivel < .3f) Color.VERDE else if (nivel < .65f) Color.AMBAR else Color.ROJO
+            val x = estorbo(l.filter { it !== yo }, k); val nivel = (x / 170f).coerceIn(.02f, 1f); val col = if (nivel < .3f) Color.BIEN else if (nivel < .65f) Color.AMBAR else Color.ROJO
             addView(context.fila { addView(context.texto("$k", 14f, if (k == yo?.canal) Color.VERDE else Color.TEXTO, k == yo?.canal).apply { fontFeatureSettings = "tnum" }, medidas(dp(34), JUSTO)); addView(View(context).apply { background = placa(col, dp(4).toFloat()) }, medidas(0, dp(8), nivel)); addView(View(context), medidas(0, dp(8), 1.02f - nivel)); addView(context.texto(if (k == yo?.canal) "el tuyo" else if (k == mejor) "el mejor" else "", 13f, Color.SUAVE).apply { gravity = Gravity.END }, medidas(dp(62), JUSTO)) }, medidas(TODO, dp(26)))
         } })
         lista.addView(sec("${l.size} puntos de acceso"), medidas(TODO, JUSTO, arriba = dp(24), abajo = dp(10), izq = dp(4)))

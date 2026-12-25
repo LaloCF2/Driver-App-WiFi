@@ -27,14 +27,20 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * Pinta [Escena3D] con OpenGL. Se gira con el dedo hacia los lados y con un toque da una vuelta;
+ * Pinta una [Escena] con OpenGL. Se gira con el dedo hacia los lados y con un toque da una vuelta;
  * deslizar hacia arriba o abajo sigue moviendo la pantalla. Todo lo de OpenGL pasa en su propio
  * hilo y solo mientras se ve. Si el equipo no puede, avisa con [alFallar] para regresar al plano.
  */
 @SuppressLint("ViewConstructor")
-class Vista3D(c: Context, private val alFallar: () -> Unit) : TextureView(c), TextureView.SurfaceTextureListener {
-    val estado = Estado3D()
-    private val escena = Escena3D(); private val hilo = HandlerThread("dibujo3d").apply { start() }; private val mano = Handler(hilo.looper)
+class Vista3D(c: Context, private val escena: Escena = Escena3D(), private val alFallar: () -> Unit) : TextureView(c), TextureView.SurfaceTextureListener {
+    val estado get() = (escena as Escena3D).estado
+    /** Dónde quedó cada rótulo en la pantalla: x, y y qué tan al frente está. Llega en el hilo del dibujo. */
+    class Punto(val r: Rotulo, val x: Float, val y: Float, val z: Float)
+    @Volatile var alRotular: ((List<Punto>) -> Unit)? = null
+    /** Un toque sin arrastrar. Si no hay quien lo atienda, el dibujo da una vuelta. */
+    var alTocar: ((Float, Float) -> Unit)? = null
+    fun vuelta() { mano.post { escena.vuelta() } }
+    private val hilo = HandlerThread("dibujo3d").apply { start() }; private val mano = Handler(hilo.looper)
     @Volatile private var visible = false; @Volatile private var enPantalla = true
 
     init { isOpaque = false; surfaceTextureListener = this; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
@@ -52,7 +58,7 @@ class Vista3D(c: Context, private val alFallar: () -> Unit) : TextureView(c), Te
                 if (abs(e.x - x0) > margen || abs(e.y - y0) > margen) quieto = false
                 if (gira) { val dx = (e.x - ux) * k; val dy = (e.y - uy) * k; val dt = (e.eventTime - ut).coerceAtLeast(1) / 1000f; ux = e.x; uy = e.y; ut = e.eventTime; mano.post { escena.arrastrar(dx, dy, dt) } }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { if (gira) mano.post { escena.soltar() } else if (quieto && e.actionMasked == MotionEvent.ACTION_UP) mano.post { escena.vuelta() }; gira = false }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { if (gira) mano.post { escena.soltar() } else if (quieto && e.actionMasked == MotionEvent.ACTION_UP) alTocar?.invoke(e.x, e.y) ?: vuelta(); gira = false }
         }
         return true
     }
@@ -74,7 +80,7 @@ class Vista3D(c: Context, private val alFallar: () -> Unit) : TextureView(c), Te
         // En reposo basta con la mitad de los cuadros, y fuera de la vista con uno de cada tanto
         if (salta > 0) { salta--; seguir(); return@FrameCallback }
         val dt = if (antes == 0L) .016f else ((t - antes) / 1e9f).coerceIn(.001f, .06f); antes = t; val sinAnimar = !ValueAnimator.areAnimatorsEnabled()
-        val vivo = escena.avanzar(dt, estado, sinAnimar); if (!gl.pintar(escena.piezas(estado))) { gl.cerrar(); post { alFallar() }; return@FrameCallback }
+        val vivo = escena.avanzar(dt, sinAnimar); alRotular?.invoke(escena.rotulos().map { gl.donde(it) }); if (!gl.pintar(escena.piezas())) { gl.cerrar(); post { alFallar() }; return@FrameCallback }
         salta = if (!enPantalla) 20 else if (vivo) 0 else 1
         seguir()
     }
@@ -82,7 +88,7 @@ class Vista3D(c: Context, private val alFallar: () -> Unit) : TextureView(c), Te
     private val gl = Pintor()
     private inner class Pintor {
         private var d: EGLDisplay = EGL14.EGL_NO_DISPLAY; private var cx: EGLContext = EGL14.EGL_NO_CONTEXT; private var su: EGLSurface = EGL14.EGL_NO_SURFACE
-        private var prog = 0; private var uM = 0; private var uV = 0; private var uO = 0; private var uC = 0; private var uQ = 0; private var uE = 0; private var buf = IntArray(0); private var cuantos = IntArray(0)
+        private var prog = 0; private var uM = 0; private var uV = 0; private var uO = 0; private var uC = 0; private var uA = 0; private var uQ = 0; private var uE = 0; private var buf = IntArray(0); private var cuantos = IntArray(0)
         @Volatile var ancho = 1; @Volatile var alto = 1; var lista = false; private set
 
         fun abrir(s: SurfaceTexture, w: Int, h: Int): Boolean = runCatching {
@@ -102,7 +108,7 @@ class Vista3D(c: Context, private val alFallar: () -> Unit) : TextureView(c), Te
             listOf("aP", "aN", "aU").forEachIndexed { i, n -> GLES20.glBindAttribLocation(prog, i, n); GLES20.glEnableVertexAttribArray(i) }
             GLES20.glLinkProgram(prog); val r = IntArray(1); GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, r, 0); check(r[0] != 0) { "programa: ${GLES20.glGetProgramInfoLog(prog)}" }; GLES20.glUseProgram(prog)
             fun u(n: String) = GLES20.glGetUniformLocation(prog, n)
-            uM = u("uM"); uV = u("uV"); uO = u("uO"); uC = u("uC"); uQ = u("uQ"); uE = u("uE")
+            uM = u("uM"); uV = u("uV"); uO = u("uO"); uC = u("uC"); uA = u("uA"); uQ = u("uQ"); uE = u("uE")
             val m = escena.mallas; buf = IntArray(m.size * 2); cuantos = IntArray(m.size) { m[it].i.size }; GLES20.glGenBuffers(buf.size, buf, 0)
             m.forEachIndexed { k, x ->
                 GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buf[k * 2]); GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, x.v.size * 4, ByteBuffer.allocateDirect(x.v.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(x.v).apply { position(0) }, GLES20.GL_STATIC_DRAW)
@@ -117,11 +123,14 @@ class Vista3D(c: Context, private val alFallar: () -> Unit) : TextureView(c), Te
             // Misma escala que el dibujo plano: 300 x 272 unidades en el plano del centro
             val f = min(ancho / 300f, alto / 272f); val lejos = 620f; val a = 200f; val b = 1200f; vista.fill(0f)
             vista[0] = lejos / (ancho / f / 2); vista[5] = lejos / (alto / f / 2); vista[10] = -(b + a) / (b - a); vista[11] = -1f; vista[14] = (b + a) / (b - a) * lejos - 2 * b * a / (b - a); vista[15] = lejos
-            GLES20.glUniformMatrix4fv(uV, 1, false, vista, 0); GLES20.glUniform3f(uO, 0f, 0f, lejos)
-            for (p in l) if (p.tipo != 1 && p.tipo != 2 && p.alfa > .01f) una(p)
-            GLES20.glDepthMask(false); for (p in l) if ((p.tipo == 1 || p.tipo == 2) && p.alfa > .004f) una(p)
+            GLES20.glUniformMatrix4fv(uV, 1, false, vista, 0); GLES20.glUniform3f(uO, 0f, 0f, lejos); Acento.color.let { GLES20.glUniform3f(uA, lineal[it shr 16 and 255], lineal[it shr 8 and 255], lineal[it and 255]) }
+            for (p in l) if (!capa(p) && p.alfa > .01f) una(p)
+            GLES20.glDepthMask(false); for (p in l) if (capa(p) && p.alfa > .004f) una(p)
             return EGL14.eglSwapBuffers(d, su) || EGL14.eglGetError() != EGL14.EGL_CONTEXT_LOST
         }
+        /** Lo que se transparenta va al final y no tapa. */
+        private fun capa(p: Pieza) = p.tipo == 1 || p.tipo == 2 || p.tipo == 4
+        fun donde(r: Rotulo): Punto { val f = min(ancho / 300f, alto / 272f); val k = f * 620f / (620f - r.z); return Punto(r, ancho / 2f + r.x * k, alto / 2f - r.y * k, r.z) }
         private fun una(p: Pieza) {
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buf[p.malla * 2]); GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buf[p.malla * 2 + 1])
             GLES20.glVertexAttribPointer(0, 3, GLES20.GL_FLOAT, false, 32, 0); GLES20.glVertexAttribPointer(1, 3, GLES20.GL_FLOAT, false, 32, 12); GLES20.glVertexAttribPointer(2, 2, GLES20.GL_FLOAT, false, 32, 24)

@@ -82,7 +82,7 @@ class PruebaVelocidad(private val fijo: Servidor?, private val red: String, priv
             val s = fijo ?: Servidores.cercanos().firstOrNull() ?: throw java.io.IOException("ningún servidor contestó")
             aviso(Etapa.PING, 0f, 0f)
             val prov = runCatching { proveedor(s) }.getOrDefault("")
-            val v = pings(s, 12); if (v.isEmpty()) throw java.io.IOException("el servidor no contestó")
+            val v = pings(s, 20); if (v.isEmpty()) throw java.io.IOException("el servidor no contestó")
             val ping = v.sorted()[v.size / 2]; val vari = v.zipWithNext { a, b -> abs(a - b) }.average().toFloat().let { if (it.isNaN()) 0f else it }
             val carga = java.util.Collections.synchronizedList(mutableListOf<Float>())
             val baja = medir(Etapa.BAJADA, 6, s, carga); val sube = if (sigue) medir(Etapa.SUBIDA, 4, s, carga) else 0f
@@ -128,14 +128,14 @@ class PruebaVelocidad(private val fijo: Servidor?, private val red: String, priv
         val otro = thread(name = "pingcarga") { Thread.sleep(2500); while (vivo.get() && sigue) { carga += pings(s, 1); Thread.sleep(250) } }
         // Al subir, lo que la app ya escribió puede seguir esperando en el teléfono: cuenta lo que de verdad salió
         fun cuenta(): Long = if (e == Etapa.SUBIDA) TrafficStats.getUidTxBytes(uid).let { if (it > 0) it else propios.get() } else propios.get()
-        val t0 = SystemClock.elapsedRealtime(); var ta = t0; var ba = cuenta(); var tb = 0L; var b0 = 0L; var suave = 0f
+        val t0 = SystemClock.elapsedRealtime(); var ta = t0; var ba = cuenta(); var tb = 0L; var b0 = 0L; var suave = 0f; val tramos = ArrayList<Float>()
         while (sigue && SystemClock.elapsedRealtime() < fin) {
             Thread.sleep(200); val t = SystemClock.elapsedRealtime(); val b = cuenta()
             val x = (b - ba) * 8f / 1000f / (t - ta).coerceAtLeast(1); ta = t; ba = b; suave = if (suave == 0f) x else suave * .7f + x * .3f
-            if (tb == 0L && t - t0 > 2500) { tb = t; b0 = b }
+            if (tb > 0) tramos += x; if (tb == 0L && t - t0 > 2500) { tb = t; b0 = b }
             aviso(e, if (tb > 0 && t > tb + 1500) (b - b0) * 8f / 1000f / (t - tb) * .5f + suave * .5f else suave, (t - t0) / dura.toFloat())
         }
-        vivo.set(false); val r = if (tb == 0L || ta <= tb) suave else (ba - b0) * 8f / 1000f / (ta - tb)
+        vivo.set(false); val r = if (tramos.size >= 12) Medir.parejo(tramos) else if (tb == 0L || ta <= tb) suave else (ba - b0) * 8f / 1000f / (ta - tb)
         h.forEach { it.join(1500) }; otro.join(1500); return r
     }
 

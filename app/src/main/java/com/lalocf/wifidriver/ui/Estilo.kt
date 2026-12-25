@@ -15,19 +15,44 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.lalocf.wifidriver.motor.Mem
 
-/** Colores sacados del propio adaptador: plástico negro mate y letras verdes. */
+/**
+ * Colores sacados del propio adaptador: plástico negro mate y letras verdes. [Tema] puede cambiar los
+ * primeros; VERDE es el color de acento, sea cual sea. BIEN siempre es verde: quiere decir "va bien".
+ */
 object Color {
-    const val FONDO = 0xFF0C0E0D.toInt()
-    const val PIEZA = 0xFF171A18.toInt()
-    const val PIEZA_ALTA = 0xFF212623.toInt()
-    const val LINEA = 0xFF2C332F.toInt()
-    const val VERDE = 0xFF39D353.toInt()
-    const val VERDE_TINTA = 0xFF04210A.toInt()
+    var FONDO = 0xFF0C0E0D.toInt(); private set
+    var PIEZA = 0xFF171A18.toInt(); private set
+    var PIEZA_ALTA = 0xFF212623.toInt(); private set
+    var LINEA = 0xFF2C332F.toInt(); private set
+    var VERDE = 0xFF39D353.toInt(); private set
+    var VERDE_TINTA = 0xFF04210A.toInt(); private set
+    const val BIEN = 0xFF39D353.toInt()
+    fun poner(acento: Int, tinta: Int, negro: Boolean) {
+        VERDE = acento; VERDE_TINTA = tinta
+        FONDO = if (negro) 0xFF000000.toInt() else 0xFF0C0E0D.toInt(); PIEZA = if (negro) 0xFF0E100F.toInt() else 0xFF171A18.toInt(); PIEZA_ALTA = if (negro) 0xFF1A1E1C.toInt() else 0xFF212623.toInt(); LINEA = if (negro) 0xFF262C29.toInt() else 0xFF2C332F.toInt()
+    }
     const val TEXTO = 0xFFEDF3EE.toInt()
     const val SUAVE = 0xFFA3AFA6.toInt()
     const val AMBAR = 0xFFF5B83D.toInt()
     const val ROJO = 0xFFFF7A6B.toInt()
+}
+
+/** El color y el fondo que escogió la persona. */
+object Tema {
+    val acentos = listOf("Verde" to 0xFF39D353.toInt(), "Azul" to 0xFF4DA3FF.toInt(), "Turquesa" to 0xFF2FD8C4.toInt(), "Morado" to 0xFFB18CFF.toInt(), "Rosa" to 0xFFFF7EB6.toInt(), "Blanco" to 0xFFE8EFEA.toInt())
+    var negro get() = Mem.b("temaNegro", false); set(v) { Mem.pon("temaNegro", v); aplicar() }
+    var color get() = Mem.n("temaColor", acentos[0].second); set(v) { Mem.pon("temaColor", v); aplicar() }
+    fun deMatiz(h: Float) = android.graphics.Color.HSVToColor(floatArrayOf(h, .62f, .97f))
+    fun matiz() = FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) }[0]
+    fun aplicar() {
+        val x = FloatArray(3); android.graphics.Color.colorToHSV(color, x)
+        Color.poner(color, if (color == acentos[0].second) 0xFF04210A.toInt() else android.graphics.Color.HSVToColor(floatArrayOf(x[0], minOf(x[1] * 1.4f, .9f), .15f)), negro)
+        // Bajada y subida siempre se distinguen: si el acento ya es azul, la subida va en ámbar
+        PALETA[0] = if (x[1] > .3f && x[0] in 165f..250f) 0xFFF5B83D.toInt() else 0xFF6FB7FF.toInt()
+        Acento.color = color and 0xFFFFFF; Acento.otro = PALETA[0] and 0xFFFFFF
+    }
 }
 
 fun Context.dp(v: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt()

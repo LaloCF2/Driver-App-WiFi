@@ -4,6 +4,7 @@
 #include "filtro.h"
 #include "log.h"
 #include "net.h"
+#include "suma.h"
 #include "usbfs.h"
 #ifdef SIMULADOR
 #include "simulador.h"
@@ -24,7 +25,7 @@ static int simulated;
 #include <unistd.h>
 
 static JavaVM *vm; static jobject cb; static AAssetManager *am; static jobject am_ref;
-static jmethodID m_log, m_state, m_progress, m_scan, m_ip, m_owner;
+static jmethodID m_log, m_state, m_progress, m_scan, m_ip, m_ip6, m_owner, m_socket;
 static pthread_key_t key; static pthread_once_t once = PTHREAD_ONCE_INIT;
 static pthread_mutex_t life = PTHREAD_MUTEX_INITIALIZER, tun_mx = PTHREAD_MUTEX_INITIALIZER;
 static int tun = -1, wake = -1; static pthread_t tun_th;
@@ -58,9 +59,20 @@ static void on_state(void *x, int st, int code, const char *d) { (void)x; JNIEnv
 static void on_progress(void *x, int s, int t, const char *w) { (void)x; JNIEnv *e = env(); if (!e) return; jstring j = str(e, w); (*e)->CallVoidMethod(e, cb, m_progress, s, t, j); done(e); (*e)->DeleteLocalRef(e, j); }
 static void on_scan(void *x, const char *l) { (void)x; JNIEnv *e = env(); if (!e) return; jstring j = str(e, l); (*e)->CallVoidMethod(e, cb, m_scan, j); done(e); (*e)->DeleteLocalRef(e, j); }
 static void on_ip(void *x, const struct drv_ip *i) { (void)x; JNIEnv *e = env(); if (!e) return; (*e)->CallVoidMethod(e, cb, m_ip, (jint)i->ip, i->prefix, (jint)i->gw, (jint)i->dns1, (jint)i->dns2, i->mtu); done(e); }
-static int owner(int proto, uint32_t sip, int sp, uint32_t dip, int dp) { JNIEnv *e = env(); if (!e || !cb) return -1; int u = (*e)->CallIntMethod(e, cb, m_owner, proto, (jint)sip, sp, (jint)dip, dp); if ((*e)->ExceptionCheck(e)) { done(e); u = -1; } return u; }
+static jbyteArray bytes(JNIEnv *e, const uint8_t *p, size_t n) { jbyteArray a = (*e)->NewByteArray(e, (jsize)n); if (a) (*e)->SetByteArrayRegion(e, a, 0, (jsize)n, (const jbyte *)p); return a; }
+static void on_ip6(void *x, const struct drv_ip6 *i) {
+    (void)x; JNIEnv *e = env(); if (!e) return; jbyteArray a = bytes(e, i->addr, 16), d = bytes(e, i->dns[0], (size_t)i->n_dns * 16); (*e)->CallVoidMethod(e, cb, m_ip6, a, i->prefix, d, i->mtu); done(e); (*e)->DeleteLocalRef(e, a); (*e)->DeleteLocalRef(e, d);
+}
+static int owner(int proto, int l, const uint8_t *sip, int sp, const uint8_t *dip, int dp) {
+    JNIEnv *e = env(); if (!e || !cb) return -1;
+    jbyteArray a = bytes(e, sip, (size_t)l), b = bytes(e, dip, (size_t)l); int u = (*e)->CallIntMethod(e, cb, m_owner, proto, a, sp, b, dp); if ((*e)->ExceptionCheck(e)) { done(e); u = -1; } (*e)->DeleteLocalRef(e, a); (*e)->DeleteLocalRef(e, b); return u;
+}
+/* Socket para el otro internet: Android lo saca de la VPN y lo amarra a esa red */
+static int prepare(int fd) { JNIEnv *e = env(); if (!e || !cb) return -1; bool ok = (*e)->CallBooleanMethod(e, cb, m_socket, fd); if ((*e)->ExceptionCheck(e)) { done(e); ok = false; } return ok ? 0 : -1; }
 static void to_apps(const uint8_t *p, size_t n) { pthread_mutex_lock(&tun_mx); if (tun >= 0) { ssize_t r = write(tun, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
 static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; if (filtro_entra(p, n)) to_apps(p, n); }
+
+static void shared(const uint8_t *p, size_t n) { filtro_anota(p, n); to_apps(p, n); }
 
 /* Lee todo lo que las apps tengan listo y lo manda en lote, sin los acuses que ya no hacen falta */
 enum { LOTE = 32 };
@@ -80,7 +92,7 @@ static void *tun_loop(void *x) {
             for (int turn = first ? 0 : 1; turn < 2; turn++) for (int i = 0; i < k; i++) {      /* con prioridad, los juegos salen antes del lote */
                 if (v[i].skip || (!turn && !is_urgent(v[i].p, v[i].n))) continue;
                 uint8_t resp[FILTRO_RESP]; size_t rn;
-                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) drv_send_ip(v[i].p, v[i].n); else if (rn) to_apps(resp, rn);
+                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) { if (!suma_sale(v[i].p, v[i].n, filtro_escogida(v[i].p, v[i].n))) drv_send_ip(v[i].p, v[i].n); } else if (rn) to_apps(resp, rn);
                 v[i].skip = true;
             }
             if (!k && (n == 0 || (err != EAGAIN && err != EINTR))) break;
@@ -93,7 +105,8 @@ static void set_tun(int f) {       /* con life */
         uint64_t one = 1; ssize_t r = write(wake, &one, 8); (void)r; pthread_join(tun_th, NULL);
         pthread_mutex_lock(&tun_mx); close(tun); tun = -1; pthread_mutex_unlock(&tun_mx); close(wake); wake = -1;
     }
-    if (f < 0) return;
+    if (f < 0) { suma_parar(); return; }
+    static const struct suma_ops so = {shared, drv_send_ip, prepare}; suma_iniciar(&so);
     fcntl(f, F_SETFL, fcntl(f, F_GETFL) | O_NONBLOCK); wake = eventfd(0, EFD_CLOEXEC);
     pthread_mutex_lock(&tun_mx); tun = f; pthread_mutex_unlock(&tun_mx);
     if (pthread_create(&tun_th, NULL, tun_loop, (void *)(intptr_t)f)) { close(f); tun = -1; close(wake); wake = -1; }
@@ -108,8 +121,8 @@ JNIEXPORT jint F(nativeStart)(JNIEnv *e, jobject self, jint fd, jint in_data, ji
         jclass k = (*e)->GetObjectClass(e, self); cb = (*e)->NewGlobalRef(e, self); am_ref = (*e)->NewGlobalRef(e, assets); am = AAssetManager_fromJava(e, am_ref);
         m_log = (*e)->GetMethodID(e, k, "onLog", "(ILjava/lang/String;)V"); m_state = (*e)->GetMethodID(e, k, "onState", "(IILjava/lang/String;)V");
         m_progress = (*e)->GetMethodID(e, k, "onProgress", "(IILjava/lang/String;)V"); m_scan = (*e)->GetMethodID(e, k, "onScan", "(Ljava/lang/String;)V");
-        m_ip = (*e)->GetMethodID(e, k, "onIp", "(IIIIII)V"); m_owner = (*e)->GetMethodID(e, k, "onOwner", "(IIIII)I"); filtro_iniciar(owner);
-        struct drv_ops o = {NULL, usbfs_tx, asset, on_log, on_state, on_progress, on_scan, on_ip, on_packet}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg};
+        m_ip = (*e)->GetMethodID(e, k, "onIp", "(IIIIII)V"); m_owner = (*e)->GetMethodID(e, k, "onOwner", "(I[BI[BI)I"); m_ip6 = (*e)->GetMethodID(e, k, "onIp6", "([BI[BI)V"); m_socket = (*e)->GetMethodID(e, k, "onSocket", "(I)Z"); filtro_iniciar(owner);
+        struct drv_ops o = {NULL, usbfs_tx, asset, on_log, on_state, on_progress, on_scan, on_ip, on_ip6, on_packet}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg};
         
 #ifdef SIMULADOR
         simulated = in_data < 0; if (simulated) { o.usb_tx = sim_tx; r = sim_start(fd); if (!r && (r = drv_start(&o, dw))) sim_stop(); } else
@@ -147,8 +160,8 @@ JNIEXPORT jint F(nativeReboot)(JNIEnv *e, jobject self, jint fd, jint in_data, j
 }
 JNIEXPORT jint F(nativeResetUsb)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; return usbfs_reset(fd); }
 JNIEXPORT void F(nativeOptions)(JNIEnv *e, jobject self, jintArray v, jbyteArray bssid) {
-    (void)self; jint o[7] = {0}; struct drv_opts d = {0}; (*e)->GetIntArrayRegion(e, v, 0, 7, o); (*e)->GetByteArrayRegion(e, bssid, 0, 6, (jbyte *)d.bssid);
-    d.band = o[0]; d.only20 = o[1]; d.max_gen = o[2]; d.power_cut = o[3]; d.random_mac = o[4]; d.power_save = o[5]; d.priority = o[6];
+    (void)self; jint o[8] = {0}; struct drv_opts d = {0}; (*e)->GetIntArrayRegion(e, v, 0, 8, o); (*e)->GetByteArrayRegion(e, bssid, 0, 6, (jbyte *)d.bssid);
+    d.band = o[0]; d.only20 = o[1]; d.max_gen = o[2]; d.power_cut = o[3]; d.random_mac = o[4]; d.power_save = o[5]; d.priority = o[6]; d.ipv6 = o[7];
     first = d.priority; usbfs_depth(d.priority ? 24 : 1000); drv_set_opts(&d);
 }
 JNIEXPORT void F(nativeWatch)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; drv_watch_link(on); }
@@ -161,7 +174,7 @@ static char *text(JNIEnv *e, jbyteArray a, size_t *n) { *n = (size_t)(*e)->GetAr
 JNIEXPORT void F(nativeFilter)(JNIEnv *e, jobject self, jboolean ads, jboolean plain_dns, jboolean no_quic, jint slow_kbps, jint uid) {
     (void)e; (void)self; struct filtro_opts o = {ads, plain_dns, no_quic, slow_kbps, uid}; filtro_opciones(&o);
 }
-JNIEXPORT jint F(nativeList)(JNIEnv *e, jobject self, jbyteArray a) { (void)self; size_t n; char *b = text(e, a, &n); if (!b) return 0; int k = filtro_lista(b, n); free(b); return k; }
+JNIEXPORT jint F(nativeList)(JNIEnv *e, jobject self, jint which, jbyteArray a) { (void)self; size_t n; char *b = text(e, a, &n); if (!b) return 0; int k = filtro_lista(which, b, n); free(b); return k; }
 JNIEXPORT void F(nativeExceptions)(JNIEnv *e, jobject self, jbyteArray ok, jbyteArray bad) { (void)self; size_t n; char *a = text(e, ok, &n), *b = text(e, bad, &n); if (a && b) filtro_excepciones(a, b); free(a); free(b); }
 JNIEXPORT void F(nativeRules)(JNIEnv *e, jobject self, jintArray uid, jintArray mode) {
     (void)self; int u[128], m[128]; jsize n = (*e)->GetArrayLength(e, uid); if (n > 128) n = 128; if ((*e)->GetArrayLength(e, mode) < n) return;
@@ -171,3 +184,23 @@ JNIEXPORT jint F(nativeCut)(JNIEnv *e, jobject self, jint uid) { (void)e; (void)
 JNIEXPORT jlongArray F(nativeApps)(JNIEnv *e, jobject self) { (void)self; int64_t v[256 * FILTRO_CAMPOS]; int k = filtro_apps(v, 256) * FILTRO_CAMPOS; jlongArray a = (*e)->NewLongArray(e, k); if (a) (*e)->SetLongArrayRegion(e, a, 0, k, (const jlong *)v); return a; }
 JNIEXPORT jlongArray F(nativeFilterStats)(JNIEnv *e, jobject self) { (void)self; int64_t v[4]; filtro_cuentas(v); jlongArray a = (*e)->NewLongArray(e, 4); if (a) (*e)->SetLongArrayRegion(e, a, 0, 4, (const jlong *)v); return a; }
 JNIEXPORT jstring F(nativeBlocked)(JNIEnv *e, jobject self) { (void)self; char b[12000]; filtro_bloqueados(b, sizeof b); return str(e, b); }
+JNIEXPORT jstring F(nativeDests)(JNIEnv *e, jobject self, jint uid) { (void)self; char b[12000]; filtro_destinos(uid, b, sizeof b); return str(e, b); }
+static int ints(JNIEnv *e, jintArray a, int v[64]) { jsize n = (*e)->GetArrayLength(e, a); if (n > 64) n = 64; (*e)->GetIntArrayRegion(e, a, 0, n, v); return n; }
+JNIEXPORT void F(nativeGame)(JNIEnv *e, jobject self, jintArray uid, jint kbps) { (void)self; int v[64], n = ints(e, uid, v); filtro_juego(v, n, kbps); }
+JNIEXPORT void F(nativeShape)(JNIEnv *e, jobject self, jint down, jint up) { (void)e; (void)self; filtro_fila(down, up); }
+JNIEXPORT void F(nativeShare)(JNIEnv *e, jobject self, jintArray uid, jint adapter, jint phone) { (void)self; int v[64], n = ints(e, uid, v); filtro_suma(v, n); suma_pesos(adapter, phone); }
+JNIEXPORT jlongArray F(nativeShareStats)(JNIEnv *e, jobject self) { (void)self; int64_t v[5]; suma_cuentas(v); jlongArray a = (*e)->NewLongArray(e, 5); if (a) (*e)->SetLongArrayRegion(e, a, 0, 5, (const jlong *)v); return a; }
+JNIEXPORT void F(nativePeek)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_peek(); }
+JNIEXPORT void F(nativeRejoin)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_rejoin(); }
+JNIEXPORT void F(nativeCool)(JNIEnv *e, jobject self, jint db) { (void)e; (void)self; drv_cool(db); }
+/* Para el filtro sin adaptador: null, que pase; con bytes, la respuesta; vacio, se tira */
+JNIEXPORT jbyteArray F(nativeCheck)(JNIEnv *e, jobject self, jbyteArray p, jint n) {
+    (void)self; uint8_t b[2048], r[FILTRO_RESP]; size_t rn; if (n < 1 || n > (jint)sizeof b) return NULL;
+    (*e)->GetByteArrayRegion(e, p, 0, n, (jbyte *)b); return filtro_sale(b, (size_t)n, r, &rn) ? NULL : bytes(e, r, rn);
+}
+/* Respuesta de un DNS con su cabecera IP, para la app que hizo la pregunta q */
+JNIEXPORT jbyteArray F(nativeAnswer)(JNIEnv *e, jobject self, jbyteArray q, jint qn, jbyteArray d, jint dn) {
+    (void)self; uint8_t b[2048], o[2048]; if (qn < 28 || qn > (jint)sizeof b || dn < 12 || dn > 1900) return NULL;
+    (*e)->GetByteArrayRegion(e, q, 0, qn, (jbyte *)b); (*e)->GetByteArrayRegion(e, d, 0, dn, (jbyte *)o + 48); size_t n = dns_vuelta(b, (size_t)qn, o, (size_t)dn); if (!n) return NULL;
+    filtro_entra(o, n); return bytes(e, o, n);
+}

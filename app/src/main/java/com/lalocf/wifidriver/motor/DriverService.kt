@@ -83,15 +83,17 @@ class DriverService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this)
+        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this)
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).apply {
             createNotificationChannel(NotificationChannel(CANAL, "Adaptador en uso", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            createNotificationChannel(NotificationChannel(VIGILADOS, "Equipos que vigilas", NotificationManager.IMPORTANCE_DEFAULT))
             createNotificationChannel(NotificationChannel(INTRUSOS, "Equipos nuevos en la red", NotificationManager.IMPORTANCE_DEFAULT))
         }
         Motor.escuchar(alCambiar)
         Motor.alCambiarRed = { tunel(it) }
+        Motor.alCambiarRed6 = { if (activa != null) { Medico.nueva(); rehacerTunel() } }
         Motor.alApagarse = { seApago() }
     }
 
@@ -149,21 +151,28 @@ class DriverService : VpnService() {
 
     private fun fallo() = Motor.enPrincipal { Motor.estado.fase = Fase.APAGADO; Motor.estado.codigo = 1; seApago(); Motor.avisar() }
 
-    private fun tunel(ip: Ip?) {
+    val conTunel get() = activa != null
+    fun refrescarAviso() = notificar()
+    private fun tunel(ip: Ip?, misma: Boolean = false) {
         if (ip != null && ip.igual(activa)) { probarInternet(); return }
         activa = ip
         if (ip == null) {
             despierto?.let { if (it.isHeld) it.release() }; despierto = null
-            Motor.trabajo.execute { Motor.tunel(-1) }
+            Motor.trabajo.execute { Motor.tunel(-1) }; Suma.parar(); Fila.parar()
+            mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 1500)
             return
         }
+        if (!misma) Medico.nueva()
+        FiltroService.soltar(); val seis = Motor.estado.ip6?.takeIf { Ajustes.ipv6 && !Medico.sin6 }
         val fd = runCatching {
-            Builder().setSession("WiFi Driver").setMtu(if (Ajustes.mtu > 0) minOf(Ajustes.mtu, 1500) else ip.mtu)
+            Builder().setSession("WiFi Driver").setMtu((if (Ajustes.mtu > 0) minOf(Ajustes.mtu, 1500) else ip.mtu).let { m -> if (seis != null) minOf(m, seis.mtu).coerceAtLeast(1280) else m })
                 .addAddress(direccion(ip.direccion), ip.prefijo)
                 .addRoute("0.0.0.0", 0)
                 .apply {
-                    val propios = Ajustes.dnsElegidos(); val dns = listOf(ip.dns1, ip.dns2).filter { it != 0 }
+                    if (seis != null) { addAddress(seis.direccion, seis.prefijo); addRoute("::", 0) }
+                    val propios = Medico.dnsPrestado?.let { listOf(it) } ?: Ajustes.dnsElegidos(); val dns = listOf(ip.dns1, ip.dns2).filter { it != 0 }
                     if (propios.isNotEmpty()) propios.forEach { addDnsServer(it) } else if (dns.isEmpty()) addDnsServer("1.1.1.1") else dns.forEach { addDnsServer(direccion(it)) }
+                    if (propios.isEmpty() && seis != null) seis.dns.take(1).forEach { d -> runCatching { addDnsServer(d) } }
                     Ajustes.fuera.forEach { runCatching { addDisallowedApplication(it) } }
                     if (Build.VERSION.SDK_INT >= 29) setMetered(false)
                 }
@@ -187,15 +196,17 @@ class DriverService : VpnService() {
         mano.removeCallbacks(segundero); mano.post(segundero)
         Cortes.empezar(); mano.removeCallbacks(vigia); mano.postDelayed(vigia, 60_000)
         mano.removeCallbacks(ronda); mano.postDelayed(ronda, 40_000)
+        if (seis != null) Medico.revisar6()
+        Suma.aplicar(); Horarios.revisar(); Fila.revisar()
     }
 
     /** Cambió el DNS, el MTU o las apps: se hace de nuevo la VPN y el Wi-Fi ni se entera. */
-    fun rehacerTunel() { val ip = activa ?: return; activa = null; tunel(ip) }
+    fun rehacerTunel() { val ip = activa ?: return; activa = null; tunel(ip, true) }
 
     /** Para que tomen efecto los ajustes que el chip solo lee al arrancar. */
     fun reiniciarPorAjustes() { reiniciosPedidos++; if (equipo != null || simulador > 0) { Motor.anotar("reinicio pedido desde Ajustes"); recuperar(); reinicios.clear() } }
 
-    private var mb = 0L; private var ms = 0L; private var mt = 0L; private var vuelta = 0
+    private var mb = 0L; private var ms = 0L; private var mt = 0L; private var vuelta = 0; private var latidos = 0
     private val segundero = object : Runnable {
         override fun run() {
             if (activa == null) { mt = 0; Consumo.cerrar(); return }
@@ -204,7 +215,8 @@ class DriverService : VpnService() {
                 val d = (t - mt).coerceAtLeast(1); e.bajadaPs = (e.bajada - mb) * 1000 / d; e.subidaPs = (e.subida - ms) * 1000 / d; Consumo.sumar(e.bajada - mb, e.subida - ms)
                 Historial.bajada.mas(e.bajadaPs * 8 / 1e6f); Historial.subida.mas(e.subidaPs * 8 / 1e6f); Historial.senal.mas(if (e.senal < 0) e.senal.toFloat() else Float.NaN); Historial.enlace.mas(e.mbps.toFloat())
             }
-            mb = e.bajada; ms = e.subida; mt = t
+            mb = e.bajada; ms = e.subida; mt = t; latidos++
+            Capacidad.ver(e.bajadaPs, e.subidaPs); Juego.segundo(); Suma.segundo(); if (latidos % 10 == 0) { Calor.revisar(); Horarios.revisar(); Fila.revisar() }
             if (Ajustes.velocidadEnAviso && ++vuelta % 2 == 0 && getSystemService(PowerManager::class.java).isInteractive) notificar()
             mano.postDelayed(this, 1000)
         }
@@ -267,20 +279,26 @@ class DriverService : VpnService() {
         try { con.claimInterface(e.interfaz, true); Motor.anotar("reinicio del adaptador: ${f(con, e)}") } finally { con.close() }
     }
 
-    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar() }
+    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar(); Suma.parar(); Fila.parar(); Calor.olvidar(); mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 2500) }
 
     /** Guardián: cada rato mira quién hay en la red y avisa si aparece un equipo que no se había visto. */
     private val ronda = object : Runnable {
         override fun run() {
             if (activa == null) return
-            if (Ajustes.avisarEquipos) Motor.trabajo.execute {
+            if (Ajustes.avisarEquipos && !Afinador.corriendo) Motor.trabajo.execute {
                 val macs = Motor.equipos().lineSequence().filter { '|' in it }.map { it.substringAfter('|') }.toList()
                 Motor.enPrincipal { if (activa != null) Guardian.revisar(Motor.estado.red, macs).let { if (it.isNotEmpty()) avisarIntrusos(it) } }
             }
             mano.postDelayed(this, 300_000)
         }
     }
+    private var nAviso = 100
+    private fun avisarVigilado(titulo: String, texto: String) {
+        if (Perfil.callado) return
+        getSystemService(NotificationManager::class.java).notify(nAviso++ % 20 + 100, Notification.Builder(this, VIGILADOS).setSmallIcon(R.drawable.ic_equipos).setContentTitle(titulo).setContentText(texto).setAutoCancel(true).setContentIntent(abrirApp()).setColor(com.lalocf.wifidriver.ui.Color.VERDE).build())
+    }
     private fun avisarIntrusos(nuevos: List<String>) {
+        if (Perfil.callado) return
         val titulo = if (nuevos.size == 1) "Un equipo nuevo se conectó a tu red" else "${nuevos.size} equipos nuevos se conectaron a tu red"
         val n = Notification.Builder(this, INTRUSOS).setSmallIcon(R.drawable.ic_equipos).setContentTitle(titulo).setContentText("Toca para ver quién es").setAutoCancel(true).setContentIntent(abrirApp()).setColor(0xFFF5B83D.toInt()).build()
         getSystemService(NotificationManager::class.java).notify(2, n)
@@ -290,8 +308,8 @@ class DriverService : VpnService() {
     private val vigia = object : Runnable {
         override fun run() {
             val para = activa ?: return
-            thread(name = "vigia") { val ok = chequeo204(para); Motor.enPrincipal { if (activa === para) Cortes.reporte(ok) } }
-            mano.postDelayed(this, 60_000)
+            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar() }; Vigilados.revisar(::avisarVigilado) } } }
+            mano.postDelayed(this, if (Perfil.ligero) 120_000 else 60_000)
         }
     }
     private fun chequeo204(para: Ip): Boolean = runCatching {
@@ -375,7 +393,7 @@ class DriverService : VpnService() {
     override fun onDestroy() {
         Motor.dejar(alCambiar)
         unregisterReceiver(desconexion)
-        Motor.alCambiarRed = null; Motor.alApagarse = null; if (actual === this) actual = null
+        Motor.alCambiarRed = null; Motor.alCambiarRed6 = null; Motor.alApagarse = null; Motor.preparaSocket = null; Suma.parar(); Fila.parar(); val app = applicationContext; mano.postDelayed({ FiltroService.ajustar(app) }, 500); if (actual === this) actual = null
         super.onDestroy()
     }
 
@@ -385,7 +403,7 @@ class DriverService : VpnService() {
     private fun aviso(): Notification {
         val e = Motor.estado
         val texto = when (e.fase) {
-            Fase.EN_LINEA -> "Conectado a ${e.red}"
+            Fase.EN_LINEA -> Juego.nombre(this)?.let { "Jugando $it, lo demás cede" } ?: "Conectado a ${e.red}"
             Fase.CONECTANDO, Fase.VERIFICANDO, Fase.PIDIENDO_IP -> "Conectando a ${e.red}"
             Fase.PERDIDO -> "Volviendo a conectar a ${e.red}"
             Fase.CARGANDO, Fase.CAMBIANDO_MODO -> "Preparando el adaptador"
@@ -397,7 +415,7 @@ class DriverService : VpnService() {
         val parar = PendingIntent.getService(this, 1, Intent(this, DriverService::class.java).setAction(PARAR), PendingIntent.FLAG_IMMUTABLE)
         val datos = if (e.fase == Fase.EN_LINEA && Ajustes.velocidadEnAviso && mt > 0) "Bajada ${com.lalocf.wifidriver.ui.velocidad(e.bajadaPs)}  ·  Subida ${com.lalocf.wifidriver.ui.velocidad(e.subidaPs)}" else null
         return Notification.Builder(this, CANAL).setSmallIcon(R.drawable.ic_antena).setContentTitle(texto).setContentText(datos).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
-            .setContentIntent(abrirApp()).setColor(0xFF39D353.toInt())
+            .setContentIntent(abrirApp()).setColor(com.lalocf.wifidriver.ui.Color.VERDE).setSubText(if (Perfil.actual == Perfil.NORMAL) null else Perfil.nombres[Perfil.actual])
             .addAction(Notification.Action.Builder(null, "Apagar", parar).build()).build()
     }
 
@@ -406,6 +424,7 @@ class DriverService : VpnService() {
     companion object {
         const val CANAL = "driver"
         const val INTRUSOS = "intrusos"
+        const val VIGILADOS = "vigilados"
         const val PARAR = "parar"
         const val SIMULADOR = "simulador"
         const val SIN_VPN = 100

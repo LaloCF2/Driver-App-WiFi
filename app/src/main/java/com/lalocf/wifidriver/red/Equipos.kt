@@ -46,12 +46,13 @@ object Equipos {
         l.forEach { e -> if (!e.privada) e.marca = Marcas.de(c, e.mac) }
         avance(l, false)
         // Lo que los aparatos anuncian solos (Apple, Chromecast, impresoras, NAS…): una sola escucha para todos.
+        val otros = Executors.newSingleThreadExecutor(); val tv = otros.submit<Map<String, Pair<String?, String?>>> { runCatching { upnp() }.getOrDefault(emptyMap()) }; otros.shutdown()
         val anuncios = runCatching { mdns() }.getOrDefault(emptyMap())
-        anuncios.forEach { (ip, v) -> l.firstOrNull { it.ip == ip }?.let { it.mdns = it.mdns ?: v.first; it.modelo = it.modelo ?: v.second } }
+        listOf(anuncios, runCatching { tv.get(8, TimeUnit.SECONDS) }.getOrDefault(emptyMap())).forEach { x -> x.forEach { (ip, v) -> l.firstOrNull { it.ip == ip }?.let { it.mdns = it.mdns ?: v.first; it.modelo = it.modelo ?: v.second } } }
         avance(l, false)
         val ex = Executors.newFixedThreadPool(12)
         l.forEach { e -> ex.execute {
-            e.ms = runCatching { Eco(e.ip).use { it.medir(800) } }.getOrNull()
+            e.ms = Medir.ping(e.ip, 3, 60).mediana
             if (e.nombre == null) e.dns = netbios(e.ip) ?: inverso(e.ip, router)
             e.puertos = puertosAbiertos(e.ip)
             e.tipo = tipo(e, e.ip == router); avance(l, false)
@@ -67,7 +68,9 @@ object Equipos {
             esRouter -> "Router"
             hay(554, 8554, 37777) || "camera" in modelo || "cam" in marca -> "Cámara"
             hay(9100, 631, 515) || "printer" in modelo || "epson" in marca || "canon" in marca || "brother" in marca || "hp" in marca -> "Impresora"
-            hay(8008, 8009) || "chromecast" in modelo || "cast" in modelo -> "Chromecast o TV"
+            "playstation" in modelo || "xbox" in modelo || "nintendo" in modelo -> "Consola de videojuegos"
+            listOf("tv", "bravia", "webos", "tizen", "roku", "hisense", "tcl").any { it in modelo } -> "Televisión"
+            hay(8008, 8009) || "chromecast" in modelo || "cast" in modelo || "nest" in modelo -> "Chromecast o TV"
             32400 in p || "plex" in modelo -> "Servidor Plex"
             8096 in p -> "Servidor de video"
             hay(2049, 548) || "nas" in modelo || "synology" in marca || "qnap" in marca -> "Servidor de archivos (NAS)"
@@ -113,28 +116,40 @@ object Equipos {
 
     /**
      * Escucha los anuncios mDNS (Bonjour) de la red: así se enteran los teléfonos de las impresoras, los
-     * Chromecast y las bocinas. Pregunta por varios servicios y junta nombre y modelo por cada IP.
+     * Chromecast y las bocinas. Cada aparato contesta por sí mismo, así que lo que diga es de quien lo manda.
      */
     private fun mdns(): Map<String, Pair<String?, String?>> {
-        val servicios = listOf("_device-info._tcp.local", "_companion-link._tcp.local", "_airplay._tcp.local", "_raop._tcp.local", "_googlecast._tcp.local", "_spotify-connect._tcp.local", "_printer._tcp.local", "_ipp._tcp.local", "_ipps._tcp.local", "_smb._tcp.local", "_http._tcp.local", "_workstation._tcp.local", "_sftp-ssh._tcp.local", "_homekit._tcp.local", "_sleep-proxy._udp.local")
-        val grupo = InetAddress.getByName("224.0.0.251")
-        val nombres = HashMap<String, String>()   // host.local -> ip
-        val modelos = HashMap<String, String>()    // host.local -> modelo
-        val res = HashMap<String, Pair<String?, String?>>()
+        val servicios = listOf("_device-info._tcp.local", "_companion-link._tcp.local", "_airplay._tcp.local", "_raop._tcp.local", "_googlecast._tcp.local", "_androidtvremote2._tcp.local", "_spotify-connect._tcp.local", "_printer._tcp.local", "_ipp._tcp.local", "_ipps._tcp.local", "_smb._tcp.local", "_http._tcp.local", "_workstation._tcp.local", "_sftp-ssh._tcp.local", "_ssh._tcp.local", "_homekit._tcp.local", "_hap._tcp.local", "_matter._tcp.local", "_nvstream._tcp.local", "_adb-tls-connect._tcp.local", "_sleep-proxy._udp.local")
+        val grupo = InetAddress.getByName("224.0.0.251"); val res = HashMap<String, Anuncio>()
         runCatching {
             MulticastSocket(5353).use { s ->
-                s.soTimeout = 400; runCatching { s.joinGroup(grupo) }
-                servicios.forEach { srv -> runCatching { val q = preguntaMdns(srv); s.send(DatagramPacket(q, q.size, grupo, 5353)) } }
-                val fin = System.currentTimeMillis() + 2500; val buf = ByteArray(4096)
-                while (System.currentTimeMillis() < fin) {
-                    val r = DatagramPacket(buf, buf.size)
-                    runCatching { s.receive(r); leerRespuestaMdns(r.data, r.length, nombres, modelos) }.onFailure { if (it is java.net.SocketTimeoutException) Unit else return@runCatching }
+                s.soTimeout = 300; runCatching { s.joinGroup(grupo) }; val buf = ByteArray(9000)
+                // Dos vueltas: por Wi-Fi los avisos a todos se pierden seguido
+                repeat(2) {
+                    servicios.forEach { srv -> runCatching { val q = preguntaMdns(srv); s.send(DatagramPacket(q, q.size, grupo, 5353)) }; Thread.sleep(8) }
+                    val fin = System.currentTimeMillis() + 1700
+                    while (System.currentTimeMillis() < fin) { val r = DatagramPacket(buf, buf.size); if (runCatching { s.receive(r) }.isSuccess) r.address.hostAddress?.let { ip -> runCatching { leerRespuestaMdns(r.data, r.length, res.getOrPut(ip) { Anuncio() }) } } }
                 }
                 runCatching { s.leaveGroup(grupo) }
             }
         }
-        nombres.forEach { (host, ip) -> val n = host.removeSuffix(".local").removeSuffix(".").ifEmpty { null }; res[ip] = n to modelos[host] }
-        return res
+        return res.mapValues { (_, a) -> (a.amistoso ?: a.instancia ?: a.host) to a.modelo }
+    }
+    private class Anuncio { var amistoso: String? = null; var instancia: String? = null; var host: String? = null; var modelo: String? = null }
+
+    /** Televisiones, consolas, routers y bocinas que hablan UPnP: dan nombre, marca y modelo en un archivo. */
+    private fun upnp(): Map<String, Pair<String?, String?>> {
+        val lugares = HashMap<String, String>()
+        runCatching { DatagramSocket().use { s ->
+            s.soTimeout = 300; val g = InetAddress.getByName("239.255.255.250")
+            repeat(2) { listOf("upnp:rootdevice", "ssdp:all").forEach { st -> val q = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: $st\r\n\r\n".toByteArray(); runCatching { s.send(DatagramPacket(q, q.size, g, 1900)) } }
+                val fin = System.currentTimeMillis() + 1500; while (System.currentTimeMillis() < fin) { val r = DatagramPacket(ByteArray(2048), 2048); if (runCatching { s.receive(r) }.isSuccess) Regex("(?im)^location:\\s*(http\\S+)").find(String(r.data, 0, r.length))?.let { m -> r.address.hostAddress?.let { ip -> if (ip in m.groupValues[1]) lugares.putIfAbsent(ip, m.groupValues[1]) } } } }
+        } }
+        val res = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>(); val ex = Executors.newFixedThreadPool(6)
+        lugares.forEach { (ip, u) -> ex.execute { runCatching { val x = Web.texto(u, 1500).take(60_000)
+            fun e(t: String) = Regex("<$t>\\s*([^<]{1,80}?)\\s*</$t>").find(x)?.groupValues?.get(1)?.replace("&amp;", "&")?.replace("&apos;", "'")?.replace("&quot;", "\"")
+            val modelo = listOfNotNull(e("manufacturer"), e("modelName") ?: e("modelNumber")).distinct().joinToString(" ").ifEmpty { null }; res[ip] = e("friendlyName")?.substringBefore(" (")?.ifEmpty { null } to modelo } } }
+        ex.shutdown(); ex.awaitTermination(4, TimeUnit.SECONDS); return res
     }
 
     private fun preguntaMdns(nombre: String): ByteArray {
@@ -145,23 +160,20 @@ object Equipos {
         return b.toByteArray()
     }
 
-    /** Recorre todas las respuestas: guarda las direcciones (A) y los modelos (TXT) por nombre de equipo. */
-    private fun leerRespuestaMdns(d: ByteArray, largo: Int, nombres: HashMap<String, String>, modelos: HashMap<String, String>) {
-        if (largo < 12) return
-        val total = ((d[6].toInt() and 0xff) shl 8 or (d[7].toInt() and 0xff)) + ((d[8].toInt() and 0xff) shl 8 or (d[9].toInt() and 0xff)) + ((d[10].toInt() and 0xff) shl 8 or (d[11].toInt() and 0xff))
-        var i = 12
-        // saltar las preguntas
-        val preguntas = (d[4].toInt() and 0xff) shl 8 or (d[5].toInt() and 0xff)
-        repeat(preguntas) { i = finNombre(d, i) + 4 }
+    /** Recorre todas las respuestas de un aparato y se queda con el nombre más humano y el modelo. */
+    private fun leerRespuestaMdns(d: ByteArray, largo: Int, a: Anuncio) {
+        if (largo < 12 || d[2].toInt() and 0x80 == 0) return                  // las preguntas de otros no dicen nada
+        fun u(i: Int) = (d[i].toInt() and 0xff) shl 8 or (d[i + 1].toInt() and 0xff)
+        val total = u(6) + u(8) + u(10); var i = 12; repeat(u(4)) { i = finNombre(d, i) + 4 }
         repeat(total) {
             if (i + 10 > largo) return
-            val nombre = leerNombre(d, i); i = finNombre(d, i)
-            val tipo = (d[i].toInt() and 0xff) shl 8 or (d[i + 1].toInt() and 0xff)
-            val len = (d[i + 8].toInt() and 0xff) shl 8 or (d[i + 9].toInt() and 0xff); val datos = i + 10; i = datos + len
-            if (datos + len > largo) return
+            val nombre = leerNombre(d, i); i = finNombre(d, i); val tipo = u(i); val len = u(i + 8); val datos = i + 10; i = datos + len; if (i > largo) return
             when (tipo) {
-                1 -> if (len == 4) nombres[nombre] = "${d[datos].toInt() and 0xff}.${d[datos + 1].toInt() and 0xff}.${d[datos + 2].toInt() and 0xff}.${d[datos + 3].toInt() and 0xff}"
-                16 -> { var j = datos; while (j < datos + len) { val n = d[j].toInt() and 0xff; if (n == 0) break; val t = String(d, j + 1, n); val m = Regex("(?i)^(model|md|usb_mdl|ty)=(.+)").find(t); if (m != null && nombre !in modelos) modelos[nombre] = m.groupValues[2]; j += n + 1 } }
+                1 -> if (a.host == null) a.host = nombre.removeSuffix(".local").ifEmpty { null }
+                12 -> { val inst = leerNombre(d, datos); val s = inst.indexOf("._"); if (s > 0 && !inst.startsWith("_")) { val n = inst.substring(0, s).substringAfter('@'); val feo = Regex("(?i)^([0-9a-f]{12,}|[0-9a-f-]{32,}|.*[0-9a-f]{20,}.*)$").matches(n); if (!feo && (a.instancia?.length ?: 99) > n.length) a.instancia = n } }
+                16 -> { var j = datos; while (j < datos + len) { val n = d[j].toInt() and 0xff; if (n == 0 || j + 1 + n > datos + len) break; val t = String(d, j + 1, n); j += n + 1
+                    val c = t.substringBefore('=').lowercase(); val v = t.substringAfter('=', "").trim(); if (v.isEmpty()) continue
+                    when (c) { "fn" -> a.amistoso = v; "md", "model", "ty", "usb_mdl", "am" -> if (a.modelo == null || c == "md" || c == "ty") a.modelo = v } } }
             }
         }
     }

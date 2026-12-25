@@ -27,6 +27,7 @@ import com.lalocf.wifidriver.red.Enlaces
 import com.lalocf.wifidriver.red.Transporte
 import com.lalocf.wifidriver.motor.DriverService
 import com.lalocf.wifidriver.motor.Filtro
+import com.lalocf.wifidriver.motor.FiltroService
 import com.lalocf.wifidriver.motor.Fase
 import com.lalocf.wifidriver.motor.Guardado
 import com.lalocf.wifidriver.motor.Hallazgo
@@ -82,11 +83,12 @@ class MainActivity : Activity(), Anfitrion {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && b == null)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         pintar()
-        if (simulador(intent)) return
+        FiltroService.ajustar(this)
+        if (simulador(intent) || encender(intent)) return
         mano.postDelayed({ Adaptador.revisar(false) }, 250)
     }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (!Adaptador.alConectar(i) && !simulador(i)) mano.postDelayed({ Adaptador.revisar(false) }, 300) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (!Adaptador.alConectar(i) && !simulador(i) && !encender(i)) mano.postDelayed({ Adaptador.revisar(false) }, 300) }
     override fun onStart() { super.onStart(); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); aLaVista()?.alMostrar(); telClave = null; pintar(); vigilarRed(true); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
     override fun onStop() { Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); vigilarRed(false); super.onStop() }
 
@@ -119,6 +121,8 @@ class MainActivity : Activity(), Anfitrion {
         if (con) Adaptador.conFoco()
     }
 
+    private fun encender(i: Intent?): Boolean { if (i?.action != ENCENDER) return false; i.action = null; mano.postDelayed({ accion("Encender") }, 300); return true }
+
     private fun simulador(i: Intent?): Boolean {
         if (!BuildConfig.DEBUG || i?.hasExtra(DriverService.SIMULADOR) != true) return false
         startForegroundService(Intent(this, DriverService::class.java).putExtra(DriverService.SIMULADOR, i.getIntExtra(DriverService.SIMULADOR, 0)))
@@ -144,6 +148,7 @@ class MainActivity : Activity(), Anfitrion {
             val b = d?.data?.let { u -> runCatching { contentResolver.openInputStream(u)?.use { x -> x.readBytes().takeIf { it.size < 1_000_000 } } }.getOrNull() } ?: return
             (pila.lastOrNull() as? ContrasenasPagina)?.recibir(b); return
         }
+        if (pide == VPN_FILTRO) { alPedirVpn?.invoke(resultado == RESULT_OK); alPedirVpn = null; return }
         if (pide != VPN) return
         val p = pendiente; pendiente = null
         if (resultado == RESULT_OK && p != null) conectar(p.first, p.second) else Motor.fase(Fase.LISTO, DriverService.SIN_VPN)
@@ -239,6 +244,9 @@ class MainActivity : Activity(), Anfitrion {
     private fun debajo(): View = pila.lastOrNull() ?: raiz.getChildAt(0)
     override fun cerrar() { val p = pila.removeLastOrNull() ?: return; p.alOcultar(); p.salir { raiz.removeView(p) }; debajo().animate().scaleX(1f).scaleY(1f).setDuration(260).start(); ocultarTeclado(); aLaVista()?.alMostrar() }
     override fun registro() = abrirRegistro()
+    private var alPedirVpn: ((Boolean) -> Unit)? = null
+    override fun pedirVpn(f: (Boolean) -> Unit) { val i = VpnService.prepare(this); if (i == null) f(true) else { alPedirVpn = f; @Suppress("DEPRECATION") startActivityForResult(i, VPN_FILTRO) } }
+    override fun repintar() { recreate() }
     private fun ocultarTeclado() { getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(raiz.windowToken, 0) }
 
     override fun compartirCopia() {
@@ -359,7 +367,7 @@ class MainActivity : Activity(), Anfitrion {
             Fase.PERDIDO -> "Se cortó la conexión" to "Volviendo a conectar a ${e.red}"
             Fase.LISTO -> when (e.codigo) {
                 5 -> if (e.detalle == "banda") "${e.red} no está en esa banda" to "En Ajustes escogiste ${Ajustes.banda.let { if (it == 2) "2.4" else "5" }} GHz. Ponla en Automática." else "No encontré ${e.red}" to "Acércate al router y vuelve a buscar."
-                6 -> "No puedo usar ${e.red}" to "Esa red usa una seguridad que la app todavía no maneja. Sirve con WPA2 o con redes abiertas."
+                6 -> "No puedo usar ${e.red}" to "Esa red usa una seguridad que la app todavía no maneja. Sirve con WPA2, WPA3 o redes abiertas."
                 7 -> "${e.red} no aceptó la conexión" to "Inténtalo otra vez. Si sigue igual, reinicia el router." + detalle()
                 8 -> "Contraseña incorrecta" to "Toca ${e.red} y escríbela de nuevo."
                 9 -> "${e.red} no dio dirección" to "Se conectó, pero el router no contestó el DHCP."
@@ -473,7 +481,7 @@ class MainActivity : Activity(), Anfitrion {
                     addView(texto(red.nombre, 17f, if (red.compatible) Color.TEXTO else Color.SUAVE).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
                     val d = when (red.seguridad) {
                         Seguridad.ABIERTA -> "Abierta"; Seguridad.WPA2 -> if (guardado.sacar(red.clave) != null) "Contraseña guardada" else "WPA2"
-                        Seguridad.WPA3 -> "Solo WPA3, todavía no disponible"; Seguridad.EMPRESA -> "Red de empresa, no disponible"; Seguridad.OTRA -> "Seguridad antigua, no disponible"
+                        Seguridad.WPA3 -> if (guardado.sacar(red.clave) != null) "Contraseña guardada" else "WPA3"; Seguridad.EMPRESA -> "Red de empresa, no disponible"; Seguridad.OTRA -> "Seguridad antigua, no disponible"
                     }
                     addView(texto("$d · ${red.banda}" + if (red.generacion == 6) " · WiFi 6" else "", 14f, Color.SUAVE))
                 }, medidas(0, JUSTO, 1f))
@@ -487,6 +495,9 @@ class MainActivity : Activity(), Anfitrion {
 
     companion object {
         private const val VPN = 7
+        private const val VPN_FILTRO = 9
+        /** Viene del botón de los ajustes rápidos. */
+        const val ENCENDER = "com.lalocf.wifidriver.ENCENDER"
         private const val COPIA = 8
     }
 }

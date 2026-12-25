@@ -57,7 +57,7 @@ class InfoPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Toda la informaci
         p("Modulación", n("rx_mcs")?.let { "MCS $it · ${mod.getOrElse(it.toInt()) { "" }}" } ?: if (on) "Midiendo" else null); p("Generación", if (on && e.generacion > 0) "WiFi ${e.generacion}" + when (e.generacion) { 6 -> " (802.11ax)"; 5 -> " (802.11ac)"; else -> " (802.11n)" } else if (on) "Midiendo" else null); p("Conectado desde hace", n("en_linea_s")?.let(::tiempo))
         val s = e.senal; if (on && s < 0) { val q = (2 * (s + 100)).coerceIn(0, 100); p("Intensidad", "$s dBm", colorSenal(s)); p("Calidad", "$q % · " + when { s >= -55 -> "excelente"; s >= -65 -> "muy buena"; s >= -72 -> "buena"; s >= -80 -> "regular"; else -> "mala" }); p("Potencia que llega", "%.2f nanowatts".format(Math.pow(10.0, s / 10.0) * 1e6)) } else listOf("Intensidad", "Calidad", "Potencia que llega").forEach { p(it, null) }
         val f = n("canal_mhz")?.toInt() ?: 0; p("Canal", if (on && f > 0) "${canalDe(f)} · $f MHz" else null); p("Ancho de canal", if (on && e.ancho > 0) "${e.ancho} MHz de ${n("ancho_router")} del router" else if (on) "${n("ancho_router")} MHz" else null)
-        n("ocupado")?.takeIf { it >= 0 }.let { p("Canal ocupado", it?.let { x -> "$x %" }, if (it == null) Color.TEXTO else if (it < 40) Color.VERDE else if (it < 70) Color.AMBAR else Color.ROJO) }
+        n("ocupado")?.takeIf { it >= 0 }.let { p("Canal ocupado", it?.let { x -> "$x %" }, if (it == null) Color.TEXTO else if (it < 40) Color.BIEN else if (it < 70) Color.AMBAR else Color.ROJO) }
         val b = i["bssid"]; p("Punto de acceso", if (on) b else null); if (on && b != null && v["Fabricante"]?.text.toString() == "—") thread { val m = marcaDe(context, b); post { p("Fabricante", m) } }; if (!on) p("Fabricante", null)
         p("Seguridad", if (on) (if (n("seguridad") == 0L) "Abierta" else "WPA2 personal") else null); p("Cifrado", if (on) (if (n("seguridad") == 0L) "Ninguno" else if (n("grupo") == 2L) "AES, con TKIP para el grupo" else "AES-CCMP") else null)
         val carga = n("carga_router") ?: -1; p("Equipos conectados", if (on) if (carga >= 0) "${n("equipos")}" else "El router no lo dice" else null); p("Carga que reporta", if (on) if (carga >= 0) "$carga %" else "El router no lo dice" else null); p("Antenas", if (on) n("antenas_router")?.toString() else null)
@@ -66,7 +66,7 @@ class InfoPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Toda la informaci
         p("DNS", ip?.let { x -> Ajustes.dnsElegidos().ifEmpty { listOf(x.dns1, x.dns2).filter { it != 0 }.map(Ip::texto) }.joinToString("\n") }); p("Servidor DHCP", if (on) n("dhcp")?.let { Ip.texto(it.toInt()) } else null); p("La IP vence en", if (on) n("renta_queda_s")?.let(::tiempo) else null)
         p("Bajada", if (on) "${velocidad(e.bajadaPs)} · ${megabytes(e.bajadaPs)}" else null); p("Subida", if (on) "${velocidad(e.subidaPs)} · ${megabytes(e.subidaPs)}" else null); p("Total de esta conexión", if (on) "${tamano(e.bajada)} abajo, ${tamano(e.subida)} arriba" else null)
         p("Paquetes", n("paquetes_rx")?.let { "%,d abajo, %,d arriba".format(it, n("paquetes_tx")) }); p("Paquetes perdidos", n("perdidos")?.let { x -> val t = (n("paquetes_rx") ?: 0) + x; "%,d (%.2f %%)".format(x, if (t > 0) x * 100.0 / t else 0.0) }); p("Envíos sin confirmar", n("tx_fallidos")?.let { "%,d".format(it) })
-        p("Chip", i["chip"]?.let { "AIC8800 (${it})" }); p("Firmware", i["fw"]); p("Dirección MAC", i["mac"]); p("Bandas", i["banda5"]?.let { if (it == "1") "2.4 y 5 GHz" else "Solo 2.4 GHz" }); p("Temperatura", n("temperatura")?.let { "$it °C" } ?: if (Motor.encendido) "El chip no la da" else null, n("temperatura")?.let { if (it < 70) Color.VERDE else if (it < 90) Color.AMBAR else Color.ROJO } ?: Color.TEXTO)
+        p("Chip", i["chip"]?.let { "AIC8800 (${it})" }); p("Firmware", i["fw"]); p("Dirección MAC", i["mac"]); p("Bandas", i["banda5"]?.let { if (it == "1") "2.4 y 5 GHz" else "Solo 2.4 GHz" }); p("Temperatura", n("temperatura")?.let { "$it °C" } ?: if (Motor.encendido) "El chip no la da" else null, n("temperatura")?.let { if (it < 70) Color.BIEN else if (it < 90) Color.AMBAR else Color.ROJO } ?: Color.TEXTO)
     }
     private fun consultar() {
         if (proveedor) return
@@ -119,7 +119,7 @@ class PingPagina(c: Context, casa: Anfitrion) : Pagina(c, "Ping en vivo", casa::
         v += x; if (v.size > 5000) v.removeAt(0); s.mas(x ?: Float.NaN); num.text = if (x == null) "Perdido" else mseg(x); num.setTextColor(colorPing(x)); val b = v.filterNotNull()
         fun p(k: String, t: String, c: Int = Color.TEXTO) { filas[k]!!.dato.text = t; filas[k]!!.dato.setTextColor(c) }
         if (b.isNotEmpty()) { val m = b.average().toFloat(); p("Promedio", mseg(m), colorPing(m)); p("Mínimo", mseg(b.min())); p("Máximo", mseg(b.max())); p("Variación", mseg(b.zipWithNext { a, c -> abs(a - c) }.average().toFloat().let { if (it.isNaN()) 0f else it })) }
-        val mal = v.size - b.size; p("Perdidos", "$mal de ${v.size} (%.1f %%)".format(mal * 100f / v.size), if (mal == 0) Color.VERDE else if (mal * 50 < v.size) Color.AMBAR else Color.ROJO); g.poner(LineaView.Trazo(s.ultimos(120), Color.VERDE))
+        val mal = v.size - b.size; p("Perdidos", "$mal de ${v.size} (%.1f %%)".format(mal * 100f / v.size), if (mal == 0) Color.BIEN else if (mal * 50 < v.size) Color.AMBAR else Color.ROJO); g.poner(LineaView.Trazo(s.ultimos(120), Color.VERDE))
     }
 }
 
@@ -277,7 +277,7 @@ class DetalleRed(c: Context, private val r: Red, mia: Boolean, casa: Anfitrion) 
             fun x(n: String, v: String, col: Int = Color.TEXTO) = addView(c.renglon(n, v, col))
             if (mia) x("Estado", "Conectado aquí", Color.VERDE)
             x("Señal", "${r.senal} dBm · ${(2 * (r.senal + 100)).coerceIn(0, 100)} %", colorSenal(r.senal)); x("Canal", "${r.canal} · ${r.frecuencia} MHz"); x("Ancho", "${r.ancho} MHz" + when (r.lado) { 1 -> ", hacia arriba"; 3 -> ", hacia abajo"; else -> "" })
-            x("Generación", if (r.generacion > 0) "WiFi ${r.generacion}" else "Anterior a WiFi 4"); x("Seguridad", when (r.seguridad) { Seguridad.ABIERTA -> "Abierta"; Seguridad.WPA2 -> "WPA2"; Seguridad.WPA3 -> "Solo WPA3"; Seguridad.EMPRESA -> "De empresa"; Seguridad.OTRA -> "Antigua (WEP o WPA)" })
+            x("Generación", if (r.generacion > 0) "WiFi ${r.generacion}" else "Anterior a WiFi 4"); x("Seguridad", when (r.seguridad) { Seguridad.ABIERTA -> "Abierta"; Seguridad.WPA2 -> "WPA2"; Seguridad.WPA3 -> "WPA3"; Seguridad.EMPRESA -> "De empresa"; Seguridad.OTRA -> "Antigua (WEP o WPA)" })
             x("Antenas del router", "${r.antenas}"); x("Equipos conectados", if (r.carga >= 0) "${r.equipos}" else "El router no lo dice"); x("Canal en uso", if (r.carga >= 0) "${r.carga} %" else "El router no lo dice"); x("Dirección", r.bssid)
             val m = c.renglon("Fabricante", "…"); addView(m); thread { val t = marcaDe(c, r.bssid); post { m.dato.text = t } }
         }
@@ -342,7 +342,7 @@ class CortesPagina(c: Context, casa: Anfitrion) : Pagina(c, "Cortes de internet"
         val arriba = Cortes.arriba(); val abajo = Cortes.abajo(); val total = arriba + abajo
         tarjeta(10) {
             addView(context.renglon("Estado ahora", if (!on) "Sin vigilar" else if (Cortes.caido) "Sin internet" else "Con internet", if (!on) Color.SUAVE else if (Cortes.caido) Color.ROJO else Color.VERDE))
-            if (total > 0) { val pct = arriba * 100.0 / total; addView(context.renglon("Tiempo con internet", "%.1f %%".format(pct), if (pct >= 99) Color.VERDE else if (pct >= 95) Color.AMBAR else Color.ROJO)); addView(context.renglon("Vigilado en total", tiempo(total))); if (abajo > 0) addView(context.renglon("Sin internet en total", tiempo(abajo), Color.AMBAR)) }
+            if (total > 0) { val pct = arriba * 100.0 / total; addView(context.renglon("Tiempo con internet", "%.1f %%".format(pct), if (pct >= 99) Color.BIEN else if (pct >= 95) Color.AMBAR else Color.ROJO)); addView(context.renglon("Vigilado en total", tiempo(total))); if (abajo > 0) addView(context.renglon("Sin internet en total", tiempo(abajo), Color.AMBAR)) }
         }
         val ev = Cortes.eventos()
         seccion(if (ev.isEmpty()) "Sin cortes" else "Cortes recientes")
@@ -374,7 +374,7 @@ class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi con
         fijo(rNet, "Midiendo…", Color.SUAVE); fijo(rEst, "—", Color.SUAVE); fijo(rDns, "—", Color.SUAVE)
         thread {
             val (net, netMs) = internet()
-            post { fijo(rNet, when (net) { 0 -> "Hay internet · ${netMs} ms"; 1 -> "Pide iniciar sesión"; else -> "Sin salida" }, if (net == 0) Color.VERDE else if (net == 1) Color.AMBAR else Color.ROJO); fijo(rEst, "Midiendo…", Color.SUAVE) }
+            post { fijo(rNet, when (net) { 0 -> "Hay internet · ${netMs} ms"; 1 -> "Pide iniciar sesión"; else -> "Sin salida" }, if (net == 0) Color.BIEN else if (net == 1) Color.AMBAR else Color.ROJO); fijo(rEst, "Midiendo…", Color.SUAVE) }
             val (prom, jitter, perdida) = estabilidad()
             post { fijo(rEst, if (prom == null) "Sin respuesta" else "${mseg(prom)} · variación ${mseg(jitter)} · ${perdida}% perdido", if (prom == null || perdida > 10) Color.ROJO else if (jitter > 30 || perdida > 0) Color.AMBAR else Color.VERDE); fijo(rDns, "Midiendo…", Color.SUAVE) }
             val (actual, mejor) = revisarDns()

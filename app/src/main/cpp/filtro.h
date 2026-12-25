@@ -35,9 +35,16 @@ enum { FILTRO_CAMPOS = 7 };     /* uid, subida, bajada, conexiones activas, byte
 int filtro_apps(int64_t *v, int max);
 /* Mientras se juega, todo lo que no sea de estas apps comparte un tope. kbps 0: sin tope */
 void filtro_juego(const int *uid, int n, int kbps);
+/* Apps que pueden usar tambien el internet del telefono (suma.h) */
+void filtro_suma(const int *uid, int n);
+bool filtro_escogida(const uint8_t *p, size_t n);
+/* Cuenta un paquete que llego por el otro lado */
+void filtro_anota(const uint8_t *p, size_t n);
 /* Tope de todo lo pesado, para que nunca se forme fila en el router. 0: sin tope */
 void filtro_fila(int baja_kbps, int sube_kbps);
 /* Con quien habla una app: lineas nombre|subida|bajada|hace cuantos segundos|1 si esta en alguna lista, de mas a menos */
 void filtro_destinos(int uid, char *out, size_t cap);
 void filtro_cuentas(int64_t v[4]);              /* preguntas, bloqueadas, nombres en la lista, conexiones cortadas */
 void filtro_bloqueados(char *out, size_t cap);  /* lineas nombre|veces|hace cuantos segundos|lista, lo mas nuevo primero */
+/* Arma en o la respuesta a la pregunta q. Los dn bytes del DNS ya estan en o + 48. Devuelve el tamano del paquete */
+size_t dns_vuelta(const uint8_t *q, size_t qn, uint8_t *o, size_t dn);

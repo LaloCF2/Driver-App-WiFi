@@ -1,5 +1,7 @@
 package com.lalocf.wifidriver.red
 
+import android.net.Network
+import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
@@ -12,9 +14,9 @@ import java.net.Socket
 import java.nio.ByteBuffer
 
 /** Ping de verdad (ICMP), sin abrir otro programa. */
-class Eco(host: String) : AutoCloseable {
-    val ip: InetAddress = InetAddress.getAllByName(host).firstOrNull { it is java.net.Inet4Address } ?: InetAddress.getByName(host)
-    private val fd: FileDescriptor = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_DGRAM, OsConstants.IPPROTO_ICMP).also { Os.connect(it, ip, 0) }
+class Eco(host: String, red: Network? = null) : AutoCloseable {
+    val ip: InetAddress = (red?.getAllByName(host) ?: InetAddress.getAllByName(host)).let { v -> v.firstOrNull { it is java.net.Inet4Address } ?: v.first() }
+    private val fd: FileDescriptor = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_DGRAM, OsConstants.IPPROTO_ICMP).also { if (red != null) Sondas.amarrar(it, red); Os.connect(it, ip, 0) }
     private var seq = 0
 
     /** Milisegundos, o null si no regresó a tiempo. */
@@ -35,17 +37,20 @@ class Eco(host: String) : AutoCloseable {
 
 object Sondas {
     /** Lo que tarda en abrirse una conexión: sirve donde el ping está bloqueado. */
-    fun tcp(host: String, puerto: Int = 443, espera: Int = 2000): Float? = runCatching {
-        val a = InetSocketAddress(InetAddress.getByName(host), puerto); Socket().use { val t = System.nanoTime(); it.connect(a, espera); (System.nanoTime() - t) / 1e6f }
+    fun tcp(host: String, puerto: Int = 443, espera: Int = 2000, red: Network? = null): Float? = runCatching {
+        val a = InetSocketAddress(red?.getByName(host) ?: InetAddress.getByName(host), puerto); Socket().use { if (red != null) { it.bind(InetSocketAddress(0)); com.lalocf.wifidriver.motor.DriverService.actual?.protect(it); red.bindSocket(it) }; val t = System.nanoTime(); it.connect(a, espera); (System.nanoTime() - t) / 1e6f }
     }.getOrNull()
 
+    /** Hace que un socket salga por esa red aunque el adaptador esté conectado. */
+    fun amarrar(fd: FileDescriptor, red: Network) = ParcelFileDescriptor.dup(fd).use { com.lalocf.wifidriver.motor.DriverService.actual?.protect(it.fd); red.bindSocket(it.fileDescriptor) }
+
     private val nombres = listOf("google.com", "youtube.com", "facebook.com", "whatsapp.com", "tiktok.com", "amazon.com", "roblox.com", "github.com")
-    /** Pregunta varios nombres a un DNS. Regresa la mediana y cuántos contestó. */
-    fun dns(servidor: String): Pair<Float?, Int> {
+    /** Pregunta [cuantos] nombres a un DNS. Regresa la mediana y cuántos contestó. */
+    fun dns(servidor: String, cuantos: Int = 8): Pair<Float?, Int> {
         val v = mutableListOf<Float>()
         runCatching { DatagramSocket().use { s ->
             s.connect(InetSocketAddress(servidor, 53)); s.soTimeout = 1500
-            nombres.forEachIndexed { k, h ->
+            nombres.take(cuantos).forEachIndexed { k, h ->
                 val q = consulta(h, 0x4100 + k); val t = System.nanoTime()
                 runCatching { s.send(DatagramPacket(q, q.size)); val r = DatagramPacket(ByteArray(1500), 1500); do s.receive(r) while (r.data[0] != q[0] || r.data[1] != q[1]); v += (System.nanoTime() - t) / 1e6f }
             }

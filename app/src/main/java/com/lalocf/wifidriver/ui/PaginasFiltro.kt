@@ -32,8 +32,16 @@ class AnunciosPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Bloqueo de an
     init {
         cuerpo.addView(hoy, medidas(TODO, JUSTO, arriba = dp(6))); cuerpo.addView(nota, medidas(TODO, JUSTO, abajo = dp(14)))
         cuerpo.addView(aviso, medidas(TODO, JUSTO, abajo = dp(12)))
-        tarjeta { addView(c.interruptor("Bloquear anuncios y rastreadores", "La app revisa cada nombre que piden tus apps y no deja pasar los que están en la lista.", Filtro.anuncios) { Filtro.anuncios = it; latido() }) }
-        parrafo("Funciona mientras usas el adaptador. No quita los anuncios de YouTube, Instagram, Facebook ni TikTok: salen del mismo lugar que los videos y bloquearlos rompería la app.", 12).textSize = 14f
+        tarjeta { addView(c.interruptor("Bloquear anuncios y rastreadores", "La app revisa cada nombre que piden tus apps y no deja pasar los que están en la lista.", Filtro.anuncios) { Filtro.anuncios = it; FiltroService.ajustar(c); latido() })
+            addView(c.interruptor("También sin el adaptador", "Sigue bloqueando con el Wi-Fi o los datos del teléfono. Android muestra una llave arriba, y no se puede usar otra VPN al mismo tiempo.", Filtro.sinAdaptador) { si ->
+                if (!si) Filtro.sinAdaptador = false else casa.pedirVpn { ok -> Filtro.sinAdaptador = ok; if (!ok) { Toast.makeText(c, "Sin ese permiso no se puede", Toast.LENGTH_SHORT).show(); casa.cerrar() } }
+            })
+        }
+        parrafo("No quita los anuncios de YouTube, Instagram, Facebook ni TikTok: salen del mismo lugar que los videos y bloquearlos rompería la app.", 12).textSize = 14f
+        seccion("Bloquear también"); tarjeta { Filtro.temas.forEach { t -> addView(c.interruptor(t.nombre, t.nota, Filtro.conTema(t)) { si ->
+            if (si) Toast.makeText(c, "Descargando la lista…", Toast.LENGTH_SHORT).show()
+            Filtro.ponerTema(t, si) { e -> post { FiltroService.ajustar(c); if (e != null) { Toast.makeText(c, "No se pudo: $e", Toast.LENGTH_LONG).show(); casa.cerrar() } else if (si) Toast.makeText(c, "Listo: ${t.nombre.lowercase()}", Toast.LENGTH_SHORT).show() } }
+        }) } }
         seccion("Últimos bloqueados"); cuerpo.addView(ultimos, medidas(TODO, JUSTO))
         seccion("Tus sitios"); cuerpo.addView(propios, medidas(TODO, JUSTO)); cuerpo.addView(c.boton("Agregar un sitio") { agregar() }, medidas(TODO, dp(50), arriba = dp(10)))
         seccion("La lista"); tarjeta { addView(rLista); addView(rFecha) }
@@ -44,16 +52,16 @@ class AnunciosPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Bloqueo de an
     override fun latido() {
         val v = Motor.cuentasFiltro(); val n = Filtro.bloqueadosEn(1); val s = miles(n); if (hoy.text != s) hoy.text = s
         hoy.setTextColor(if (Filtro.anuncios) Color.VERDE else Color.SUAVE)
-        nota.text = (if (n == 1L) "bloqueado hoy" else "bloqueados hoy") + " · ${miles(Filtro.bloqueadosEn(7))} en 7 días" + if (v[0] > 20) "\n${v[1] * 100 / v[0]} % de lo que piden tus apps" else ""
+        nota.text = (if (FiltroService.encendido) "Encendido sin el adaptador\n" else "") + (if (n == 1L) "bloqueado hoy" else "bloqueados hoy") + " · ${miles(Filtro.bloqueadosEn(7))} en 7 días" + if (v[0] > 20) "\n${v[1] * 100 / v[0]} % de lo que piden tus apps" else ""
         val priv = Filtro.dnsPrivado; aviso.visibility = if (priv != null) VISIBLE else GONE; if (priv != null) aviso.text = "En Android tienes fijo el DNS privado «$priv». Los nombres van cifrados y la app no puede revisarlos. Para que funcione, ponlo en Automático en Ajustes de Android › Conexiones › Más ajustes › DNS privado."
         rLista.dato.text = if (v[2] == 0L) "Cargando" else "${miles(v[2])} sitios"; rFecha.dato.text = Filtro.actualizada.let { if (it == 0L) "La que trae la app" else SimpleDateFormat("d MMM, h:mm a", ES).format(Date(it)) }
-        val l = Motor.ultimosBloqueados().take(25); val k = l.joinToString { it.first + it.second + "," + it.third / 60 }; if (k == visto && k.isNotEmpty()) return
+        val l = Motor.ultimosBloqueados().take(25); val k = l.joinToString { it.sitio + it.veces + "," + it.hace / 60 }; if (k == visto && k.isNotEmpty()) return
         visto = k; ultimos.vaciar()
         ultimos.addView(context.tarjeta {
-            if (l.isEmpty()) addView(context.texto(if (Motor.estado.fase == Fase.EN_LINEA) "Todavía nada. Abre una página o un juego y vuelve." else "Conecta el adaptador para que empiece.", 15f, Color.SUAVE).apply { setPadding(dp(18), dp(10), dp(18), dp(10)) })
-            l.forEach { (s, veces, seg) -> addView(context.fila {
+            if (l.isEmpty()) addView(context.texto(if (Motor.estado.fase == Fase.EN_LINEA) "Todavía nada. Abre una página o un juego y vuelve." else if (FiltroService.encendido) "Todavía nada. Abre una página o un juego y vuelve." else "Conecta el adaptador para que empiece.", 15f, Color.SUAVE).apply { setPadding(dp(18), dp(10), dp(18), dp(10)) })
+            l.forEach { b -> val s = b.sitio; val veces = b.veces; val seg = b.hace; addView(context.fila {
                 setPadding(dp(18), dp(9), dp(14), dp(9)); minimumHeight = dp(52); tocable(0, 14) { tocado(s) }
-                addView(context.columna { addView(context.texto(s, 15f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }); addView(context.texto((if (veces == 1) "1 vez" else "$veces veces") + " · ${hace(seg)}", 13f, Color.SUAVE)) }, medidas(0, JUSTO, 1f, der = dp(8))); addView(context.icono(R.drawable.ic_sigue, Color.SUAVE, 18))
+                addView(context.columna { addView(context.texto(s, 15f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }); addView(context.texto((if (veces == 1) "1 vez" else "$veces veces") + " · ${hace(seg)}" + if (b.lista > 0) " · ${Filtro.nombresListas[b.lista].lowercase()}" else "", 13f, if (b.lista == 1) Color.AMBAR else Color.SUAVE)) }, medidas(0, JUSTO, 1f, der = dp(8))); addView(context.icono(R.drawable.ic_sigue, Color.SUAVE, 18))
             }) }
         })
     }

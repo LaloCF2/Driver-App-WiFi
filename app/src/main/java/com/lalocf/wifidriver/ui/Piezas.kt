@@ -185,7 +185,7 @@ class Barra(c: Context, private val partes: List<Pair<Int, String>>, private val
     override fun onDraw(cv: Canvas) {
         if (childCount == 0) return
         val a = getChildAt(lugar.toInt().coerceIn(0, childCount - 1)); val x = a.left + a.width * (lugar - lugar.toInt().coerceIn(0, childCount - 1)) + a.width / 2f; val y = a.top + iconos[0].top + dp(12).toFloat(); val m = dp(27) + estira * dp(12)
-        p.color = 0x2639D353; cv.drawRoundRect(x - m, y - dp(16), x + m, y + dp(16), dp(16).toFloat(), dp(16).toFloat(), p)
+        p.color = Color.VERDE and 0xFFFFFF or 0x26000000; cv.drawRoundRect(x - m, y - dp(16), x + m, y + dp(16), dp(16).toFloat(), dp(16).toFloat(), p)
     }
     override fun onMeasure(w: Int, h: Int) { val lado = ((MeasureSpec.getSize(w) - dp(620)) / 2).coerceAtLeast(dp(4)); if (paddingLeft != lado) setPadding(lado, paddingTop, lado, paddingBottom); super.onMeasure(w, h) }
 }
@@ -211,8 +211,8 @@ fun mbps(x: Float) = when { x < 10 -> "%.2f".format(x); x < 100 -> "%.1f".format
 fun mseg(x: Float?) = if (x == null) "sin respuesta" else if (x < 10) "%.1f ms".format(x) else "%.0f ms".format(x)
 fun tiempo(s: Long) = when { s < 60 -> "$s s"; s < 3600 -> "${s / 60} min"; s < 86400 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} d ${s % 86400 / 3600} h" }
 /** Verde, ámbar o rojo según qué tan bueno es un retraso. */
-fun colorPing(x: Float?) = when { x == null -> Color.ROJO; x < 60 -> Color.VERDE; x < 130 -> Color.AMBAR; else -> Color.ROJO }
-fun colorSenal(d: Int) = when { d >= -65 -> Color.VERDE; d >= -77 -> Color.AMBAR; else -> Color.ROJO }
+fun colorPing(x: Float?) = when { x == null -> Color.ROJO; x < 60 -> Color.BIEN; x < 130 -> Color.AMBAR; else -> Color.ROJO }
+fun colorSenal(d: Int) = when { d >= -65 -> Color.BIEN; d >= -77 -> Color.AMBAR; else -> Color.ROJO }
 /** Para que los lectores de pantalla brinquen de título en título. */
 fun View.encabezado() { if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
 

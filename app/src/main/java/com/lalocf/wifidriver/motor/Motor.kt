@@ -15,12 +15,14 @@ enum class Seguridad { ABIERTA, WPA2, WPA3, OTRA, EMPRESA }
 
 /** [lado]: 1, el canal extra queda arriba; 3, abajo. [carga]: porcentaje del canal en uso, -1 si el router no lo dice. */
 class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val seguridad: Seguridad, val generacion: Int = 0, val bssid: String = "",
-          val ancho: Int = 20, val lado: Int = 0, val carga: Int = -1, val equipos: Int = 0, val antenas: Int = 1) {
+          val ancho: Int = 20, val lado: Int = 0, val carga: Int = -1, val equipos: Int = 0, val antenas: Int = 1,
+          /** Lo que anuncia el router: si sabe usar 40 MHz, si algo no lo tolera y si se baja solo a 20 por los vecinos. */
+          val sabe40: Boolean = false, val noTolera40: Boolean = false, val cede: Boolean = false) {
     val canal: Int get() = canalDe(frecuencia)
     val nombre: String get() = String(ssid, Charsets.UTF_8)
     val clave: String get() = ssid.joinToString("") { "%02x".format(it) }
     val banda: String get() = if (frecuencia > 3000) "5 GHz" else "2.4 GHz"
-    val compatible: Boolean get() = seguridad == Seguridad.ABIERTA || seguridad == Seguridad.WPA2
+    val compatible: Boolean get() = seguridad == Seguridad.ABIERTA || seguridad == Seguridad.WPA2 || seguridad == Seguridad.WPA3
 
     /** De 0 a 4 */
     val barras: Int get() = when { senal >= -55 -> 4; senal >= -65 -> 3; senal >= -75 -> 2; senal >= -85 -> 1; else -> 0 }
@@ -40,6 +42,8 @@ class Ip(val direccion: Int, val prefijo: Int, val puerta: Int, val dns1: Int, v
     }
 }
 
+class Ip6(val direccion: java.net.InetAddress, val prefijo: Int, val dns: List<java.net.InetAddress>, val mtu: Int) { fun igual(o: Ip6?) = o != null && direccion == o.direccion && dns == o.dns && mtu == o.mtu }
+
 /** Todo lo que la pantalla necesita saber. Se lee y se cambia solo en el hilo principal. */
 class Estado {
     var fase = Fase.SIN_ADAPTADOR
@@ -55,6 +59,7 @@ class Estado {
     var subidaPs = 0L
     var red: String = ""
     var ip: Ip? = null
+    var ip6: Ip6? = null
     var bajada = 0L
     var subida = 0L
     var senal = 0
@@ -78,6 +83,7 @@ object Motor {
 
     /** Lo pone el servicio para levantar y bajar la VPN. */
     var alCambiarRed: ((Ip?) -> Unit)? = null
+    var alCambiarRed6: (() -> Unit)? = null
     var alApagarse: (() -> Unit)? = null
 
     init {
@@ -165,7 +171,7 @@ object Motor {
     @Suppress("unused") private fun onState(st: Int, codigo: Int, detalle: String) = enPrincipal {
         val f = Fase.entries.getOrElse(st) { Fase.APAGADO }
         estado.fase = f; estado.codigo = codigo; estado.detalle = detalle
-        if (f == Fase.LISTO || f == Fase.APAGADO) { estado.ip = null; estado.internet = null; alCambiarRed?.invoke(null) }
+        if (f == Fase.LISTO || f == Fase.APAGADO) { estado.ip = null; estado.ip6 = null; estado.internet = null; alCambiarRed?.invoke(null) }
         if (f == Fase.APAGADO) { estado.redes = emptyList(); alApagarse?.invoke() }
         avisar()
     }
@@ -175,12 +181,12 @@ object Motor {
             val p = l.split('|')
             if (p.size < 12) return@mapNotNull null
             val ssid = p[4].chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-            Red(ssid, p[2].toInt(), p[1].toInt(), Seguridad.entries.getOrElse(p[3].toInt()) { Seguridad.OTRA }, p[5].toInt(), p[0], p[6].toInt(), p[7].toInt(), p[8].toInt(), p[9].toInt(), p[10].toInt())
+            Red(ssid, p[2].toInt(), p[1].toInt(), Seguridad.entries.getOrElse(p[3].toInt()) { Seguridad.OTRA }, p[5].toInt(), p[0], p[6].toInt(), p[7].toInt(), p[8].toInt(), p[9].toInt(), p[10].toInt(), p.getOrNull(12) == "1", p.getOrNull(13) == "1", p.getOrNull(14) == "1")
         }.toList()
         // Un mismo nombre puede salir de varias antenas: se muestra una vez, con la mejor que se pueda usar
         val juntas = vistas.filter { it.ssid.isNotEmpty() }.groupBy { it.clave }.values.map { g ->
             val m = g.sortedWith(compareByDescending<Red> { it.compatible }.thenByDescending { it.senal }).first()
-            Red(m.ssid, m.senal, m.frecuencia, m.seguridad, g.maxOf { it.generacion }, m.bssid, m.ancho, m.lado, m.carga, m.equipos, m.antenas)
+            Red(m.ssid, m.senal, m.frecuencia, m.seguridad, g.maxOf { it.generacion }, m.bssid, m.ancho, m.lado, m.carga, m.equipos, m.antenas, m.sabe40, m.noTolera40, m.cede)
         }.sortedWith(compareByDescending<Red> { it.compatible }.thenByDescending { it.senal })
         enPrincipal { estado.redes = juntas; estado.antenas = vistas.sortedByDescending { it.senal }; avisar() }
     }
@@ -201,22 +207,55 @@ object Motor {
     private external fun nativeWatch(on: Boolean)
     private external fun nativeInfo(): String
     private external fun nativeHosts(): String?
-    @Suppress("unused") private fun onOwner(proto: Int, ip: Int, puerto: Int, otraIp: Int, otroPuerto: Int) = Filtro.dueno(proto, ip, puerto, otraIp, otroPuerto)
+    @Suppress("unused") private fun onOwner(proto: Int, ip: ByteArray, puerto: Int, otraIp: ByteArray, otroPuerto: Int) = Filtro.dueno(proto, ip, puerto, otraIp, otroPuerto)
+    /** Lo pone [Suma]: saca el socket de la VPN y lo amarra al internet del teléfono. */
+    @Volatile var preparaSocket: ((Int) -> Boolean)? = null
+    @Suppress("unused") private fun onSocket(fd: Int) = preparaSocket?.invoke(fd) ?: false
+    @Suppress("unused") private fun onIp6(ip: ByteArray, prefijo: Int, dns: ByteArray, mtu: Int) {
+        val n = if (prefijo == 0) null else Ip6(java.net.InetAddress.getByAddress(ip), prefijo, (0 until dns.size / 16).map { java.net.InetAddress.getByAddress(dns.copyOfRange(it * 16, it * 16 + 16)) }, mtu)
+        enPrincipal { if (n?.igual(estado.ip6) != true && !(n == null && estado.ip6 == null)) { estado.ip6 = n; alCambiarRed6?.invoke(); avisar() } }
+    }
 
     // ---- filtro ----
     fun filtro(anuncios: Boolean, dnsVisible: Boolean, sinQuic: Boolean, topeKbps: Int, uid: Int) = nativeFilter(anuncios, dnsVisible, sinQuic, topeKbps, uid)
     /** Regresa cuántos nombres quedaron. */
-    fun lista(b: ByteArray) = nativeList(b)
+    fun lista(cual: Int, b: ByteArray) = nativeList(cual, b)
     fun excepciones(si: String, no: String) = nativeExceptions(si.toByteArray(), no.toByteArray())
     fun reglas(uid: IntArray, modo: IntArray) = nativeRules(uid, modo)
     /** Corta las conexiones de una app; con -1, las descargas pesadas de todas. */
     fun cortar(uid: Int) = nativeCut(uid)
-    fun gastos(): List<Gasto> { val v = nativeApps(); return (0 until v.size / 6).map { k -> val i = k * 6; Gasto(v[i].toInt(), v[i + 1], v[i + 2], v[i + 3].toInt(), v[i + 4], v[i + 5]) } }
+    fun gastos(): List<Gasto> { val v = nativeApps(); return (0 until v.size / 7).map { k -> val i = k * 7; Gasto(v[i].toInt(), v[i + 1], v[i + 2], v[i + 3].toInt(), v[i + 4], v[i + 5], v[i + 6].toInt()) } }
     /** Preguntas, bloqueadas, nombres en la lista y conexiones cortadas. */
     fun cuentasFiltro(): LongArray = nativeFilterStats()
-    fun ultimosBloqueados(): List<Triple<String, Int, Long>> = nativeBlocked().lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size == 3 }?.let { Triple(it[0], it[1].toInt(), it[2].toLong()) } }.toList()
+    class Bloqueado(val sitio: String, val veces: Int, val hace: Long, val lista: Int)
+    fun ultimosBloqueados(): List<Bloqueado> = nativeBlocked().lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size == 4 }?.let { Bloqueado(it[0], it[1].toInt(), it[2].toLong(), it[3].toInt()) } }.toList()
+    /** Con quién ha hablado una app desde que se encendió el adaptador. */
+    class Destino(val sitio: String, val subida: Long, val bajada: Long, val hace: Long, val enLista: Boolean)
+    fun destinos(uid: Int): List<Destino> = nativeDests(uid).lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size == 5 }?.let { Destino(it[0], it[1].toLong(), it[2].toLong(), it[3].toLong(), it[4] == "1") } }.toList()
+    /** Mientras se juega, todo lo que no sea de [uid] comparte [kbps]. 0: sin tope. */
+    fun juego(uid: IntArray, kbps: Int) = nativeGame(uid, kbps)
+    fun fila(baja: Int, sube: Int) = nativeShape(baja, sube)
+    /** Qué apps usan también el internet del teléfono y cuánto pesa cada lado. */
+    fun sumar(uid: IntArray, adaptador: Int, telefono: Int) = nativeShare(uid, adaptador, telefono)
+    /** Bajada, subida, abiertas, atendidas y regresadas al adaptador. */
+    fun cuentasSuma(): LongArray = nativeShareStats()
+    fun mirarRouter() = nativePeek()
+    fun reentrar() = nativeRejoin()
+    fun enfriar(db: Int) = nativeCool(db)
+    fun revisarPaquete(p: ByteArray, n: Int): ByteArray? = nativeCheck(p, n)
+    fun respuestaDns(pregunta: ByteArray, n: Int, d: ByteArray, dn: Int): ByteArray? = nativeAnswer(pregunta, n, d, dn)
+    private external fun nativeDests(uid: Int): String
+    private external fun nativeGame(uid: IntArray, kbps: Int)
+    private external fun nativeShape(down: Int, up: Int)
+    private external fun nativeShare(uid: IntArray, adapter: Int, phone: Int)
+    private external fun nativeShareStats(): LongArray
+    private external fun nativePeek()
+    private external fun nativeRejoin()
+    private external fun nativeCool(db: Int)
+    private external fun nativeCheck(p: ByteArray, n: Int): ByteArray?
+    private external fun nativeAnswer(q: ByteArray, qn: Int, d: ByteArray, dn: Int): ByteArray?
     private external fun nativeFilter(ads: Boolean, plainDns: Boolean, noQuic: Boolean, slowKbps: Int, uid: Int)
-    private external fun nativeList(b: ByteArray): Int
+    private external fun nativeList(which: Int, b: ByteArray): Int
     private external fun nativeExceptions(ok: ByteArray, bad: ByteArray)
     private external fun nativeRules(uid: IntArray, mode: IntArray)
     private external fun nativeCut(uid: Int): Int
