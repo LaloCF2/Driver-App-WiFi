@@ -115,6 +115,11 @@ class Archivo(http.server.BaseHTTPRequestHandler):
         except OSError: pass
 def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.MainActivity"); time.sleep(1.5)
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
+def inicio():
+    for _ in range(5):
+        if 'content-desc="Conexión"' in pantalla(): break
+        atras()
+    tocar("Conexión"); subir()
 def directo(t): sh(f"am start -n {APP}/.MainActivity --es herramienta '{t}'"); time.sleep(.9)
 def titulos(): return [x for l in open("app/src/main/java/com/lalocf/wifidriver/ui/Secciones.kt", encoding="utf8") for x in re.findall(r'(?:u|Util)\(R\.drawable\.\w+, "([^"]+)"', l)]
 def cada_una(cuando):
@@ -136,7 +141,7 @@ def reglas_sin_adaptador():
     foto("131b-regla"); tocar("Listo"); time.sleep(2); revisar(not chrome("http://example.com/?b", s=12), "sin internet solo en esa app"); foto("131c-chrome"); r = sh("echo | nc -w 5 example.com 80; echo $?"); revisar(r.strip().endswith("0"), "y las demás salen normal")
     sh(f"am start -n {APP}/.MainActivity"); time.sleep(1); directo("Tráfico por app"); tocar("Chrome"); time.sleep(.8); tocar("Frenar"); time.sleep(.8); foto("131d-freno"); tocar("Listo"); time.sleep(2); revisar(chrome("https://example.com/?c", s=30), "frenada sí navega, pasando por la app"); foto("131e-chrome")
     sh("svc wifi disable"); time.sleep(6); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1); directo("Tráfico por app"); time.sleep(1); p = pantalla(); foto("131f-otra-red"); revisar("Aquí ninguna app tiene freno" in p, "en otra red no lleva lo que se puso en la primera")
-    sh("svc wifi enable"); time.sleep(14); directo("Tráfico por app"); time.sleep(1); revisar("3 Mbps" in pantalla(), "y al regresar vuelve solo"); foto("131g-regresa"); tocar("Chrome"); time.sleep(.8); tocar("Normal"); time.sleep(.6); tocar("Listo"); atras()
+    sh("svc wifi enable"); time.sleep(14); directo("Tráfico por app"); time.sleep(1); revisar("3 Mbps" in pantalla(), "y al regresar vuelve solo"); foto("131g-regresa"); tocar("Chrome"); time.sleep(.8); tocar("Normal"); time.sleep(1.5); tocar("Listo"); time.sleep(.6); revisar("Aquí ninguna app tiene freno" in pantalla(), "y se le quita el freno"); atras()
 def solo_adaptador():
     """Sin Wi-Fi ni datos propios: es cuando Android encoge la ventana de cada conexión"""
     r1 = sh("su 0 cat /proc/sys/net/ipv4/tcp_rmem").strip(); sh("svc wifi disable; svc data disable"); time.sleep(5); r2 = sh("su 0 cat /proc/sys/net/ipv4/tcp_rmem").strip(); di(f"  tcp_rmem con red propia: {r1}; solo adaptador: {r2}; rmem_max {sh('su 0 cat /proc/sys/net/core/rmem_max').strip()}")
@@ -152,12 +157,12 @@ def nuevas9():
     sh(f"am start -n {APP}/.MainActivity --es herramienta '¿Dónde pongo el módem?' --ei falso 2"); time.sleep(1.5); foto("141-mapa-vacio"); tocar("Empezar a caminar"); time.sleep(8); foto("141b-mapa"); time.sleep(16); foto("141c-mapa"); time.sleep(3); sh("input tap 540 1500"); tocar("Terminar"); time.sleep(3); foto("141d-mapa"); p = pantalla()
     revisar("Si lo pones donde" in p or "ya está en buen lugar" in p, "el mapa de la casa encuentra el módem y dónde conviene"); atras(); s("¿Dónde pongo el módem?", 3); foto("141e-guardado"); revisar("Hacer otro recorrido" in pantalla(), "y el mapa se queda guardado"); sh("input swipe 540 1700 540 1100 300"); time.sleep(.6); tocar("Probar aquí"); time.sleep(.8); sh("input text Sala"); tocar("Medir"); revisar(ver("Pruebas de velocidad", 60), "prueba la velocidad en un lugar"); foto("141f-prueba"); atras()
     s("¿Qué módem es?", 2.5); foto("142-modelo"); tocar("Repetidor de pared"); time.sleep(2); foto("142b-repetidor"); tocar("Router de cuatro antenas"); time.sleep(2); foto("142c-gamer"); tocar("Módem de fibra"); time.sleep(2); foto("142d-fibra"); tocar("Router de dos antenas"); time.sleep(1); revisar("Lo escogiste tú" in pantalla(), "deja escoger el módem"); atras()
-    tocar("Conexión"); tocar("Dibujo en 3D"); time.sleep(5); foto("143-inicio-router")
+    inicio(); tocar("Dibujo en 3D"); time.sleep(5); foto("143-inicio-router")
     s("Calendario de velocidad", 2.5); foto("144-calendario"); revisar("Lo mejor" in pantalla(), "abre el calendario"); atras()
     s("Reglas"); tocar("Nueva regla"); time.sleep(.6); tocar("El internet va volando"); time.sleep(.6); tocar("Cambiar de perfil"); time.sleep(.6); tocar("Descargar"); time.sleep(.8); foto("145-reglas"); revisar("Poner el perfil Descargar" in pantalla(), "guarda una regla"); atras()
     s("Que agarre lo mejor", 2.5); foto("146-auto"); bajar(); foto("146b-auto"); atras()
     s("Batería y señal del módem", 6); foto("147-datos-modem"); tocar("Abrir su página aquí"); time.sleep(5); foto("147b-pagina"); atras()
-    s("Reposo", 6); foto("148-reposo"); atras(); s("Tráfico por app"); foto("149-trafico"); revisar(ver("Casa Lalo, con el adaptador", 8), "el tráfico dice de qué internet es lo que se pone"); atras(); tocar("Conexión"); viva()
+    s("Reposo", 6); foto("148-reposo"); atras(); s("Tráfico por app"); foto("149-trafico"); revisar(ver("Casa Lalo, con el adaptador", 8), "el tráfico dice de qué internet es lo que se pone"); inicio(); viva()
 def nuevas8():
     """Lo de la 0.8.0"""
     tocar("Dibujo en 3D"); time.sleep(5); foto("110-duo"); sh("input swipe 300 560 520 580 300"); time.sleep(.3); foto("110b-duo")
@@ -248,7 +253,7 @@ if not RAPIDO:
     herramienta("DNS más rápido"); revisar(ver("Comparar otra vez", 60), "compara los DNS"); foto("25-dns"); atras()
     herramienta("Ping en vivo"); time.sleep(5); foto("26-ping-sin-adaptador"); atras(); foto("27-herramientas"); tocar("Conexión")
 if RAPIDO: sh(f"am start -n {APP}/.MainActivity"); time.sleep(3)
-cada_una("sin adaptador"); reglas_sin_adaptador(); tocar("Conexión")
+cada_una("sin adaptador"); reglas_sin_adaptador(); inicio()
 sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); time.sleep(.5); foto("2-cargando")
 hay = ver("Casa Lalo", 40); revisar(hay, "carga el firmware y lista las redes")
 if not hay: di("sin redes no tiene caso seguir"); diario.close(); sys.exit(1)
