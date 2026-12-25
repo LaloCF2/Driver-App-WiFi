@@ -168,7 +168,9 @@ object Medico {
     /** El router da IPv6 pero no lleva a ningún lado. */
     @Volatile var sin6 = false; private set
     private var fallas = 0; private var reentro = -3_600_000L; private var sinSalida = false; @Volatile private var ocupado = false; private var lentos = 0; private var ultimoDns = 0L
-    fun nueva() { sin6 = false; dnsPrestado = null; fallas = 0; sinSalida = false; lentos = 0 }
+    /** Se recuerda por un día en qué redes el IPv6 no sale, para no perder unos segundos cada vez que se conecta. */
+    private fun marca6() = "${LocalDate.now()} ${Motor.estado.red}"
+    fun nueva() { sin6 = marca6() in Mem.lista("sin6"); dnsPrestado = null; fallas = 0; sinSalida = false; lentos = 0 }
 
     /** Después de cada revisión del internet. */
     fun internet(ok: Boolean) {
@@ -209,7 +211,7 @@ object Medico {
         Thread.sleep(1200); if (Motor.estado.ip6 == null || sin6) return@thread
         val ok = (1..2).any { listOf("2606:4700:4700::1111", "2001:4860:4860::8888").any { h -> Sondas.tcp(h, 443, 2500) != null } }
         if (ok) { Motor.anotar("IPv6 sale a internet"); return@thread }
-        if (Motor.estado.fase == Fase.EN_LINEA && Motor.estado.ip6 != null) { sin6 = true; Diario.anotar(Diario.ARREGLO, "Tu router reparte IPv6 pero no sale a internet: sigo solo con IPv4."); Motor.enPrincipal { DriverService.actual?.rehacerTunel() } }
+        if (Motor.estado.fase == Fase.EN_LINEA && Motor.estado.ip6 != null) { sin6 = true; Mem.pon("sin6", Mem.lista("sin6").filter { it.startsWith("${LocalDate.now()} ") }.toSet() + marca6()); Diario.anotar(Diario.ARREGLO, "Tu router reparte IPv6 pero no sale a internet: sigo solo con IPv4."); Motor.enPrincipal { DriverService.actual?.rehacerTunel() } }
     } }
 }
 

@@ -75,7 +75,9 @@ def copia():
     tocar("Redes guardadas"); time.sleep(.8); foto("43-contrasenas"); tocar("Hacer una copia"); time.sleep(1); clave("clave99"); foto("44-clave"); tocar("Hacer la copia"); ver("contrasenas.wifidriver", 40); time.sleep(1); foto("45-compartir")
     sh("mkdir -p /sdcard/Download"); open("/tmp/copia", "wb").write(adb("exec-out", "run-as", APP, "cat", "cache/contrasenas.wifidriver", bin=True)); adb("push", "/tmp/copia", "/sdcard/Download/contrasenas.wifidriver"); atras(); time.sleep(1)
     revisar(open("/tmp/copia", "rb").read(4) == b"WFD1" and b"secreto123" not in open("/tmp/copia", "rb").read(), "la copia sale cifrada")
-    tocar("Olvidar"); time.sleep(1); revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); clave("clave99"); time.sleep(.5); tocar("Traer contraseñas"); time.sleep(.5); foto("46b-clave"); revisar(ver("Olvidar", 40), "la copia regresa las contraseñas"); foto("47-traida"); atras()
+    for _ in range(4):
+        if 'text="Olvidar"' in pantalla(): tocar("Olvidar"); time.sleep(1)
+    revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); clave("clave99"); time.sleep(.5); tocar("Traer contraseñas"); time.sleep(.5); foto("46b-clave"); revisar(ver("Olvidar", 40), "la copia regresa las contraseñas"); foto("47-traida"); atras()
 RAPIDO = os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo nuevo
 def bajar_a(t, veces=8):
     """Baja hasta que se vea el texto y lo toca"""
@@ -102,7 +104,9 @@ def nuevas():
     sh("am start -a android.intent.action.VIEW -d http://example.com com.android.chrome"); time.sleep(12); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1)
     herramienta("Tráfico por app"); revisar(ver("Chrome", 15), "ve a Chrome usando el adaptador"); tocar("Chrome"); time.sleep(.8); tocar("A dónde se conecta"); revisar(ver("Se ha conectado a", 10), "dice a dónde se conecta una app"); time.sleep(1); foto("97-destinos"); atras(); atras()
     herramienta("Sumar dos internet"); tocar("Sumar"); revisar(ver("Conectado", 15), "encuentra el segundo internet"); tocar("Apps que usan los dos"); time.sleep(2.5); bajar_a("Chrome"); atras()
-    sh("am force-stop com.android.chrome"); sh("am start -a android.intent.action.VIEW -d http://neverssl.com com.android.chrome"); time.sleep(15); sh(f"am start -n {APP}/.MainActivity"); time.sleep(3)
+    sh("am force-stop com.android.chrome"); sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check --disable-quic' > /data/local/tmp/chrome-command-line")
+    for u in ("neverssl.com", "example.com", "info.cern.ch", "httpforever.com", "www.gnu.org"): sh(f"am start -a android.intent.action.VIEW -d http://{u} com.android.chrome"); time.sleep(5)
+    foto("99a-chrome"); sh(f"am start -n {APP}/.MainActivity"); time.sleep(3)
     m = re.search(r'text="([^"]*) en (\d+) conexi', pantalla()); di(f"  suma: {m.group(0) if m else 'sin dato'}"); revisar(bool(m) and int(m.group(2)) > 0 and not m.group(1).startswith("0 "), "conexiones de una app salen por el otro internet"); foto("99b-suma"); tocar("Sumar"); atras()
     herramienta("Horarios"); tocar("Agregar un horario"); time.sleep(2.5); bajar_a("Chrome"); time.sleep(1); foto("98-horario"); tocar("Guardar"); revisar(ver("11 pm a 7 am", 5), "guarda un horario"); time.sleep(.5); foto("98b-horarios"); atras()
     herramienta("Horas buenas y malas"); time.sleep(1); foto("99-horas"); atras()
@@ -110,7 +114,7 @@ def nuevas():
     if "Compartir como imagen" in pantalla(): atras()
     sh("ping -c 1 -W 1 10.99.1.92"); fin = time.time() + 60; ok = False
     while time.time() < fin and not ok: ok = "92 °C" in sh(f"run-as {APP} cat shared_prefs/cerebro.xml"); time.sleep(2)
-    revisar(ok, "baja la potencia cuando el chip se calienta"); tocar("Conexión"); tocar("Dibujo en 3D"); time.sleep(6); foto("101-3d-caliente"); tocar("Dibujo plano"); sh("ping -c 1 -W 1 10.99.1.55"); herramienta("Lo que hizo la app"); time.sleep(1); foto("102-diario"); atras()
+    revisar(ok, "baja la potencia cuando el chip se calienta"); tocar("Conexión"); tocar("Dibujo en 3D"); time.sleep(6); foto("101-3d-caliente"); tocar("Dibujo plano"); sh("ping -c 1 -W 1 10.99.1.47"); herramienta("Lo que hizo la app"); time.sleep(1); foto("102-diario"); atras()
     herramienta("Bloqueo de anuncios"); bajar_a("Apuestas"); r = ""; fin = time.time() + 40
     while time.time() < fin and "0.0.0.0" not in r and "127.0.0.1" not in r: time.sleep(3); r = sh("ping -c 1 -W 1 www.bet365.com")
     revisar("0.0.0.0" in r or "127.0.0.1" in r, "la lista de apuestas se descarga y bloquea"); subir(); time.sleep(2.5); foto("103-listas"); atras()
@@ -124,8 +128,8 @@ def nuevas():
     subir(); tocar("Desconectar"); ver("Adaptador listo", 15); sh("input swipe 540 1700 540 1000 300"); time.sleep(.8); bajar_a("Casa Lalo"); time.sleep(.8); tocar("Conectar"); revisar(ver("Conectado a Casa Lalo", 25), "y regresa a la de siempre"); subir()
 def sin_adaptador():
     herramienta("Bloqueo de anuncios"); tocar("También sin el adaptador"); r = ""; fin = time.time() + 20
-    while time.time() < fin and "0.0.0.0" not in r: time.sleep(2); r = sh("ping -c 1 -W 1 www.googletagmanager.com")
-    revisar("0.0.0.0" in r, "sin el adaptador también bloquea anuncios"); r = sh("ping -c 1 -W 5 example.com"); revisar("bytes from" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
+    while time.time() < fin and "0.0.0.0" not in r and "127.0.0.1" not in r: time.sleep(2); r = sh("ping -c 1 -W 1 www.googletagmanager.com")
+    revisar("0.0.0.0" in r or "127.0.0.1" in r, "sin el adaptador también bloquea anuncios"); r = sh("printf 'HEAD / HTTP/1.0\\r\\nHost: example.com\\r\\n\\r\\n' | nc -w 6 example.com 80"); revisar("HTTP/1" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
 def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
 
 sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity")
