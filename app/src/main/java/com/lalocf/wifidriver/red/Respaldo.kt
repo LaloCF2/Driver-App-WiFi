@@ -47,14 +47,17 @@ object Respaldo {
     }
     fun archivo(c: Context) = File(c.cacheDir, NOMBRE)
     val uri: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/$NOMBRE")
+    fun semana(c: Context) = File(c.cacheDir, "mi-semana.png")
+    val uriSemana: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/mi-semana.png")
 }
 
-/** Deja que la hoja de compartir de Android lea la copia, y nada más. */
+/** Deja que la hoja de compartir de Android lea la copia o la tarjeta de la semana, y nada más. */
 class CopiaProvider : ContentProvider() {
     override fun onCreate() = true
-    override fun getType(u: Uri) = "application/octet-stream"
-    override fun query(u: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?) = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf<Any>(Respaldo.NOMBRE, Respaldo.archivo(context!!).length())) }
-    override fun openFile(u: Uri, modo: String): ParcelFileDescriptor { if (u != Respaldo.uri || modo != "r") throw java.io.FileNotFoundException(); return ParcelFileDescriptor.open(Respaldo.archivo(context!!), ParcelFileDescriptor.MODE_READ_ONLY) }
+    private fun cual(u: Uri): File? = when (u) { Respaldo.uri -> Respaldo.archivo(context!!); Respaldo.uriSemana -> Respaldo.semana(context!!); else -> null }
+    override fun getType(u: Uri) = if (u == Respaldo.uriSemana) "image/png" else "application/octet-stream"
+    override fun query(u: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?) = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { cual(u)?.let { addRow(arrayOf<Any>(it.name, it.length())) } }
+    override fun openFile(u: Uri, modo: String): ParcelFileDescriptor { val f = cual(u); if (f == null || modo != "r") throw java.io.FileNotFoundException(); return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY) }
     override fun insert(u: Uri, v: ContentValues?) = null
     override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
     override fun delete(u: Uri, s: String?, a: Array<out String>?) = 0

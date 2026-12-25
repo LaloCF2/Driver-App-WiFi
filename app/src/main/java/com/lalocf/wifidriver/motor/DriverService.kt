@@ -83,7 +83,7 @@ class DriverService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this)
+        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); com.lalocf.wifidriver.ui.Tema.aplicar(); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this)
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).apply {

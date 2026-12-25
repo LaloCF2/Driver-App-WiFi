@@ -31,7 +31,11 @@ import com.lalocf.wifidriver.motor.FiltroService
 import com.lalocf.wifidriver.motor.Fase
 import com.lalocf.wifidriver.motor.Guardado
 import com.lalocf.wifidriver.motor.Hallazgo
+import com.lalocf.wifidriver.motor.Calor
 import com.lalocf.wifidriver.motor.Ip
+import com.lalocf.wifidriver.motor.Juego
+import com.lalocf.wifidriver.motor.Mem
+import com.lalocf.wifidriver.motor.Perfil
 import com.lalocf.wifidriver.motor.Modo
 import com.lalocf.wifidriver.motor.Motor
 import com.lalocf.wifidriver.motor.Red
@@ -55,6 +59,10 @@ class MainActivity : Activity(), Anfitrion {
     private lateinit var barra: ProgressBar
     private lateinit var botones: LinearLayout
     private lateinit var datos: LinearLayout
+    private lateinit var perfiles: PerfilesView
+    private lateinit var notaPerfil: TextView
+    private lateinit var onda: OndaView
+    private var faseVista: Fase? = null
     private lateinit var cabezaRedes: LinearLayout
     private lateinit var consejo: LinearLayout
     private lateinit var lista: LinearLayout
@@ -76,13 +84,13 @@ class MainActivity : Activity(), Anfitrion {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        Ajustes.iniciar(this); Consumo.iniciar(this); Adaptador.iniciar(this); Adaptador.alConectar(intent)      // lo primero: le gana a Android a abrir la memoria
+        Ajustes.iniciar(this); Tema.aplicar(); Consumo.iniciar(this); Adaptador.iniciar(this); Adaptador.alConectar(intent)      // lo primero: le gana a Android a abrir la memoria
         guardado = Guardado(this); Filtro.iniciar(this)
         armar()
         Motor.escuchar(alCambiar)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && b == null)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        pintar()
+        faseVista = Motor.estado.fase; pintar(); b?.getInt("parte")?.takeIf { it > 0 }?.let { ir(it) }; if (b?.getBoolean("apariencia") == true) abrir(AparienciaPagina(this, this))
         FiltroService.ajustar(this)
         if (simulador(intent) || encender(intent)) return
         mano.postDelayed({ Adaptador.revisar(false) }, 250)
@@ -103,6 +111,7 @@ class MainActivity : Activity(), Anfitrion {
         val cm = getSystemService(android.net.ConnectivityManager::class.java)
         runCatching { if (si && !vigilando) { cm.registerDefaultNetworkCallback(redCambios); vigilando = true } else if (!si && vigilando) { cm.unregisterNetworkCallback(redCambios); vigilando = false } }
     }
+    override fun onSaveInstanceState(b: Bundle) { super.onSaveInstanceState(b); b.putInt("parte", parte); b.putBoolean("apariencia", pila.lastOrNull() is AparienciaPagina) }
     override fun onDestroy() { volumen?.cerrar(); Motor.dejar(alCambiar); mano.removeCallbacksAndMessages(null); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
@@ -156,7 +165,7 @@ class MainActivity : Activity(), Anfitrion {
 
     // ---------- pantalla ----------
     private fun armar() {
-        window.setDecorFitsSystemWindowsCompat()
+        window.setDecorFitsSystemWindowsCompat(); window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.FONDO))
         val una = columna {
             addView(fila {
                 addView(texto("WiFi Driver", 18f, Color.TEXTO, true), medidas(0, JUSTO, 1f))
@@ -170,18 +179,20 @@ class MainActivity : Activity(), Anfitrion {
                 addView(dibujo, FrameLayout.LayoutParams(TODO, TODO)); addView(redDibujo, FrameLayout.LayoutParams(TODO, TODO))
                 addView(cambio3d, FrameLayout.LayoutParams(JUSTO, JUSTO, Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(20) })
             }
-            addView(escenario, medidas(TODO, dp(272)))
+            onda = OndaView(context); escenario.addView(onda, FrameLayout.LayoutParams(TODO, TODO)); addView(escenario, medidas(TODO, dp(272)))
             titulo = texto("", 27f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
             addView(titulo, medidas(TODO, JUSTO, arriba = dp(16), izq = dp(24), der = dp(24)))
             subtitulo = texto("", 16f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }
             addView(subtitulo, medidas(TODO, JUSTO, arriba = dp(6), izq = dp(28), der = dp(28)))
             barra = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 1000; progressDrawable = getDrawable(R.drawable.barra); visibility = View.GONE
+                max = 1000; progressDrawable = getDrawable(R.drawable.barra); progressTintList = android.content.res.ColorStateList.valueOf(Color.VERDE); visibility = View.GONE
             }
             addView(barra, medidas(TODO, dp(6), arriba = dp(20), izq = dp(48), der = dp(48)))
             botones = columna(); addView(botones, medidas(TODO, JUSTO, arriba = dp(22), izq = dp(20), der = dp(20)))
         }
         val otra = columna {
+            perfiles = PerfilesView(context) { Perfil.actual = it; notaPerfil.text = Perfil.notas[it] }; addView(perfiles, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(20), der = dp(20)))
+            notaPerfil = texto("", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER }; addView(notaPerfil, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(24), der = dp(24)))
             datos = columna(); addView(datos, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(20), der = dp(20)))
             consejo = columna {
                 background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(18), dp(14), dp(8), dp(4)); visibility = View.GONE
@@ -264,7 +275,10 @@ class MainActivity : Activity(), Anfitrion {
     private fun version() = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
 
     private fun pintar() {
-        val e = Motor.estado
+        val e = Motor.estado; val antes = faseVista; faseVista = e.fase
+        if (e.fase == Fase.EN_LINEA && antes in setOf(Fase.CONECTANDO, Fase.VERIFICANDO, Fase.PIDIENDO_IP)) alConectarse()
+        perfiles.visibility = if (e.fase == Fase.EN_LINEA) View.VISIBLE else View.GONE; perfiles.poner(Perfil.actual)
+        notaPerfil.visibility = perfiles.visibility; notaPerfil.text = Juego.nombre(this)?.let { "Jugando $it: lo demás cede" } ?: Perfil.notas[Perfil.actual]
 
         val tel = if (e.fase == Fase.SIN_ADAPTADOR) Enlaces.leer(this).takeIf { it.transporte == Transporte.WIFI || it.transporte == Transporte.CABLE } else null
         if (tel != null) { pintarTelefono(tel); return }
@@ -299,6 +313,11 @@ class MainActivity : Activity(), Anfitrion {
         lista.visibility = cabezaRedes.visibility
         cabezaRedes.findViewWithTag<View>("buscar").visibility = if (e.fase == Fase.BUSCANDO) View.INVISIBLE else View.VISIBLE
         if (redesVistas !== e.redes) { redesVistas = e.redes; pintarRedes(e.redes) }
+    }
+
+    private fun alConectarse() {
+        if (Mem.b("ondaConectar", true) && aLaVista() == null) { onda.salir(); volumen?.vuelta() }
+        if (Mem.b("vibrarConectar", true) && hasWindowFocus()) vibrarSuave(this)
     }
 
     private fun pintarTelefono(tel: Enlace) {
@@ -454,12 +473,14 @@ class MainActivity : Activity(), Anfitrion {
         datos.entrar(); medirYPintar()
     }
 
+    /** Para el dibujo: que se note desde poquito y no se dispare con mucho. */
+    private fun nivel(bps: Long) = (kotlin.math.ln(1 + bps / 20_000f) / kotlin.math.ln(1 + 5_000_000 / 20_000f)).coerceIn(0f, 1f)
     private val reloj = object : Runnable { override fun run() { medirYPintar(); mano.postDelayed(this, 1000) } }
 
     private fun medirYPintar() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) return
         val b = e.bajadaPs; val u = e.subidaPs
-        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.trafico = dibujo.trafico
+        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.baja = nivel(b); it.sube = nivel(u); it.senal = if (e.senal < 0) ((e.senal + 85) / 30f).coerceIn(0f, 1f) else 1f; it.grados = Calor.grados; it.jugando = Juego.jugando != null }
         vAnuncios?.text = if (Filtro.anuncios) "%,d".format(java.util.Locale("es", "MX"), Filtro.bloqueadosEn(1)) else "Apagado"
         vivo?.poner(LineaView.Trazo(Historial.subida.ultimos(60), PALETA[0], false), LineaView.Trazo(Historial.bajada.ultimos(60), Color.VERDE))
         val banda = if (e.frecuencia > 3000) "5 GHz" else "2.4 GHz"

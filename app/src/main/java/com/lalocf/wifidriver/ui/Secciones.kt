@@ -125,6 +125,7 @@ class CanalesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Canal
         tarjeta(4) { setPadding(dp(12), dp(8), dp(12), dp(6)); addView(grafica, medidas(TODO, dp(230))) }
         consejo = parrafo("", 12)
         router = c.boton("Abrir la página del router") { Motor.estado.ip?.let { abrirWeb(context, "http://${Ip.texto(it.puerta)}/") } }; cuerpo.addView(router, medidas(TODO, dp(50), arriba = dp(12)))
+        cuerpo.addView(c.boton("¿Por qué voy en 20 o 40 MHz?") { casa.abrir(AnchoPagina(c, casa)) }, medidas(TODO, dp(50), arriba = dp(10)))
         cuerpo.addView(tabla, medidas(TODO, JUSTO)); cuerpo.addView(lista, medidas(TODO, JUSTO)); alCambiar()
     }
     override fun alMostrar() { if (Motor.encendido && Motor.estado.antenas.isEmpty()) Motor.buscar(); vistas = null; alCambiar() }
@@ -200,23 +201,37 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             addView(c.opcion(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", ir { DiagnosticoPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", ir { InfoPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", ir { SenalPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_mapa, "Mapa de señal", "Marca cada cuarto y ve dónde llega mejor", ir { MapaPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_canales, "20 o 40 MHz", "Por qué va en ese ancho y cómo subirlo", ir { AnchoPagina(c, casa) }))
         } }
         dos.grupo { seccion("Control"); tarjeta {
             addView(c.opcion(R.drawable.ic_escudo, "Bloqueo de anuncios", "Cuántos lleva, qué bloqueó y qué dejar pasar", ir { AnunciosPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_embudo, "Tráfico por app", "Corta lo pesado, frena o deja sin internet a una app", ir { TraficoPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_embudo, "Tráfico por app", "A dónde se conecta cada una; córtala o frénala", ir { TraficoPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_reloj, "Horarios", "Apps sin internet a ciertas horas", ir { HorariosPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", ir { ConsumoPagina(c, casa) }))
         } }
-        dos.grupo { seccion("Velocidad y juegos"); tarjeta {
+        dos.grupo { seccion("Juegos"); tarjeta {
+            addView(c.opcion(R.drawable.ic_juego, "Modo juego", "Lo demás cede solo mientras juegas", ir { JuegoPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_ruta, "¿Por dónde juego mejor?", "Compara adaptador, Wi-Fi y datos", ir { CompararPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_mundo, "Ping para juegos", "Qué zona del mundo te queda más rápida", ir { JuegosPagina(c, casa) }))
+        } }
+        dos.grupo { seccion("Velocidad"); tarjeta {
             addView(c.opcion(R.drawable.ic_velocidad, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa", ir { AfinarPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", ir { PingPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_juego, "Ping para juegos", "Qué zona del mundo te queda más rápida", ir { JuegosPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_suma, "Sumar dos internet", "El adaptador y el del teléfono a la vez", ir { SumaPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_mundo, "DNS más rápido", "Compara y usa el que abra antes las páginas", ir { DnsPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_ruta, "Ruta", "Por dónde pasan tus datos y dónde se atoran", ir { RutaPagina(c, casa) }))
         } }
         dos.grupo { seccion("Tu red"); tarjeta {
+            addView(c.opcion(R.drawable.ic_radar, "Radar", "Equipos y vecinos flotando en 3D", ir { RadarPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado: nombre, tipo y qué ofrece", ir { EquiposPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", ir { DespertarPagina(c, casa) }))
             addView(c.opcion(R.drawable.ic_casa, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", ir { CortesPagina(c, casa) }))
+        } }
+        dos.grupo { seccion("Tu historial"); tarjeta {
+            addView(c.opcion(R.drawable.ic_semana, "Tu semana", "Una tarjeta para presumir", ir { SemanaPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_reloj, "Horas buenas y malas", "A qué horas se pone lento tu internet", ir { HorasPagina(c, casa) }))
+            addView(c.opcion(R.drawable.ic_diario, "Lo que hizo la app", "Lo que notó y arregló sola", ir { DiarioPagina(c, casa) }))
         } }
         dos.grupo { seccion("Por si algo falla"); tarjeta {
             addView(c.opcion(R.drawable.ic_compartir, "Compartir un reporte", "Un resumen de tu red para guardar o mandar") { reporte(c) })
@@ -246,6 +261,7 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
         val dos = Columnas(c); cuerpo.addView(dos, medidas(TODO, JUSTO))
         dos.grupo { seccion("Rendimiento")
         tarjeta {
+            addView(c.opcion(R.drawable.ic_juego, "Modo juego", if (Juego.auto) "Automático" else "Apagado") { casa.abrir(JuegoPagina(c, casa)) })
             addView(c.interruptor("Juegos primero", "Juegos, llamadas y ping pasan antes que las descargas. Baja el ping cuando hay mucho tráfico.", Ajustes.prioridad) { Ajustes.prioridad = it; aplicar() })
             addView(c.interruptor("Ahorrar batería", "La radio duerme entre paquetes. Gasta menos, pero sube el ping y baja la velocidad.", Ajustes.ahorro) { Ajustes.ahorro = it; aplicar() })
         }
@@ -253,6 +269,7 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
         tarjeta {
             if (Motor.encendido && Motor.informacion()["banda5"] == "1") addView(c.eleccion("Banda", "5 GHz es más rápida; 2.4 GHz llega más lejos.", listOf("Automática", "2.4 GHz", "5 GHz"), listOf(0, 2, 5).indexOf(Ajustes.banda)) { Ajustes.banda = listOf(0, 2, 5)[it]; aplicar() })
             addView(c.eleccion("Ancho de canal", "40 MHz da más velocidad. Con muchos vecinos, 20 MHz puede ser más estable.", listOf("40 MHz", "20 MHz"), if (Ajustes.solo20) 1 else 0) { Ajustes.solo20 = it == 1; aplicar() })
+            addView(c.opcion(R.drawable.ic_canales, "¿Por qué va en ese ancho?", "Lo que dice tu módem y qué hacer") { casa.abrir(AnchoPagina(c, casa)) })
             addView(c.eleccion("Generación", "Baja a WiFi 4 solo si un router viejo da problemas.", listOf("WiFi 6", "WiFi 5", "WiFi 4"), listOf(0, 5, 4).indexOf(Ajustes.generacion)) { Ajustes.generacion = listOf(0, 5, 4)[it]; aplicar() })
             addView(c.eleccion("Potencia de la antena", "Con el router cerca, menos potencia calienta menos el adaptador.", listOf("Completa", "Media", "Baja"), listOf(0, 3, 6).indexOf(Ajustes.recorte)) { Ajustes.recorte = listOf(0, 3, 6)[it]; aplicar() })
             addView(c.interruptor("Dirección MAC al azar", "Cambia cada vez que arranca, para que no te rastreen en redes públicas. No la uses si tu router solo deja pasar equipos conocidos.", Ajustes.macAleatoria) { Ajustes.macAleatoria = it; aplicar() })
@@ -264,6 +281,7 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
             addView(c.opcion(R.drawable.ic_embudo, "Tráfico por app", Filtro.conRegla().size.let { if (it == 0) "Frena o deja sin internet a la que gaste de más" else if (it == 1) "1 app con límite" else "$it apps con límite" }) { casa.abrir(TraficoPagina(c, casa)) })
             addView(c.opcion(R.drawable.ic_mundo, "DNS", Ajustes.listaDns[Ajustes.dns].let { it.nombre + if (it.a.isEmpty()) "" else " · ${it.a}" }) { elegirDns() })
             addView(c.opcion(R.drawable.ic_apps, "Apps que no usan el adaptador", Ajustes.fuera.size.let { if (it == 0) "Todas lo usan" else "$it van por el internet del teléfono" }) { casa.abrir(AppsPagina(c, casa)) })
+            addView(c.interruptor("IPv6", "Si tu router lo reparte y de verdad sale a internet, se usa. Si no, sigue solo con IPv4.", Ajustes.ipv6) { Ajustes.ipv6 = it; aplicar(); tunel() })
             addView(c.eleccion("Tamaño de paquete (MTU)", "Déjalo en automático. Bájalo solo si algunas páginas no terminan de cargar.", listOf("Auto", "1492", "1420", "1280"), listOf(0, 1492, 1420, 1280).indexOf(Ajustes.mtu)) { Ajustes.mtu = listOf(0, 1492, 1420, 1280)[it]; tunel() })
         }
         }; val g = Guardado(c)
@@ -274,6 +292,8 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
         }
         }; dos.grupo { seccion("App")
         tarjeta {
+            addView(c.opcion(R.drawable.ic_paleta, "Apariencia", Tema.acentos.firstOrNull { it.second == Tema.color }?.first ?: "Color a tu gusto") { casa.abrir(AparienciaPagina(c, casa)) })
+            addView(c.opcion(R.drawable.ic_diario, "Lo que hace sola", listOfNotNull(if (Medico.activo) "Se arregla" else null, if (Calor.cuidar) "Cuida el calor" else null).joinToString(" · ").ifEmpty { "Apagado" }) { casa.abrir(DiarioPagina(c, casa)) })
             addView(c.interruptor("Avisarme de equipos nuevos", "Mientras usas el adaptador, te aviso si se conecta un aparato que no había visto.", Ajustes.avisarEquipos) { Ajustes.avisarEquipos = it })
             addView(c.interruptor("Velocidad en la notificación", "Muestra cuánto baja y sube en este momento.", Ajustes.velocidadEnAviso) { Ajustes.velocidadEnAviso = it })
         }

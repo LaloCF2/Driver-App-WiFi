@@ -133,17 +133,18 @@ class TraficoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Tr
     }
     private fun renglon(g: Gasto, a: AppVista) = context.columna {
         setPadding(dp(16), dp(10), dp(16), dp(10)); val d = context.texto("—", 15f).apply { fontFeatureSettings = "tnum"; gravity = Gravity.END }; val s = context.texto("", 13f, Color.SUAVE).apply { fontFeatureSettings = "tnum"; maxLines = 1 }; val b = BarraUso(context)
-        addView(context.fila { addView(icono(context, a.icono), medidas(dp(34), dp(34), der = dp(14))); addView(context.columna { addView(context.texto(a.nombre, 16f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }); addView(s) }, medidas(0, JUSTO, 1f, der = dp(8))); addView(d) })
-        addView(b, medidas(TODO, dp(4), arriba = dp(8), izq = dp(48))); if (a.paquete != null) tocable(0, 16) { reglaDe(context, a.paquete, a.nombre, g.uid) { latido() } }
+        addView(context.fila { addView(iconoApp(context, a.icono), medidas(dp(34), dp(34), der = dp(14))); addView(context.columna { addView(context.texto(a.nombre, 16f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }); addView(s) }, medidas(0, JUSTO, 1f, der = dp(8))); addView(d) })
+        addView(b, medidas(TODO, dp(4), arriba = dp(8), izq = dp(48))); if (a.paquete != null) tocable(0, 16) { reglaDe(context, a.paquete, a.nombre, g.uid, casa) { latido() } }
         vistas[g.uid] = Vista(this, d, s, b)
     }
 }
-private fun icono(c: Context, d: android.graphics.drawable.Drawable?): View = if (d != null) ImageView(c).apply { setImageDrawable(d) } else c.icono(R.drawable.ic_apps, Color.SUAVE, 34).apply { setPadding(dp(5), dp(5), dp(5), dp(5)) }
+fun iconoApp(c: Context, d: android.graphics.drawable.Drawable?): View = if (d != null) ImageView(c).apply { setImageDrawable(d) } else c.icono(R.drawable.ic_apps, Color.SUAVE, 34).apply { setPadding(dp(5), dp(5), dp(5), dp(5)) }
 
-private fun reglaDe(c: Context, paquete: String, nombre: String, uid: Int, listo: () -> Unit) = Hoja(c, nombre) { h ->
+private fun reglaDe(c: Context, paquete: String, nombre: String, uid: Int, casa: Anfitrion, listo: () -> Unit) = Hoja(c, nombre) { h ->
     val n = c.texto("", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f); minLines = 2 }; fun di(m: Int) { n.text = when (m) { Filtro.FRENO -> "No pasa de ${Filtro.tope / 1000} Mbps, para que deje lugar a lo demás."; Filtro.BLOQUEO -> "No sale a internet por el adaptador hasta que la regreses a Normal."; else -> "Usa todo el internet que necesite." } }
     addView(Segmentos(c, MODOS, Filtro.modo(paquete)) { Filtro.ponerModo(paquete, it); if (it == Filtro.BLOQUEO && uid >= 0) Motor.cortar(uid); di(it); listo() }, medidas(TODO, JUSTO, arriba = dp(16))); di(Filtro.modo(paquete)); addView(n, medidas(TODO, JUSTO, arriba = dp(10)))
-    if (uid >= 0) addView(c.boton("Cortar sus conexiones") { val k = Motor.cortar(uid); Toast.makeText(c, if (k == 1) "Corté 1 conexión" else "Corté $k conexiones", Toast.LENGTH_SHORT).show(); h.dismiss() }, medidas(TODO, dp(50), arriba = dp(14)))
+    if (uid >= 0) addView(c.boton("A dónde se conecta") { h.dismiss(); casa.abrir(DestinosPagina(c, casa, uid, nombre)) }, medidas(TODO, dp(50), arriba = dp(14)))
+    if (uid >= 0) addView(c.boton("Cortar sus conexiones") { val k = Motor.cortar(uid); Toast.makeText(c, if (k == 1) "Corté 1 conexión" else "Corté $k conexiones", Toast.LENGTH_SHORT).show(); h.dismiss() }, medidas(TODO, dp(50), arriba = dp(8)))
     addView(c.boton("Listo", true) { h.dismiss() }, medidas(TODO, dp(52), arriba = dp(8)))
 }.let { }
 
@@ -157,7 +158,7 @@ class ReglasPagina(c: Context, casa: Anfitrion) : Pagina(c, "Escoger una app", c
                 .map { it to AppVista(pm.getApplicationLabel(it).toString(), it.packageName, runCatching { pm.getApplicationIcon(it) }.getOrNull()) }.sortedWith(compareByDescending<Pair<android.content.pm.ApplicationInfo, AppVista>> { Filtro.modo(it.first.packageName) }.thenBy { it.second.nombre.lowercase() })
             post { l.vaciar(); l.addView(c.tarjeta { a.forEach { (i, v) -> addView(c.fila {
                 setPadding(dp(16), dp(10), dp(16), dp(10)); minimumHeight = dp(56); val m = c.texto("", 14f); fun di() { val x = Filtro.modo(i.packageName); m.text = if (x == 0) "" else MODOS[x]; m.setTextColor(if (x == Filtro.BLOQUEO) Color.ROJO else Color.AMBAR) }; di()
-                addView(icono(c, v.icono), medidas(dp(32), dp(32), der = dp(14))); addView(c.texto(v.nombre, 16f), medidas(0, JUSTO, 1f)); addView(m); tocable(0, 14) { reglaDe(c, i.packageName, v.nombre, i.uid) { di() } }
+                addView(iconoApp(c, v.icono), medidas(dp(32), dp(32), der = dp(14))); addView(c.texto(v.nombre, 16f), medidas(0, JUSTO, 1f)); addView(m); tocable(0, 14) { reglaDe(c, i.packageName, v.nombre, i.uid, casa) { di() } }
             }) } }) }
         }
     }

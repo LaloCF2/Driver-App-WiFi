@@ -37,9 +37,9 @@ class InfoPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Toda la informaci
     private fun grupo(t: String, vararg n: String) { seccion(t); tarjeta { n.forEach { x -> val r = context.renglon(x, "—"); v[x] = r.dato; addView(r) } } }
     init {
         grupo("Enlace", "Estado", "Red", "Velocidad del router a ti", "Velocidad de ti al router", "Modulación", "Generación", "Conectado desde hace")
-        grupo("Señal", "Intensidad", "Calidad", "Canal", "Ancho de canal", "Canal ocupado", "Potencia que llega")
+        grupo("Señal", "Intensidad", "Calidad", "Canal", "Ancho de canal", "Paquetes a 40 MHz", "Canal ocupado", "Potencia que llega")
         grupo("Router", "Punto de acceso", "Fabricante", "Seguridad", "Cifrado", "Equipos conectados", "Carga que reporta", "Antenas", "Prioridad para juegos", "Intervalo de aviso")
-        grupo("Red local", "Tu IP", "Router", "Máscara", "DNS", "MTU", "Servidor DHCP", "La IP vence en")
+        grupo("Red local", "Tu IP", "IPv6", "Router", "Máscara", "DNS", "MTU", "Servidor DHCP", "La IP vence en")
         grupo("Internet", "Proveedor e IP pública"); cuerpo.addView(c.boton("Consultar mi IP pública") { consultar() }, medidas(TODO, dp(50), arriba = dp(10)))
         parrafo("Se le pregunta a un servidor de LibreSpeed, que ve tu IP igual que cualquier página.", 8).textSize = 13f
         grupo("Tráfico", "Bajada", "Subida", "Total de esta conexión", "Paquetes", "Paquetes perdidos", "Envíos sin confirmar")
@@ -57,12 +57,13 @@ class InfoPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Toda la informaci
         p("Modulación", n("rx_mcs")?.let { "MCS $it · ${mod.getOrElse(it.toInt()) { "" }}" } ?: if (on) "Midiendo" else null); p("Generación", if (on && e.generacion > 0) "WiFi ${e.generacion}" + when (e.generacion) { 6 -> " (802.11ax)"; 5 -> " (802.11ac)"; else -> " (802.11n)" } else if (on) "Midiendo" else null); p("Conectado desde hace", n("en_linea_s")?.let(::tiempo))
         val s = e.senal; if (on && s < 0) { val q = (2 * (s + 100)).coerceIn(0, 100); p("Intensidad", "$s dBm", colorSenal(s)); p("Calidad", "$q % · " + when { s >= -55 -> "excelente"; s >= -65 -> "muy buena"; s >= -72 -> "buena"; s >= -80 -> "regular"; else -> "mala" }); p("Potencia que llega", "%.2f nanowatts".format(Math.pow(10.0, s / 10.0) * 1e6)) } else listOf("Intensidad", "Calidad", "Potencia que llega").forEach { p(it, null) }
         val f = n("canal_mhz")?.toInt() ?: 0; p("Canal", if (on && f > 0) "${canalDe(f)} · $f MHz" else null); p("Ancho de canal", if (on && e.ancho > 0) "${e.ancho} MHz de ${n("ancho_router")} del router" else if (on) "${n("ancho_router")} MHz" else null)
+        p("Paquetes a 40 MHz", if (on) n("en40")?.let { "$it %" } else null)
         n("ocupado")?.takeIf { it >= 0 }.let { p("Canal ocupado", it?.let { x -> "$x %" }, if (it == null) Color.TEXTO else if (it < 40) Color.BIEN else if (it < 70) Color.AMBAR else Color.ROJO) }
         val b = i["bssid"]; p("Punto de acceso", if (on) b else null); if (on && b != null && v["Fabricante"]?.text.toString() == "—") thread { val m = marcaDe(context, b); post { p("Fabricante", m) } }; if (!on) p("Fabricante", null)
-        p("Seguridad", if (on) (if (n("seguridad") == 0L) "Abierta" else "WPA2 personal") else null); p("Cifrado", if (on) (if (n("seguridad") == 0L) "Ninguno" else if (n("grupo") == 2L) "AES, con TKIP para el grupo" else "AES-CCMP") else null)
+        p("Seguridad", if (on) (if (n("seguridad") == 0L) "Abierta" else (if ((n("akm") ?: 0) >= 8) "WPA3 personal" else "WPA2 personal") + if (n("pmf") == 1L) ", con avisos protegidos" else "") else null); p("Cifrado", if (on) (if (n("seguridad") == 0L) "Ninguno" else if (n("grupo") == 2L) "AES, con TKIP para el grupo" else "AES-CCMP") else null)
         val carga = n("carga_router") ?: -1; p("Equipos conectados", if (on) if (carga >= 0) "${n("equipos")}" else "El router no lo dice" else null); p("Carga que reporta", if (on) if (carga >= 0) "$carga %" else "El router no lo dice" else null); p("Antenas", if (on) n("antenas_router")?.toString() else null)
         p("Prioridad para juegos", if (on) if (n("prioridad") != 1L) "El router no la permite" else if (Ajustes.prioridad) "Activa" else "Disponible, está apagada" else null); p("Intervalo de aviso", if (on) n("intervalo")?.let { "$it ms" } else null)
-        p("Tu IP", ip?.let { Ip.texto(it.direccion) }); p("Router", ip?.let { Ip.texto(it.puerta) }); p("Máscara", ip?.let { "/${it.prefijo}" }); p("MTU", ip?.let { "${if (Ajustes.mtu > 0) Ajustes.mtu else it.mtu}" })
+        p("Tu IP", ip?.let { Ip.texto(it.direccion) }); p("IPv6", if (!on) null else if (!Ajustes.ipv6) "Apagado en Ajustes" else e.ip6?.let { x -> if (Medico.sin6) "El router lo da, pero no sale a internet" else x.direccion.hostAddress } ?: "Tu router no lo reparte"); p("Router", ip?.let { Ip.texto(it.puerta) }); p("Máscara", ip?.let { "/${it.prefijo}" }); p("MTU", ip?.let { "${if (Ajustes.mtu > 0) Ajustes.mtu else it.mtu}" })
         p("DNS", ip?.let { x -> Ajustes.dnsElegidos().ifEmpty { listOf(x.dns1, x.dns2).filter { it != 0 }.map(Ip::texto) }.joinToString("\n") }); p("Servidor DHCP", if (on) n("dhcp")?.let { Ip.texto(it.toInt()) } else null); p("La IP vence en", if (on) n("renta_queda_s")?.let(::tiempo) else null)
         p("Bajada", if (on) "${velocidad(e.bajadaPs)} · ${megabytes(e.bajadaPs)}" else null); p("Subida", if (on) "${velocidad(e.subidaPs)} · ${megabytes(e.subidaPs)}" else null); p("Total de esta conexión", if (on) "${tamano(e.bajada)} abajo, ${tamano(e.subida)} arriba" else null)
         p("Paquetes", n("paquetes_rx")?.let { "%,d abajo, %,d arriba".format(it, n("paquetes_tx")) }); p("Paquetes perdidos", n("perdidos")?.let { x -> val t = (n("paquetes_rx") ?: 0) + x; "%,d (%.2f %%)".format(x, if (t > 0) x * 100.0 / t else 0.0) }); p("Envíos sin confirmar", n("tx_fallidos")?.let { "%,d".format(it) })
@@ -95,7 +96,7 @@ class SenalPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Señal en vivo",
 // ------------------------------------------------------------------ Ping en vivo
 class PingPagina(c: Context, casa: Anfitrion) : Pagina(c, "Ping en vivo", casa::cerrar) {
     private val num = c.texto("—", 56f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum"; includeFontPadding = false }; private val g = LineaView(c, 120, 0f, null, 40f) { "${it.toInt()} ms" }; private val s = Serie(120)
-    private val filas = listOf("Promedio", "Mínimo", "Máximo", "Variación", "Perdidos").associateWith { c.renglon(it, "—") }; private val nota: TextView
+    private val filas = listOf("Lo normal", "Mínimo", "Los peores", "Variación", "Perdidos").associateWith { c.renglon(it, "—") }; private val nota: TextView
     private var turno = 0; private var destino = 0; private val v = ArrayList<Float?>()
     private fun destinos() = listOf("Router" to (Motor.estado.ip?.let { Ip.texto(it.puerta) } ?: ""), "Internet" to "1.1.1.1", "Google" to "8.8.8.8", "Otro" to Ajustes.hostPing)
     init {
@@ -113,12 +114,12 @@ class PingPagina(c: Context, casa: Anfitrion) : Pagina(c, "Ping en vivo", casa::
     override fun alMostrar() {
         val yo = ++turno; v.clear(); s.limpiar(); num.text = "—"; keepScreenOn = true; val h = destinos()[destino].second; nota.text = h
         if (h.isEmpty()) { nota.text = "Conéctate con el adaptador para medir tu router"; return }
-        thread(name = "ping") { try { Eco(h).use { e -> post { if (yo == turno && h != e.ip.hostAddress) nota.text = "$h · ${e.ip.hostAddress}" }; while (yo == turno) { val t = System.nanoTime(); val x = runCatching { e.medir() }.getOrNull(); post { if (yo == turno) llego(x) }; Thread.sleep((500 - (System.nanoTime() - t) / 1_000_000).coerceIn(0, 500)) } } } catch (x: Exception) { post { if (yo == turno) nota.text = "No se encontró $h" } } }
+        thread(name = "ping") { try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO); Eco(h).use { e -> runCatching { e.medir() }; post { if (yo == turno && h != e.ip.hostAddress) nota.text = "$h · ${e.ip.hostAddress}" }; while (yo == turno) { val t = System.nanoTime(); val x = runCatching { e.medir() }.getOrNull(); post { if (yo == turno) llego(x) }; Thread.sleep((500 - (System.nanoTime() - t) / 1_000_000).coerceIn(0, 500)) } } } catch (x: Exception) { post { if (yo == turno) nota.text = "No se encontró $h" } } }
     }
     private fun llego(x: Float?) {
         v += x; if (v.size > 5000) v.removeAt(0); s.mas(x ?: Float.NaN); num.text = if (x == null) "Perdido" else mseg(x); num.setTextColor(colorPing(x)); val b = v.filterNotNull()
         fun p(k: String, t: String, c: Int = Color.TEXTO) { filas[k]!!.dato.text = t; filas[k]!!.dato.setTextColor(c) }
-        if (b.isNotEmpty()) { val m = b.average().toFloat(); p("Promedio", mseg(m), colorPing(m)); p("Mínimo", mseg(b.min())); p("Máximo", mseg(b.max())); p("Variación", mseg(b.zipWithNext { a, c -> abs(a - c) }.average().toFloat().let { if (it.isNaN()) 0f else it })) }
+        val m = Ping(v); if (b.isNotEmpty()) { p("Lo normal", mseg(m.mediana), colorPing(m.mediana)); p("Mínimo", mseg(m.minimo)); p("Los peores", mseg(m.malo), colorPing(m.malo)); p("Variación", mseg(m.variacion)) }
         val mal = v.size - b.size; p("Perdidos", "$mal de ${v.size} (%.1f %%)".format(mal * 100f / v.size), if (mal == 0) Color.BIEN else if (mal * 50 < v.size) Color.AMBAR else Color.ROJO); g.poner(LineaView.Trazo(s.ultimos(120), Color.VERDE))
     }
 }
@@ -131,7 +132,9 @@ class JuegosPagina(c: Context, casa: Anfitrion) : Pagina(c, "Ping para juegos", 
     override fun alMostrar() = medir(); override fun alOcultar() { turno++ }
     private fun medir() {
         val yo = ++turno; val r = HashMap<String, Float?>(); b.text = "Midiendo…"; pintar(r)
-        thread { zonas.forEach { (_, z) -> if (yo != turno) return@thread; val h = "dynamodb.$z.amazonaws.com"; Sondas.tcp(h); val x = (1..4).mapNotNull { Sondas.tcp(h) }.minOrNull(); post { if (yo == turno) { r[z] = x; pintar(r) } } }; post { if (yo == turno) b.text = "Medir otra vez" } }
+        // Por rondas y con la mediana: así un tropiezo de un segundo no castiga a una sola zona
+        thread { val v = zonas.associate { it.second to ArrayList<Float?>() }; zonas.forEach { Sondas.tcp("dynamodb.${it.second}.amazonaws.com") }
+            repeat(6) { zonas.forEach { (_, z) -> if (yo != turno) return@thread; v[z]!! += Sondas.tcp("dynamodb.$z.amazonaws.com"); val x = Ping(v[z]!!).mediana; post { if (yo == turno) { r[z] = x; pintar(r) } } } }; post { if (yo == turno) b.text = "Medir otra vez" } }
     }
     private fun pintar(r: Map<String, Float?>) { l.vaciar(); l.addView(context.tarjeta { zonas.sortedBy { r[it.second] ?: if (it.second in r) 9998f else 9999f }.forEach { (n, z) -> addView(context.renglon(n, if (z !in r) "…" else mseg(r[z]), if (z in r) colorPing(r[z]) else Color.SUAVE).apply { (getChildAt(0) as TextView).setTextColor(Color.TEXTO) }) } }) }
 }
@@ -139,10 +142,10 @@ class JuegosPagina(c: Context, casa: Anfitrion) : Pagina(c, "Ping para juegos", 
 // ------------------------------------------------------------------ DNS
 class DnsPagina(c: Context, casa: Anfitrion) : Pagina(c, "DNS más rápido", casa::cerrar) {
     private val l = c.columna(); private var turno = 0; private val b: TextView
-    init { parrafo("Pregunta ocho páginas conocidas a cada uno y compara lo que tardan.", 4); cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(14))); b = c.boton("Comparar otra vez") { medir() }; cuerpo.addView(b, medidas(TODO, dp(50), arriba = dp(14))); parrafo("El que escojas se usa mientras estés conectado con el adaptador.", 10) }
+    init { parrafo("Pregunta páginas conocidas a cada uno, en tres rondas, y compara lo que tardan.", 4); cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(14))); b = c.boton("Comparar otra vez") { medir() }; cuerpo.addView(b, medidas(TODO, dp(50), arriba = dp(14))); parrafo("El que escojas se usa mientras estés conectado con el adaptador.", 10) }
     override fun alMostrar() = medir(); override fun alOcultar() { turno++ }
     private fun lista() = Ajustes.listaDns.dropLast(1).mapIndexed { i, d -> Triple(i, d.nombre, if (i == 0) Motor.estado.ip?.let { Ip.texto(it.dns1) } ?: "" else d.a) }.filter { it.third.isNotEmpty() }
-    private fun medir() { val yo = ++turno; val r = HashMap<Int, Pair<Float?, Int>>(); b.text = "Comparando…"; pintar(r); thread { lista().forEach { (i, _, ip) -> if (yo != turno) return@thread; val x = Sondas.dns(ip); post { if (yo == turno) { r[i] = x; pintar(r) } } }; post { if (yo == turno) b.text = "Comparar otra vez" } } }
+    private fun medir() { val yo = ++turno; val r = HashMap<Int, Pair<Float?, Int>>(); b.text = "Comparando…"; pintar(r); thread { val q = lista(); val v = HashMap<Int, ArrayList<Float?>>(); repeat(3) { q.forEach { (i, _, ip) -> if (yo != turno) return@thread; val y = Sondas.dns(ip, 6); v.getOrPut(i) { ArrayList() } += y.first; val x = Ping(v[i]!!).mediana to y.second; post { if (yo == turno) { r[i] = x; pintar(r) } } } }; post { if (yo == turno) b.text = "Comparar otra vez" } } }
     private fun pintar(r: Map<Int, Pair<Float?, Int>>) {
         l.vaciar(); l.addView(context.tarjeta { lista().sortedBy { r[it.first]?.first ?: 9999f }.forEach { (i, n, ip) -> addView(context.fila {
             setPadding(dp(18), dp(10), dp(10), dp(10)); minimumHeight = dp(60); val x = r[i]
@@ -225,7 +228,8 @@ class EquipoPagina(c: Context, private val e: Equipo, private val ip: Ip, privat
         if (!esRouter) cuerpo.addView(context.boton("Bloquearlo en el router") { bloquear() }, medidas(TODO, dp(52), arriba = dp(10)))
 
         seccion("De este equipo")
-        tarjeta { addView(context.interruptor("Es mío", "Para reconocerlo y poder despertarlo desde Herramientas.", Conocidos.mio(e.mac)) { Conocidos.ponerMio(e.mac, it) }) }
+        tarjeta { addView(context.interruptor("Es mío", "Para reconocerlo y poder despertarlo desde Herramientas.", Conocidos.mio(e.mac)) { Conocidos.ponerMio(e.mac, it) })
+            addView(context.interruptor("Avisarme si se desconecta", "También cuando regrese. Reviso cada par de minutos mientras usas el adaptador.", e.mac in Vigilados.macs) { si -> Mem.pon("nom_${e.mac}", if (si) Conocidos.etiqueta(e.mac) ?: e.nombre ?: e.tipo else null); Vigilados.macs = if (si) Vigilados.macs + e.mac else Vigilados.macs - e.mac }) }
         tarjeta(10) {
             addView(accion("Ponerle un nombre") { renombrar() })
             addView(accion("Copiar la IP") { copiar(context, "IP", e.ip) })
@@ -354,14 +358,14 @@ class CortesPagina(c: Context, casa: Anfitrion) : Pagina(c, "Cortes de internet"
 
 // ------------------------------------------------------------------ Revisar mi conexión (diagnóstico)
 class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi conexión", casa::cerrar) {
-    private val rNet: LinearLayout; private val rEst: LinearLayout; private val rDns: LinearLayout
+    private val rRut: LinearLayout; private val rNet: LinearLayout; private val rEst: LinearLayout; private val rDns: LinearLayout
     private val resumen = c.columna(); private val boton: TextView; private var corriendo = false; private var primera = true
     private val candidatos = listOf("Cloudflare" to "1.1.1.1", "Google" to "8.8.8.8", "AdGuard (quita anuncios)" to "94.140.14.14", "Quad9" to "9.9.9.9")
 
     init {
         parrafo("Reviso tu internet de punta a punta: si hay salida, qué tan estable va y si el DNS te está frenando.", 4)
-        rNet = c.renglon("Internet", "—", Color.SUAVE); rEst = c.renglon("Estabilidad", "—", Color.SUAVE); rDns = c.renglon("DNS", "—", Color.SUAVE)
-        tarjeta(10) { addView(rNet); addView(rEst); addView(rDns) }
+        rRut = c.renglon("Hasta tu router", "—", Color.SUAVE); rNet = c.renglon("Internet", "—", Color.SUAVE); rEst = c.renglon("Estabilidad", "—", Color.SUAVE); rDns = c.renglon("DNS", "—", Color.SUAVE)
+        tarjeta(10) { addView(rRut); addView(rNet); addView(rEst); addView(rDns) }
         boton = c.boton("Revisar") { if (!corriendo) revisar() }; cuerpo.addView(boton, medidas(TODO, dp(52), arriba = dp(14)))
         cuerpo.addView(resumen, medidas(TODO, JUSTO, arriba = dp(8)))
     }
@@ -371,8 +375,11 @@ class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi con
 
     private fun revisar() {
         corriendo = true; boton.text = "Revisando…"; resumen.vaciar()
-        fijo(rNet, "Midiendo…", Color.SUAVE); fijo(rEst, "—", Color.SUAVE); fijo(rDns, "—", Color.SUAVE)
+        fijo(rRut, "Midiendo…", Color.SUAVE); fijo(rNet, "—", Color.SUAVE); fijo(rEst, "—", Color.SUAVE); fijo(rDns, "—", Color.SUAVE)
         thread {
+            val puerta = Motor.estado.ip?.takeIf { Motor.estado.fase == Fase.EN_LINEA }?.let { Ip.texto(it.puerta) } ?: Enlaces.leer(context).puerta
+            val rut = puerta?.let { Medir.ping(it, 15, 80) }
+            post { fijo(rRut, if (rut == null) "No hay" else if (rut.mediana == null) "No contesta el ping" else "${mseg(rut.mediana)} · variación ${mseg(rut.variacion)} · ${"%.0f".format(rut.perdidos)}% perdido", if (rut?.mediana == null) Color.SUAVE else if (rut.perdidos > 10 || rut.mediana > 60) Color.ROJO else if (rut.perdidos > 0 || rut.mediana > 25) Color.AMBAR else Color.BIEN); fijo(rNet, "Midiendo…", Color.SUAVE) }
             val (net, netMs) = internet()
             post { fijo(rNet, when (net) { 0 -> "Hay internet · ${netMs} ms"; 1 -> "Pide iniciar sesión"; else -> "Sin salida" }, if (net == 0) Color.BIEN else if (net == 1) Color.AMBAR else Color.ROJO); fijo(rEst, "Midiendo…", Color.SUAVE) }
             val (prom, jitter, perdida) = estabilidad()
@@ -380,7 +387,7 @@ class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi con
             val (actual, mejor) = revisarDns()
             post {
                 fijo(rDns, if (mejor == null) "No contestó" else "tú ${actual?.let { mseg(it) } ?: "—"} · mejor ${mseg(mejor.second)} (${mejor.first.first})", if (actual == null && mejor == null) Color.ROJO else Color.VERDE)
-                armarResumen(net, prom, jitter, perdida, actual, mejor); corriendo = false; boton.text = "Revisar otra vez"
+                armarResumen(net, prom, jitter, perdida, actual, mejor, rut); corriendo = false; boton.text = "Revisar otra vez"
             }
         }
     }
@@ -393,12 +400,7 @@ class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi con
         return when (r) { 204 -> 0 to ms; null -> 2 to ms; else -> 1 to ms }
     }
     private fun estabilidad(): Triple<Float?, Float, Int> {
-        var ok = (1..10).mapNotNull { runCatching { Eco("1.1.1.1").use { it.medir(1200) } }.getOrNull() }
-        if (ok.isEmpty()) ok = (1..10).mapNotNull { Sondas.tcp("1.1.1.1", 443, 1500) }
-        val perdida = (10 - ok.size) * 10
-        val prom = if (ok.isEmpty()) null else ok.average().toFloat()
-        val jitter = if (ok.size > 1) ok.zipWithNext { a, b -> abs(a - b) }.average().toFloat() else 0f
-        return Triple(prom, jitter, perdida)
+        val r = Medir.ping("1.1.1.1", 25, 100); return Triple(r.mediana, r.variacion, Math.round(r.perdidos))
     }
     private fun revisarDns(): Pair<Float?, Pair<Pair<String, String>, Float>?> {
         val actuales = (if (Motor.estado.fase == Fase.EN_LINEA) Ajustes.dnsElegidos() else emptyList()).ifEmpty { null } ?: Motor.estado.ip?.let { listOf(Ip.texto(it.dns1), Ip.texto(it.dns2)) }?.filter { it != "0.0.0.0" }
@@ -408,14 +410,16 @@ class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi con
         return actual to medido.minByOrNull { it.second }
     }
 
-    private fun armarResumen(net: Int, prom: Float?, jitter: Float, perdida: Int, actualDns: Float?, mejor: Pair<Pair<String, String>, Float>?) {
+    private fun armarResumen(net: Int, prom: Float?, jitter: Float, perdida: Int, actualDns: Float?, mejor: Pair<Pair<String, String>, Float>?, rut: Ping?) {
         resumen.vaciar()
         val lineas = ArrayList<Pair<String, Int>>()
         when (net) { 0 -> lineas += "Tienes salida a internet." to Color.VERDE; 1 -> lineas += "La red te manda a una página para iniciar sesión (Wi-Fi público)." to Color.AMBAR; else -> lineas += "No hay salida a internet ahora mismo." to Color.ROJO }
         if (prom == null) lineas += "No contesta el ping; puede estar bloqueado o muy caído." to Color.AMBAR
         else {
-            if (perdida > 0) lineas += "Pierdes $perdida% de los paquetes: suele ser señal débil o interferencia. Acércate al router o prueba 20 MHz." to if (perdida > 10) Color.ROJO else Color.AMBAR
-            if (jitter > 30) lineas += "El ping varía mucho (${mseg(jitter)}): malo para juegos y llamadas. Prende «Juegos primero» y pausa descargas." to Color.AMBAR
+            // Lo que ya se pierde o varía antes del router es del Wi-Fi; lo que aparece después, del proveedor
+            val esWifi = rut?.mediana != null && (rut.perdidos >= perdida * .6f && perdida > 0 || rut.variacion > jitter * .6f && jitter > 30)
+            if (perdida > 0) lineas += (if (esWifi) "Pierdes $perdida% de los paquetes entre tu equipo y el router: es el Wi-Fi. Acércate, cambia de canal o prueba 20 MHz." else if (rut?.mediana != null) "Pierdes $perdida% de los paquetes después del router: es tu proveedor, no el Wi-Fi." else "Pierdes $perdida% de los paquetes: suele ser señal débil o interferencia. Acércate al router.") to if (perdida > 10) Color.ROJO else Color.AMBAR
+            if (jitter > 30) lineas += "El ping varía mucho (${mseg(jitter)}): malo para juegos y llamadas. " + (if (esWifi) "Viene del Wi-Fi: acércate o cambia de canal." else "Viene de después del router: pausa descargas o prende la Fila inteligente en Modo juego.") to Color.AMBAR
             if (perdida == 0 && jitter <= 30) lineas += "La conexión va estable." to Color.VERDE
         }
         val baja = mejor != null && (actualDns == null || mejor.second < actualDns - 15)
