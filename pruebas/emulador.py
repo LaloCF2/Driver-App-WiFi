@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """La app completa en un Android virtual, con el adaptador simulado por TCP."""
-import atexit, os, re, subprocess, sys, time
+import atexit, hashlib, http.server, os, random, re, subprocess, sys, threading, time
 APP = "com.lalocf.wifidriver"; os.makedirs("capturas", exist_ok=True); fallas = []; diario = open("capturas/diario.txt", "w")
 def adb(*a, bin=False):
     r = subprocess.run(["adb", *a], capture_output=True); return r.stdout if bin else (r.stdout + r.stderr).decode(errors="replace")
@@ -49,7 +49,7 @@ def atras(): sh("input keyevent BACK"); time.sleep(.7)
 def herramienta(t):
     """Busca la herramienta bajando poco a poco: la lista ya no cabe en una pantalla"""
     viva(); tocar("Herramientas"); time.sleep(.8); subir()
-    for _ in range(14):
+    for _ in range(22):
         p = pantalla()
         if 'content-desc="Herramientas"' not in p and 'text="Herramientas"' not in p: atras(); continue      # un arrastre se tomó como toque
         for n in re.findall(r"<node[^>]+>", p):
@@ -92,6 +92,61 @@ def punto(desc, fx, fy):
     m = re.search(r'content-desc="' + desc + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
     if not m: revisar(False, f"se ve «{desc}»"); return
     a, b, c, d = map(int, m.groups()); sh(f"input tap {int(a + (c - a) * fx)} {int(b + (d - b) * fy)}"); time.sleep(.8)
+def sumar():
+    herramienta("Sumar dos internet"); tocar("Sumar"); revisar(ver("Conectado", 15), "encuentra el segundo internet"); tocar("Apps que usan los dos"); time.sleep(2.5); bajar_a("Chrome"); atras()
+    sh("am force-stop com.android.chrome"); sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check --disable-quic' > /data/local/tmp/chrome-command-line")
+    for u in ("neverssl.com", "example.com", "info.cern.ch", "httpforever.com", "www.gnu.org"): sh(f"am start -a android.intent.action.VIEW -d http://{u} com.android.chrome"); time.sleep(5)
+    foto("99a-chrome"); sh(f"am start -n {APP}/.MainActivity"); time.sleep(3)
+    m = re.search(r'text="([^"]*) en (\d+) conexi', pantalla()); di(f"  suma: {m.group(0) if m else 'sin dato'}"); revisar(bool(m) and int(m.group(2)) > 0 and not m.group(1).startswith("0 "), "conexiones de una app salen por el otro internet"); foto("99b-suma"); tocar("Sumar"); atras()
+
+class Archivo(http.server.BaseHTTPRequestHandler):
+    """Un sitio con un archivo de 24 MB, que da 500 KB/s por conexión y acepta pedazos"""
+    protocol_version = "HTTP/1.1"; D = random.Random(8).randbytes(24 << 20); vistos = []
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path == "/pagina": b = b"<html>hola</html>"; self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if self.path == "/ir": self.send_response(302); self.send_header("Location", "/video.bin"); self.send_header("Content-Length", "0"); self.end_headers(); return
+        n = len(self.D); m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")); a, b = (int(m[1]), int(m[2]) + 1 if m[2] else n) if m else (0, n); b = min(b, n); self.vistos.append((a, b))
+        self.send_response(206 if m else 200); self.send_header("Content-Type", "application/octet-stream"); self.send_header("ETag", '"uno"'); self.send_header("Content-Length", str(b - a)); self.send_header("Content-Disposition", "attachment; filename=\"prueba.bin\"; filename*=UTF-8''canci%C3%B3n%20de%20prueba.bin")
+        if m: self.send_header("Content-Range", f"bytes {a}-{b - 1}/{n}")
+        self.end_headers()
+        try:
+            for o in range(a, b, 50_000): self.wfile.write(self.D[o:min(o + 50_000, b)]); time.sleep(.1)
+        except OSError: pass
+def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.MainActivity"); time.sleep(1.5)
+def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
+def nuevas8():
+    """Lo de la 0.8.0"""
+    tocar("Dibujo en 3D"); time.sleep(5); foto("110-duo"); sh("input swipe 300 560 520 580 300"); time.sleep(.3); foto("110b-duo")
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=s.serve_forever, daemon=True).start()
+    compartir("mira http://10.99.2.2:8099/pagina"); revisar(ver("http://10.99.2.2:8099/pagina", 8), "recibe un enlace compartido"); tocar("Bajar ya"); revisar(ver("es una página, no un archivo", 20), "avisa si el enlace no es un archivo"); foto("111-descargas");
+    sh(f"am start -n {APP}/.MainActivity --ei normal 1"); compartir("http://10.99.2.2:8099/ir"); tocar("Bajar ya"); revisar(ver("canción de prueba.bin", 20), "saca el nombre del archivo, con acentos y espacios"); time.sleep(5); foto("112-bajando")
+    tocar("Pausar"); revisar(ver("En pausa", 8), "se puede pausar"); foto("112b-pausa"); antes = sum(1 for a, b in Archivo.vistos if b - a > 1); time.sleep(3); revisar(ver("En pausa", 2) and antes == sum(1 for a, b in Archivo.vistos if b - a > 1), "y en pausa no pide nada"); revisar(antes >= 4, f"usa varias conexiones ({antes})")
+    atras(); time.sleep(.6); herramienta("Descargas"); time.sleep(1); tocar_ultimo("Seguir"); time.sleep(7); atras(); tocar("Conexión"); time.sleep(1); foto("113-volando"); revisar(ver("Va volando", 8), "nota que va mucho más rápido de lo normal")
+    subir(); bajar_a("Desconectar"); revisar(ver("Tu internet va volando", 6), "con el candado pregunta antes de desconectar"); foto("114-candado"); tocar("Dejarlo como está"); subir()
+    sh("cmd statusbar expand-notifications"); time.sleep(2); foto("115-avisos"); sh("cmd statusbar collapse"); time.sleep(1)
+    herramienta("Descargas"); revisar(ver("Lista · ", 90), "termina la descarga"); time.sleep(1); foto("116-lista"); bajar(); time.sleep(.5); foto("116b-opciones"); d = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/canción de prueba.bin'", bin=True)
+    revisar(hashlib.sha256(d).digest() == hashlib.sha256(Archivo.D).digest(), f"y el archivo quedó idéntico ({len(d)} bytes)"); atras()
+    herramienta("Tu módem"); revisar(ver("7 h ", 12), "dice cuánto lleva encendido el módem"); foto("117-modem"); bajar(); time.sleep(.5); foto("117b-modem"); atras()
+    herramienta("¿Por qué cambió la velocidad?"); tocar("Buscar")
+    for k in range(7):
+        bien = ver("Buscar en otro lado" if k < 6 else "Empezar de nuevo", 120); revisar(bien, f"el investigador revisa el lugar {k + 1}"); time.sleep(.6); foto(f"118-{k + 1}")
+        if not bien: break
+        if k < 6: tocar("Buscar en otro lado"); time.sleep(1)
+    atras(); sh(f"am start -n {APP}/.MainActivity --ei normal 0"); time.sleep(1)
+    herramienta("Tu paquete"); tocar("Poner mi paquete"); time.sleep(1); tocar("GB del paquete"); sh("input text 50"); time.sleep(.5); foto("119-editar"); tocar("Guardar"); revisar(ver("quedan de 50", 6), "lleva la cuenta del paquete"); time.sleep(1); foto("119b-paquete"); bajar(); bajar_a("Hacer el reporte en PDF"); time.sleep(5); foto("119c-compartir")
+    d = adb("exec-out", "run-as", APP, "cat", "cache/reporte-de-internet.pdf", bin=True); open("capturas/119d-reporte.pdf", "wb").write(d); revisar(d[:5] == b"%PDF-", "hace el reporte en PDF"); atras(); time.sleep(.6)
+    if "Tu paquete" in pantalla(): atras()
+    herramienta("Antes y después"); tocar("Medir antes"); revisar(ver("Ya lo moví, medir después", 60), "mide el antes"); tocar("Ya lo moví, medir después"); revisar(ver("Medir después otra vez", 60), "y lo compara con el después"); time.sleep(.6); foto("120-antes"); atras()
+    herramienta("Perfil según la red"); tocar("Casa Lalo"); time.sleep(.8); foto("121-perfil"); tocar("Ahorrar"); time.sleep(1); atras(); tocar("Conexión"); subir(); time.sleep(1); foto("121b-perfil"); revisar(re.search(r'content-desc="Perfil Ahorrar"[^>]*selected="true"', pantalla()) is not None, "cada red pone su perfil"); tocar("Perfil Normal")
+    herramienta("Perfil según la red"); tocar("Casa Lalo"); time.sleep(.8); tocar("No cambiar nada"); time.sleep(.6); atras()
+    herramienta("Tablero"); time.sleep(4); foto("122-tablero"); revisar(viva() is None, "abre el tablero"); atras()
+    buscar("contrasena"); foto("123-buscar"); revisar("QR de tu red" in pantalla() and "Modo juego" not in pantalla(), "el buscador entiende otras palabras y sin acentos"); tocar("QR de tu red"); time.sleep(1.2); foto("124-qr"); revisar(ver("Que lo escanee con la cámara", 5), "hace el QR de la red"); atras(); tocar("Conexión"); tocar("Dibujo plano")
+def tocar_ultimo(t):
+    v = [n for n in re.findall(r"<node[^>]+>", pantalla()) if f'text="{t}"' in n]
+    if not v: revisar(False, f"se ve «{t}»"); return
+    # la más nueva va arriba
+    a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', v[0]).groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.6)
 def nuevas():
     r = sh("ip addr show tun0"); revisar("inet6 2001:db8:50" in r or "IPv6" in sh(f"run-as {APP} cat shared_prefs/cerebro.xml"), "toma la IPv6 del router")
     r = sh("ping -c 1 -W 4 example.com"); revisar("bytes from" in r, "resuelve nombres por el adaptador")
@@ -103,11 +158,7 @@ def nuevas():
     herramienta("¿Por dónde juego mejor?"); tocar("Medir"); revisar(ver("Medir otra vez", 120), "compara por dónde jugar"); time.sleep(.6); foto("96-comparar"); atras()
     sh("am start -a android.intent.action.VIEW -d http://example.com com.android.chrome"); time.sleep(12); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1)
     herramienta("Tráfico por app"); revisar(ver("Chrome", 15), "ve a Chrome usando el adaptador"); tocar("Chrome"); time.sleep(.8); tocar("A dónde se conecta"); revisar(ver("Se ha conectado a", 10), "dice a dónde se conecta una app"); time.sleep(1); foto("97-destinos"); atras(); atras()
-    herramienta("Sumar dos internet"); tocar("Sumar"); revisar(ver("Conectado", 15), "encuentra el segundo internet"); tocar("Apps que usan los dos"); time.sleep(2.5); bajar_a("Chrome"); atras()
-    sh("am force-stop com.android.chrome"); sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check --disable-quic' > /data/local/tmp/chrome-command-line")
-    for u in ("neverssl.com", "example.com", "info.cern.ch", "httpforever.com", "www.gnu.org"): sh(f"am start -a android.intent.action.VIEW -d http://{u} com.android.chrome"); time.sleep(5)
-    foto("99a-chrome"); sh(f"am start -n {APP}/.MainActivity"); time.sleep(3)
-    m = re.search(r'text="([^"]*) en (\d+) conexi', pantalla()); di(f"  suma: {m.group(0) if m else 'sin dato'}"); revisar(bool(m) and int(m.group(2)) > 0 and not m.group(1).startswith("0 "), "conexiones de una app salen por el otro internet"); foto("99b-suma"); tocar("Sumar"); atras()
+    sumar()
     herramienta("Horarios"); tocar("Agregar un horario"); time.sleep(2.5); bajar_a("Chrome"); time.sleep(1); foto("98-horario"); tocar("Guardar"); revisar(ver("11 pm a 7 am", 5), "guarda un horario"); time.sleep(.5); foto("98b-horarios"); atras()
     herramienta("Horas buenas y malas"); time.sleep(1); foto("99-horas"); atras()
     herramienta("Tu semana"); time.sleep(3.5); foto("100-semana"); tocar("Compartir como imagen"); time.sleep(4); foto("100b-compartir"); open("capturas/100c-tarjeta.png", "wb").write(adb("exec-out", "run-as", APP, "cat", "cache/mi-semana.png", bin=True)); atras(); time.sleep(.5)
@@ -129,7 +180,7 @@ def nuevas():
 def sin_adaptador():
     herramienta("Bloqueo de anuncios"); tocar("También sin el adaptador"); r = ""; fin = time.time() + 20
     while time.time() < fin and "0.0.0.0" not in r and "127.0.0.1" not in r: time.sleep(2); r = sh("ping -c 1 -W 1 www.googletagmanager.com")
-    revisar("0.0.0.0" in r or "127.0.0.1" in r, "sin el adaptador también bloquea anuncios"); di(sh("ping -c 1 -W 2 example.com").strip()[:90]); r = sh("curl -sI -m 12 http://example.com"); di("  curl: " + r.strip()[:80]); revisar("HTTP/1" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
+    revisar("0.0.0.0" in r or "127.0.0.1" in r, "sin el adaptador también bloquea anuncios"); di(sh("ping -c 1 -W 2 example.com").strip()[:90]); r = sh("ping -c 2 -W 4 example.com"); revisar("bytes from" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
 def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
 
 sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity")
@@ -155,13 +206,13 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    nuevas(); sim.kill(); time.sleep(8); tocar("Conexión"); sin_adaptador()
+    nuevas8(); sumar(); sim.kill(); time.sleep(8); tocar("Conexión"); sin_adaptador()
     log = sh("logcat -d")
     revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas()
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")
@@ -205,7 +256,7 @@ try: sim.wait(15)
 except Exception: sim.kill()
 sim = simular(); tocar("Conexión"); revisar(ver("Conectado a Casa Lalo", 60), "se reinicia con los ajustes nuevos y se reconecta")
 sim.kill(); revisar(ver("Conecta tu adaptador", 10) or ver("Revisar mi conexión", 3), "nota si lo desconectan de golpe"); time.sleep(4); sin_adaptador()
-sh("wm size 2560x1600"); sh("wm density 240"); sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); ver("Conectado a Casa Lalo", 40); time.sleep(2); foto("12-tablet"); tocar("Canales"); time.sleep(1.5); foto("50-tablet-canales"); tocar("Ajustes"); time.sleep(1); foto("51-tablet-ajustes"); sim.kill(); sh("wm size reset"); sh("wm density reset")
+sh("wm size 2560x1600"); sh("wm density 240"); sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); ver("Conectado a Casa Lalo", 40); time.sleep(2); foto("12-tablet"); tocar("Canales"); time.sleep(1.5); foto("50-tablet-canales"); tocar("Ajustes"); time.sleep(1); foto("51-tablet-ajustes"); buscar("tablero"); foto("51b-tablet-buscar"); tocar("Tablero"); time.sleep(5); foto("52-tablet-tablero"); atras(); sim.kill(); sh("wm size reset"); sh("wm density reset")
 log = sh("logcat -d")
 revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")
 revisar(f"ANR in {APP}" not in log, "la app nunca se queda pasmada")

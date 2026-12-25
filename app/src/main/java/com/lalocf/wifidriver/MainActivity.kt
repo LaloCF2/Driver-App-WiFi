@@ -31,6 +31,7 @@ import com.lalocf.wifidriver.motor.FiltroService
 import com.lalocf.wifidriver.motor.Fase
 import com.lalocf.wifidriver.motor.Guardado
 import com.lalocf.wifidriver.motor.Hallazgo
+import com.lalocf.wifidriver.motor.Caja
 import com.lalocf.wifidriver.motor.Calor
 import com.lalocf.wifidriver.motor.Ip
 import com.lalocf.wifidriver.motor.Juego
@@ -84,7 +85,7 @@ class MainActivity : Activity(), Anfitrion {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        Ajustes.iniciar(this); Tema.aplicar(); Consumo.iniciar(this); Adaptador.iniciar(this); Adaptador.alConectar(intent)      // lo primero: le gana a Android a abrir la memoria
+        Ajustes.iniciar(this); Tema.aplicar(); Consumo.iniciar(this); Caja.iniciar(this); com.lalocf.wifidriver.red.Descargas.iniciar(this); Adaptador.iniciar(this); Adaptador.alConectar(intent)      // lo primero: le gana a Android a abrir la memoria
         guardado = Guardado(this); Filtro.iniciar(this)
         armar()
         Motor.escuchar(alCambiar)
@@ -93,10 +94,11 @@ class MainActivity : Activity(), Anfitrion {
         faseVista = Motor.estado.fase; pintar(); b?.getInt("parte")?.takeIf { it > 0 }?.let { ir(it) }; if (b?.getBoolean("apariencia") == true) abrir(AparienciaPagina(this, this))
         FiltroService.ajustar(this)
         if (simulador(intent) || encender(intent)) return
+        if (b == null && descargas(intent)) return
         mano.postDelayed({ Adaptador.revisar(false) }, 250)
     }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (!Adaptador.alConectar(i) && !simulador(i) && !encender(i)) mano.postDelayed({ Adaptador.revisar(false) }, 300) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (!Adaptador.alConectar(i) && !simulador(i) && !encender(i) && !descargas(i)) mano.postDelayed({ Adaptador.revisar(false) }, 300) }
     override fun onStart() { super.onStart(); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); aLaVista()?.alMostrar(); telClave = null; pintar(); vigilarRed(true); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
     override fun onStop() { Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); vigilarRed(false); super.onStop() }
 
@@ -132,7 +134,16 @@ class MainActivity : Activity(), Anfitrion {
 
     private fun encender(i: Intent?): Boolean { if (i?.action != ENCENDER) return false; i.action = null; mano.postDelayed({ accion("Encender") }, 300); return true }
 
+    /** Un enlace compartido desde otra app, o el toque en la notificación de las descargas. */
+    private fun descargas(i: Intent?): Boolean {
+        if (i?.action != DESCARGAS && i?.action != Intent.ACTION_SEND) return false
+        val u = if (i.action == Intent.ACTION_SEND) com.lalocf.wifidriver.red.Descargas.enlace(i.getStringExtra(Intent.EXTRA_TEXT)) else null
+        if (i.action == Intent.ACTION_SEND && u == null) android.widget.Toast.makeText(this, "Ahí no viene ningún enlace", android.widget.Toast.LENGTH_SHORT).show()
+        i.action = null; mano.post { if (pila.lastOrNull() is DescargasPagina) { if (u == null) return@post; cerrar() }; abrir(DescargasPagina(this, this, u)) }; return true
+    }
+
     private fun simulador(i: Intent?): Boolean {
+        if (BuildConfig.DEBUG && i?.hasExtra("normal") == true) { Caja.dePrueba = i.getIntExtra("normal", 0).toFloat(); if (Caja.dePrueba == 0f) Caja.corte(); return true }
         if (!BuildConfig.DEBUG || i?.hasExtra(DriverService.SIMULADOR) != true) return false
         startForegroundService(Intent(this, DriverService::class.java).putExtra(DriverService.SIMULADOR, i.getIntExtra(DriverService.SIMULADOR, 0)))
         return true
@@ -433,14 +444,15 @@ class MainActivity : Activity(), Anfitrion {
     private fun accion(t: String) {
         when (t) {
             "Dar permiso", "Encender" -> { if (Usb.buscar(this) == null) Motor.fase(Fase.SIN_ADAPTADOR) else { Motor.apagadoEn = -60_000; Adaptador.revisar(true) } }
-            "Cancelar", "Desconectar" -> Motor.desconectar()
+            "Cancelar" -> Motor.desconectar()
+            "Desconectar" -> conCandado(this) { Motor.desconectar() }
             "Apagar adaptador" -> DriverService.apagar(this)
             "Ver registro" -> abrirRegistro()
         }
     }
 
     // ---------- datos en vivo ----------
-    private var vBaja: TextView? = null; private var vSube: TextView? = null; private var vSenal: TextView? = null; private var vTotal: TextView? = null; private var vEnlace: TextView? = null; private var mBaja: TextView? = null; private var mSube: TextView? = null; private var vivo: LineaView? = null; private var vAnuncios: TextView? = null
+    private var vBaja: TextView? = null; private var vSube: TextView? = null; private var vSenal: TextView? = null; private var vTotal: TextView? = null; private var vEnlace: TextView? = null; private var mBaja: TextView? = null; private var mSube: TextView? = null; private var vivo: LineaView? = null; private var vAnuncios: TextView? = null; private var vModem: TextView? = null
     private var ipVista: Ip? = null
 
     private fun pintarDatos() {
@@ -466,6 +478,7 @@ class MainActivity : Activity(), Anfitrion {
         datos.addView(columna {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(5), 0, dp(5))
             addView(renglon("Señal", "").also { vSenal = it.findViewWithTag("v") }); addView(renglon("Enlace", "").also { vEnlace = it.findViewWithTag("v") }); addView(renglon("Usado", "").also { vTotal = it.findViewWithTag("v") })
+            addView(renglon("Tu módem", "Cómo va").also { r -> vModem = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(ModemPagina(context, this@MainActivity)) } })
             addView(renglon("Tu dirección", Ip.texto(ip.direccion)))
             addView(renglon("Anuncios bloqueados hoy", "").also { r -> vAnuncios = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(AnunciosPagina(context, this@MainActivity)) } })
             addView(enlace("Ver toda la información") { abrir(InfoPagina(context, this@MainActivity)) }, medidas(TODO, dp(48)))
@@ -480,7 +493,8 @@ class MainActivity : Activity(), Anfitrion {
     private fun medirYPintar() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) return
         val b = e.bajadaPs; val u = e.subidaPs
-        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.baja = nivel(b); it.sube = nivel(u); it.senal = if (e.senal < 0) ((e.senal + 85) / 30f).coerceIn(0f, 1f) else 1f; it.grados = Calor.grados; it.jugando = Juego.jugando != null }
+        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.baja = nivel(b); it.sube = nivel(u); it.senal = if (e.senal < 0) ((e.senal + 85) / 30f).coerceIn(0f, 1f) else 1f; it.grados = Calor.grados; it.jugando = Juego.jugando != null; it.modem = Mem.b("modem3d", true); it.volando = Caja.volando }
+        vModem?.let { it.text = if (Caja.volando) "¡Va volando!" else Caja.normal().let { n -> if (n > 0) "Normal: ${mbps(n)} Mbps" else "Aprendiendo" }; it.setTextColor(if (Caja.volando) Color.VERDE else Color.TEXTO) }
         vAnuncios?.text = if (Filtro.anuncios) "%,d".format(java.util.Locale("es", "MX"), Filtro.bloqueadosEn(1)) else "Apagado"
         vivo?.poner(LineaView.Trazo(Historial.subida.ultimos(60), PALETA[0], false), LineaView.Trazo(Historial.bajada.ultimos(60), Color.VERDE))
         val banda = if (e.frecuencia > 3000) "5 GHz" else "2.4 GHz"
@@ -520,6 +534,7 @@ class MainActivity : Activity(), Anfitrion {
         /** Viene del botón de los ajustes rápidos. */
         const val ENCENDER = "com.lalocf.wifidriver.ENCENDER"
         private const val COPIA = 8
+        const val DESCARGAS = "com.lalocf.wifidriver.DESCARGAS"
     }
 }
 

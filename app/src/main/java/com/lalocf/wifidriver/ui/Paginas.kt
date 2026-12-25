@@ -38,7 +38,7 @@ class InfoPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Toda la informaci
     init {
         grupo("Enlace", "Estado", "Red", "Velocidad del router a ti", "Velocidad de ti al router", "Modulación", "Generación", "Conectado desde hace")
         grupo("Señal", "Intensidad", "Calidad", "Canal", "Ancho de canal", "Paquetes a 40 MHz", "Canal ocupado", "Potencia que llega")
-        grupo("Router", "Punto de acceso", "Fabricante", "Seguridad", "Cifrado", "Equipos conectados", "Carga que reporta", "Antenas", "Prioridad para juegos", "Intervalo de aviso")
+        grupo("Router", "Punto de acceso", "Fabricante", "Seguridad", "Cifrado", "Equipos conectados", "Carga que reporta", "Encendido desde hace", "Antenas", "Prioridad para juegos", "Intervalo de aviso")
         grupo("Red local", "Tu IP", "IPv6", "Router", "Máscara", "DNS", "MTU", "Servidor DHCP", "La IP vence en")
         grupo("Internet", "Proveedor e IP pública"); cuerpo.addView(c.boton("Consultar mi IP pública") { consultar() }, medidas(TODO, dp(50), arriba = dp(10)))
         parrafo("Se le pregunta a un servidor de LibreSpeed, que ve tu IP igual que cualquier página.", 8).textSize = 13f
@@ -56,6 +56,7 @@ class InfoPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Toda la informaci
         val mod = listOf("BPSK 1/2", "QPSK 1/2", "QPSK 3/4", "16-QAM 1/2", "16-QAM 3/4", "64-QAM 2/3", "64-QAM 3/4", "64-QAM 5/6", "256-QAM 3/4", "256-QAM 5/6", "1024-QAM 3/4", "1024-QAM 5/6")
         p("Modulación", n("rx_mcs")?.let { "MCS $it · ${mod.getOrElse(it.toInt()) { "" }}" } ?: if (on) "Midiendo" else null); p("Generación", if (on && e.generacion > 0) "WiFi ${e.generacion}" + when (e.generacion) { 6 -> " (802.11ax)"; 5 -> " (802.11ac)"; else -> " (802.11n)" } else if (on) "Midiendo" else null); p("Conectado desde hace", n("en_linea_s")?.let(::tiempo))
         val s = e.senal; if (on && s < 0) { val q = (2 * (s + 100)).coerceIn(0, 100); p("Intensidad", "$s dBm", colorSenal(s)); p("Calidad", "$q % · " + when { s >= -55 -> "excelente"; s >= -65 -> "muy buena"; s >= -72 -> "buena"; s >= -80 -> "regular"; else -> "mala" }); p("Potencia que llega", "%.2f nanowatts".format(Math.pow(10.0, s / 10.0) * 1e6)) } else listOf("Intensidad", "Calidad", "Potencia que llega").forEach { p(it, null) }
+        p("Encendido desde hace", if (on) Detective.largo(Caja.encendido()) else null)
         val f = n("canal_mhz")?.toInt() ?: 0; p("Canal", if (on && f > 0) "${canalDe(f)} · $f MHz" else null); p("Ancho de canal", if (on && e.ancho > 0) "${e.ancho} MHz de ${n("ancho_router")} del router" else if (on) "${n("ancho_router")} MHz" else null)
         p("Paquetes a 40 MHz", if (on) n("en40")?.let { "$it %" } else null)
         n("ocupado")?.takeIf { it >= 0 }.let { p("Canal ocupado", it?.let { x -> "$x %" }, if (it == null) Color.TEXTO else if (it < 40) Color.BIEN else if (it < 70) Color.AMBAR else Color.ROJO) }
@@ -304,6 +305,7 @@ class ContrasenasPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Re
             setPadding(dp(18), dp(8), dp(8), dp(8)); var ver = false; val t = context.texto(if (clave.isEmpty()) "Abierta" else "••••••••", 14f, Color.SUAVE).apply { setTextIsSelectable(true) }
             addView(context.columna { addView(context.texto(n, 16f, Color.TEXTO, true)); addView(t) }, medidas(0, JUSTO, 1f))
             if (clave.isNotEmpty()) addView(context.enlace("Ver") {}.apply { setOnClickListener { ver = !ver; t.text = if (ver) clave else "••••••••"; text = if (ver) "Ocultar" else "Ver" } })
+            if (clave.isNotEmpty()) addView(context.enlace("QR") { casa.abrir(QrPagina(context, casa, red)) })
             addView(context.enlace("Olvidar") { g.olvidar(red); alMostrar() })
         }) } }
         seccion("Llevarlas a otro dispositivo")

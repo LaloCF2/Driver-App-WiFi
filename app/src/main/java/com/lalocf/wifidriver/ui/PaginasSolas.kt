@@ -32,7 +32,7 @@ class AnchoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "20 o
     init {
         cuerpo.addView(num, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(tit, medidas(TODO, JUSTO, arriba = dp(8))); cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(16)))
         b = c.boton("Revisar otra vez", true) { revisar() }; cuerpo.addView(b, medidas(TODO, dp(52), arriba = dp(16)))
-        cuerpo.addView(c.boton("Abrir la página del módem") { Motor.estado.ip?.let { abrirWeb(c, "http://${Ip.texto(it.puerta)}/") } }, medidas(TODO, dp(52), arriba = dp(10)))
+        cuerpo.addView(c.boton("Abrir la página del módem") { conCandado(c) { Motor.estado.ip?.let { abrirWeb(c, "http://${Ip.texto(it.puerta)}/") } } }, medidas(TODO, dp(52), arriba = dp(10)))
         seccion("Qué quiere decir 20/40 MHz"); parrafo("Es automático: el módem usa 40 cuando cree que hay lugar y se queda en 20 cuando escucha vecinos cerca de su canal. No es una falla, lo manda la norma del Wi-Fi en 2.4 GHz. El adaptador no puede obligarlo: el ancho lo decide el módem.")
     }
     /** Un rato de pings al router: sin paquetes no hay con qué saber en qué ancho llegan. */
@@ -71,7 +71,7 @@ class AnchoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "20 o
         val k = x.titulo + x.texto + x.estorban.joinToString { it.bssid } + x.lugar?.canal; if (k == visto) return
         visto = k; l.vaciar()
         l.addView(context.texto(x.texto, 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.18f); gravity = Gravity.CENTER })
-        if (x.arreglar) l.addView(context.boton("Usar 40 MHz") { Ajustes.solo20 = false; Ajustes.aplicar(); DriverService.actual?.reiniciarPorAjustes(); casa.cerrar() }, medidas(TODO, dp(50), arriba = dp(14)))
+        if (x.arreglar) l.addView(context.boton("Usar 40 MHz") { conCandado(context) { Ajustes.solo20 = false; Ajustes.aplicar(); DriverService.actual?.reiniciarPorAjustes(); casa.cerrar() } }, medidas(TODO, dp(50), arriba = dp(14)))
         if (x.pasos.isNotEmpty()) l.addView(context.tarjeta { addView(context.texto("Qué puedes hacer", 15f, Color.TEXTO, true).apply { setPadding(dp(18), dp(8), dp(18), dp(4)) })
             x.pasos.forEachIndexed { n, p -> addView(context.fila { gravity = Gravity.TOP; setPadding(dp(18), dp(8), dp(18), dp(8)); addView(context.texto("${n + 1}", 15f, Color.VERDE, true), medidas(dp(22), JUSTO)); addView(context.texto(p, 15f).apply { setLineSpacing(0f, 1.15f) }, medidas(0, JUSTO, 1f)) }) } }, medidas(TODO, JUSTO, arriba = dp(16)))
         if (x.estorban.isNotEmpty()) l.addView(context.tarjeta { addView(context.texto("Los que estorban", 15f, Color.TEXTO, true).apply { setPadding(dp(18), dp(8), dp(18), dp(4)) }); x.estorban.sortedByDescending { it.senal }.take(8).forEach { r -> addView(context.renglon(r.nombre.ifEmpty { "Red oculta" }, "canal ${r.canal} · ${r.senal} dBm")) } }, medidas(TODO, JUSTO, arriba = dp(10)))
@@ -100,7 +100,7 @@ class DiarioPagina(c: Context, casa: Anfitrion) : Pagina(c, "Lo que hizo la app"
         val n = Diario.notas(); if (n.isEmpty()) { seccion("Sin novedades"); parrafo("Todavía no ha tenido que hacer nada."); return }
         val f = SimpleDateFormat("h:mm a", ES); val d = SimpleDateFormat("EEEE d 'de' MMMM", ES)
         n.take(80).groupBy { d.format(Date(it.cuando)) }.forEach { (dia, l) -> seccion(dia.replaceFirstChar { it.uppercase() }); tarjeta { l.forEach { x -> addView(c.fila {
-            gravity = Gravity.TOP; setPadding(dp(16), dp(10), dp(18), dp(10)); val (ic, col) = when (x.tipo) { Diario.ARREGLO -> R.drawable.ic_herramientas to Color.BIEN; Diario.JUEGO -> R.drawable.ic_juego to Color.VERDE; Diario.CALOR -> R.drawable.ic_calor to Color.AMBAR; else -> R.drawable.ic_info to Color.SUAVE }
+            gravity = Gravity.TOP; setPadding(dp(16), dp(10), dp(18), dp(10)); val (ic, col) = when (x.tipo) { Diario.ARREGLO -> R.drawable.ic_herramientas to Color.BIEN; Diario.JUEGO -> R.drawable.ic_juego to Color.VERDE; Diario.CALOR -> R.drawable.ic_calor to Color.AMBAR; Diario.VUELO -> R.drawable.ic_cohete to Color.VERDE; else -> R.drawable.ic_info to Color.SUAVE }
             addView(c.icono(ic, col, 20), medidas(dp(20), dp(20), arriba = dp(1), der = dp(12))); addView(c.columna { addView(c.texto(x.texto, 15f).apply { setLineSpacing(0f, 1.12f) }); addView(c.texto(f.format(Date(x.cuando)), 13f, Color.SUAVE), medidas(TODO, JUSTO, arriba = dp(2))) }, medidas(0, JUSTO, 1f))
         }) } } }
         cuerpo.addView(c.boton("Borrar todo") { Diario.borrar(); alMostrar() }, medidas(TODO, dp(50), arriba = dp(16)))
@@ -219,9 +219,11 @@ class AparienciaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Apariencia", ca
             })
         }
         seccion("Fondo"); tarjeta { addView(c.eleccion("Fondo de la app", "El negro puro apaga los pixeles en pantallas AMOLED y gasta menos batería.", listOf("Carbón", "Negro puro"), if (Tema.negro) 1 else 0) { Tema.negro = it == 1; casa.repintar() }) }
-        seccion("Movimiento"); tarjeta {
+        seccion("Movimiento y sonido"); tarjeta {
             addView(c.interruptor("Animación al conectar", "Una onda sale del adaptador cuando entra a la red.", Mem.b("ondaConectar", true)) { Mem.pon("ondaConectar", it) })
             addView(c.interruptor("Vibrar al conectar", "Dos toques suaves.", Mem.b("vibrarConectar", true)) { Mem.pon("vibrarConectar", it); if (it) vibrarSuave(c) })
+            addView(c.interruptor("Sonidos suaves", "Al conectar, al desconectar y al terminar una descarga. Respeta el modo silencio.", Sonido.puesto) { Sonido.puesto = it; if (it) Sonido.tocar(c, Sonido.CONECTAR, true) })
+            addView(c.interruptor("Tu módem en el dibujo 3D", "Aparece junto al adaptador, con los datos viajando entre los dos.", Mem.b("modem3d", true)) { Mem.pon("modem3d", it) })
         }
     }
 }

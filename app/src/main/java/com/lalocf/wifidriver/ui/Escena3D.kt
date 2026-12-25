@@ -129,6 +129,8 @@ class Estado3D {
     /** De 0 a 1: lo que baja y lo que sube, y qué tan buena es la señal. */
     @Volatile var baja = 0f; @Volatile var sube = 0f; @Volatile var senal = 1f
     @Volatile var grados = 0; @Volatile var jugando = false
+    /** El módem al que está conectado, al lado del adaptador. */
+    @Volatile var modem = false; @Volatile var volando = false
 }
 /** Igual que AdaptadorView.Ondas, sin depender de Android. */
 enum class AdaptadorOndas { NINGUNA, BUSCAR, CONECTAR, EN_LINEA, FALLA }
@@ -147,9 +149,10 @@ class Escena3D(val estado: Estado3D = Estado3D()) : Escena() {
         Formas.caja(86f, 128f, 34f, 12f, 5f), Formas.caja(34f, 19f, 22f, 2.5f, 1.2f), Formas.caja(31f, 30f, 25f, 3f, 2f), Formas.caja(2f, 8f, 1.2f, .4f, .3f), Formas.caja(12f, 3f, 9f, 1f, .8f),
         Formas.tubo((0..30).map { val x = it / 30f; floatArrayOf(-170f + 170f * x, -46f * (1 - x) * (1 - x), -30f * (1 - x) * (1 - x)) }, 6.4f, 18), Formas.caja(16f, 17f, 17f, 5f, 3f),
         Formas.caja(24f, 4f, 2f, 1f, .6f), Formas.caja(54f, 2.2f, 1.6f, .8f, .4f),
+        Formas.caja(58f, 104f, 13f, 11f, 4.5f), Formas.caja(40f, 30f, 1.4f, 4f, .5f), Formas.caja(4.6f, 1f, .8f, .4f, .2f),
     )
         const val CUERPO = 0; const val USB = 1; const val LENGUA = 2; const val HOYO = 3; const val ANTENA = 4; const val BISAGRA = 5; const val BOLA = 6; const val ONDA = 7; const val CUADRO = 8
-        const val ICONO1 = 9; const val ICONO2 = 10; const val RANURA = 11; const val ARCO = 12; const val EQUIPO = 16; const val BOCA = 17; const val CLAVIJA = 18; const val PUNTA = 19; const val PESTANA = 20; const val CABLE = 21; const val FUNDA = 22; const val MARCA = 23; const val REJILLA = 24
+        const val ICONO1 = 9; const val ICONO2 = 10; const val RANURA = 11; const val ARCO = 12; const val EQUIPO = 16; const val BOCA = 17; const val CLAVIJA = 18; const val PUNTA = 19; const val PESTANA = 20; const val CABLE = 21; const val FUNDA = 22; const val MARCA = 23; const val REJILLA = 24; const val MODEM = 25; const val PANTALLA = 26; const val BARRITA = 27
         val VERDE get() = Acento.color; const val ROJO = 0xFF7A6B; const val NEGRO = 0x1C211E; const val FILO = 0x2A302C; const val METAL = 0xC3CBC5; const val HUECO = 0x050606; const val ORO = 0xD6B24A
         const val G = (PI / 180).toFloat()
     }
@@ -158,17 +161,20 @@ class Escena3D(val estado: Estado3D = Estado3D()) : Escena() {
     private var abierto = 0f; private var vAbierto = 0f; private var cuerpo = 0f; private var fase = 0f; private var entrada = 0f; private var ondaViva = 0f; private var figura: Figura? = null
     private var entra = 0f; private var vEntra = 0f; private var nivel = 0f; private var antes = AdaptadorOndas.NINGUNA
     override var giro = -.42f; override var alza = .16f; private var reloj = 0f
-    private var baja = 0f; private var sube = 0f; private var senal = 1f; private var calor = 0f; private var juego = 0f; private var fb = 0f; private var fs = 0f; private var golpe = 0f
+    private var baja = 0f; private var sube = 0f; private var senal = 1f; private var calor = 0f; private var juego = 0f; private var fb = 0f; private var fs = 0f; private var golpe = 0f; private var par = 0f; private var vPar = 0f; private var vuela = 0f
 
     override fun avanzar(dt: Float, quieto: Boolean): Boolean {
-        val e = estado
+        val e = estado; val conModem = e.modem && e.figura == Figura.ADAPTADOR && e.ondas == AdaptadorOndas.EN_LINEA && e.conectado
         if (figura != e.figura) { figura = e.figura; entra = if (quieto) 1f else 0f; vEntra = 0f }
         fun va(x: Float, a: Float, r: Float) = if (quieto) a else x + (a - x) * (1 - exp(-dt * r))
         if (quieto) { abierto = if (e.antenas) 1f else 0f; entra = 1f } else {
             // Resortes: las antenas se pasan un poquito y regresan
             vAbierto += ((if (e.antenas) 1f else 0f) - abierto) * 95f * dt - vAbierto * 11f * dt; abierto += vAbierto * dt
             vEntra += (1f - entra) * 80f * dt - vEntra * 12f * dt; entra += vEntra * dt
+            vPar += ((if (conModem) 1f else 0f) - par) * 46f * dt - vPar * 11f * dt; par += vPar * dt
         }
+        if (quieto) par = if (conModem) 1f else 0f
+        vuela = va(vuela, if (e.volando) 1f else 0f, 2f)
         baja = va(baja, e.baja, 2.5f); sube = va(sube, e.sube, 2.5f); senal = va(senal, e.senal, 1.5f); calor = va(calor, ((e.grados - 62) / 28f).coerceIn(0f, 1f), .8f); juego = va(juego, if (e.jugando) 1f else 0f, 3f)
         if (!quieto) { fb += dt * (.35f + baja * 1.5f); fs += dt * (.35f + sube * 1.5f); golpe = sin(reloj * 9f) * (baja + sube).coerceAtMost(1f) }
         cuerpo = va(cuerpo, if (e.conectado) 1f else 0f, 7f); nivel = va(nivel, e.nivel.toFloat(), 6f)
@@ -182,12 +188,12 @@ class Escena3D(val estado: Estado3D = Estado3D()) : Escena() {
             val k = ((suelto - 1.6f) / 1.5f).coerceIn(0f, 1f); val meta = if (quieto) -.42f else sin(reloj * .55f) * .5f; val vueltas = Math.round((giro - meta) / (2 * PI.toFloat())) * 2 * PI.toFloat()
             giro += (meta + vueltas - giro) * (1 - exp(-dt * 2.2f * k)); alza += ((if (quieto) .16f else .15f + sin(reloj * .4f) * .06f) - alza) * (1 - exp(-dt * 2.2f * k))
         }
-        return tocando || abs(vGiro) > .3f || abs(vAbierto) > .02f || abs(vEntra) > .02f || abs(cuerpo - (if (e.conectado) 1f else 0f)) > .02f || (e.figura == Figura.ADAPTADOR && e.ondas != AdaptadorOndas.EN_LINEA && conOndas)
+        return tocando || abs(vGiro) > .3f || abs(vAbierto) > .02f || abs(vEntra) > .02f || abs(vPar) > .02f || abs(cuerpo - (if (e.conectado) 1f else 0f)) > .02f || (e.figura == Figura.ADAPTADOR && e.ondas != AdaptadorOndas.EN_LINEA && conOndas)
     }
 
     override fun piezas(): List<Pieza> {
         val e = estado; val l = ArrayList<Pieza>(64); val raiz = Mat4().mover(0f, if (e.figura == Figura.ADAPTADOR) -40f else 0f, 0f)
-        when (e.figura) { Figura.ADAPTADOR -> adaptador(l, raiz, e); Figura.WIFI -> wifi(l, raiz); Figura.CABLE -> cable(l, raiz) }
+        when (e.figura) { Figura.ADAPTADOR -> if (par < .004f) adaptador(l, raiz, e) else juntos(l, e); Figura.WIFI -> wifi(l, raiz); Figura.CABLE -> cable(l, raiz) }
         return l
     }
     private fun latido() = .5f + .5f * sin(fase * 6.283f)
@@ -224,6 +230,24 @@ class Escena3D(val estado: Estado3D = Estado3D()) : Escena() {
             // Los datos corren por las antenas: por la izquierda baja y por la derecha sube
             if (!mini && ondaViva > .3f && cuerpo > .9f) { val v = if (s < 0) baja else sube; if (v > .015f) for (k in 0..2) { val q = (((if (s < 0) -fb else fs) + k / 3f) % 1f + 1f) % 1f; val luz = sin(q * 3.1416f); l += Pieza(CUADRO, a.mover(0f, 4f + 90f * q, 6.5f).escalar(9f + 7f * v), if (s < 0) VERDE else Acento.otro, alfa = luz * (.35f + .65f * v), tipo = 2) } }
         }
+    }
+
+    /** Los dos en la misma mesa: giran juntos y los datos cruzan de uno a otro. */
+    private fun juntos(l: ArrayList<Pieza>, e: Estado3D) {
+        val q = par.coerceIn(0f, 1.15f); val ch = 1f - .34f * q; val lado = 58f * q
+        l += Pieza(CUADRO, Mat4().mover(0f, -14f, -90f).escalar(175f), VERDE, alfa = (.07f + .07f * (baja + sube) + .10f * vuela * (.6f + .4f * latido())) * q.coerceAtMost(1f), tipo = 2)
+        // Cada uno gira en su lugar, no alrededor del centro: así ninguno tapa al otro
+        adaptador(l, Mat4().mover(-lado, -40f + 10f * q, 0f).escalar(ch), e)
+        val base = Mat4().mover(lado + (1 - q.coerceAtMost(1f)) * 150f, -34f + sin(reloj * 1.1f) * 1.6f, 0f).girarX(alza).girarY(giro * .9f + .25f); val a = q.coerceIn(0f, 1f)
+        l += Pieza(MODEM, base, 0x20262A, 0f, .30f); l += Pieza(PANTALLA, base.mover(0f, 24f, 6.4f), HUECO, 0f, .12f)
+        // En la pantallita, las barras de señal y una luz que corre cuando hay datos
+        val barras = (1 + senal * 3.99f).toInt().coerceIn(1, 4); for (k in 0..3) l += Pieza(BARRITA, base.mover(-12f + k * 8f, 17f + k * 1.6f, 7.3f).escalar(1f, 3.4f + k * 3.2f, 1f), if (k < barras) VERDE else FILO, 0f, .4f, luz = if (k < barras) .9f else 0f)
+        for (k in 0..2) { val s = sin((fb + fs) * 6f - k * 1.1f) * .5f + .5f; l += Pieza(BOLA, base.mover(-10f + k * 10f, -34f, 6.4f).escalar(2.1f, 2.1f, 1f), if (vuela > .5f) 0xF5B83D else VERDE, 0f, .3f, luz = .35f + 1.6f * s * (baja + sube).coerceAtMost(1f) + .5f * vuela) }
+        for (z in intArrayOf(-1, 1)) l += Pieza(RANURA, base.mover(0f, -50f, z * 3f).escalar(.5f, .1f, .8f), HUECO, 0f, .5f)
+        // Lo que baja va del módem al adaptador por arriba; lo que sube regresa por abajo
+        fun cruza(v: Float, fase: Float, col: Int, vuelta: Boolean) { val n = 3 + (v * 6 + vuela * 3).toInt(); for (k in 0 until n) { val t = ((fase * .8f + k / n.toFloat()) % 1f + 1f) % 1f; val u = if (vuelta) t else 1f - t; val x = -lado * .62f + (lado * 1.30f) * u; val y = (if (vuelta) -46f else 26f) + sin(u * 3.1416f) * (if (vuelta) -16f else 30f); val luz = sin(t * 3.1416f); val m = Mat4().mover(x, y, 14f + 10f * luz)
+            l += Pieza(CUADRO, m.escalar(5f + 8f * v + 3f * luz), col, alfa = luz * (.30f + .70f * v.coerceAtLeast(vuela * .8f)) * a, tipo = 2); l += Pieza(BOLA, m.escalar(.9f + 1.5f * v * luz), col, 0f, .3f, luz = 1.4f, alfa = 1f) } }
+        if (a > .6f) { cruza(baja, fb, VERDE, false); cruza(sube, fs, Acento.otro, true) }
     }
 
     private fun wifi(l: ArrayList<Pieza>, raiz: Mat4) {

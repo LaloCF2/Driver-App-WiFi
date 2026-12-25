@@ -166,11 +166,12 @@ subida:
 fin:
     pthread_mutex_unlock(&mx); return aqui_es;
 }
-void suma_pesos(int a, int t) { pthread_mutex_lock(&mx); peso_a = a < 1 ? 1 : a; peso_t = t < 0 ? 0 : t; pthread_mutex_unlock(&mx); }
+/* Al aparecer el segundo internet le toca la primera conexion: con pocas, si no, nunca le llegaria una */
+void suma_pesos(int a, int t) { pthread_mutex_lock(&mx); if (!peso_t && t > 0) credito = 1; peso_a = a < 1 ? 1 : a; peso_t = t < 0 ? 0 : t; pthread_mutex_unlock(&mx); }
 void suma_cuentas(int64_t v[5]) { pthread_mutex_lock(&mx); memcpy(v, cuenta, sizeof cuenta); pthread_mutex_unlock(&mx); }
 int suma_iniciar(const struct suma_ops *o) {
     if (anda) return 0;
-    op = *o; for (int i = 0; i < CONEXIONES; i++) { memset(&k[i], 0, sizeof k[i]); k[i].fd = -1; } memset(por_puerto, 0, sizeof por_puerto); memset(cuenta, 0, sizeof cuenta); credito = 0; fallas = 0; pausa = 0;
+    op = *o; for (int i = 0; i < CONEXIONES; i++) { memset(&k[i], 0, sizeof k[i]); k[i].fd = -1; } memset(por_puerto, 0, sizeof por_puerto); memset(cuenta, 0, sizeof cuenta); credito = 1; fallas = 0; pausa = 0;
     ep = epoll_create1(EPOLL_CLOEXEC); despierta = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK); struct epoll_event e = {.events = EPOLLIN, .data.u32 = CONEXIONES};
     if (ep < 0 || despierta < 0 || epoll_ctl(ep, EPOLL_CTL_ADD, despierta, &e)) return -1;
     anda = true; if (pthread_create(&hilo, NULL, vuelta, NULL)) { anda = false; return -1; }

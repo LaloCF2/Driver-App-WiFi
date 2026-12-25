@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
         printf("  recibidos %d, fuera de orden o danados %d\n", bulk, bad); CHECK(bulk == 3000 && !bad, "3000 paquetes revueltos y agrupados llegan en orden");
         struct drv_stats q; drv_get_stats(&q); printf("  enlace WiFi %d, %d MHz, %d Mbps\n", q.gen, q.width, q.mbps); CHECK(q.gen == 6 && q.width == 40 && q.mbps == 286, "lee la velocidad WiFi 6 del enlace");
         { static char t[40000]; drv_watch_link(true); usleep(2600000); drv_info(t, 2048); printf("%s", t);
-          CHECK(strstr(t, "tx_mbps=286\n") && strstr(t, "ocupado=34\n") && strstr(t, "temperatura=47\n") && strstr(t, "rx_mcs=11\n") && strstr(t, "equipos=3\n") && strstr(t, "prioridad=1\n") && strstr(t, "ancho_router=40\n"), "da la informacion completa del enlace");
+          CHECK(strstr(t, "tx_mbps=286\n") && strstr(t, "ocupado=34\n") && strstr(t, "temperatura=47\n") && strstr(t, "rx_mcs=11\n") && strstr(t, "equipos=3\n") && strstr(t, "prioridad=1\n") && strstr(t, "ancho_router=40\n") && strstr(t, "router_s=259"), "da la informacion completa del enlace");
           drv_find_hosts(t, sizeof t); printf("%s", t); CHECK(strstr(t, "192.168.50.1|0a:0b:0c:0d:0e:0f\n") && strstr(t, "192.168.50.77|0a:0b:0c:0d:0e:77\n"), "encuentra los equipos de la red");
           struct drv_opts q2 = {.priority = 1, .power_save = 1}; drv_set_opts(&q2); pongs = 0; ping(gw); usleep(300000); CHECK(pongs == 1, "los paquetes con prioridad tambien llegan"); q2.priority = q2.power_save = 0; drv_set_opts(&q2); }
         ping(inet_addr("10.99.0.2")); usleep(600000); pongs = 0; ping(gw); usleep(200000); CHECK(pongs == 1 && state == ST_ONLINE, "aguanta el cambio de llave de grupo");

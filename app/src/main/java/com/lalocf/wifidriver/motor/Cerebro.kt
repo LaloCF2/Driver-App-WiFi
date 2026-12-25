@@ -31,7 +31,7 @@ object Mem {
 /** Bitácora en palabras llanas de lo que la app notó o arregló. */
 object Diario {
     class Nota(val cuando: Long, val tipo: Char, val texto: String)
-    const val ARREGLO = 'a'; const val AVISO = 'v'; const val JUEGO = 'j'; const val CALOR = 'c'
+    const val ARREGLO = 'a'; const val AVISO = 'v'; const val JUEGO = 'j'; const val CALOR = 'c'; const val VUELO = 'f'
     fun notas(): List<Nota> = runCatching { JSONArray(Mem.s("diario") ?: "[]").let { a -> (0 until a.length()).map { val o = a.getJSONObject(it); Nota(o.getLong("t"), o.getString("k")[0], o.getString("s")) } } }.getOrDefault(emptyList())
     @Synchronized fun anotar(tipo: Char, texto: String) {
         Motor.anotar("diario: $texto"); val v = notas(); if (v.firstOrNull()?.let { it.texto == texto && System.currentTimeMillis() - it.cuando < 600_000 } == true) return
@@ -181,7 +181,7 @@ object Medico {
             try {
                 val router = Medir.ping(Ip.texto(ip.puerta), 4, 500).perdidos < 100
                 if (!router) {
-                    if (SystemClock.elapsedRealtime() - reentro > 300_000) { reentro = SystemClock.elapsedRealtime(); Diario.anotar(Diario.ARREGLO, "El router dejó de contestar: volví a entrar a la red."); Motor.reentrar() }
+                    if ((!Caja.candado || fallas > 5) && SystemClock.elapsedRealtime() - reentro > 300_000) { reentro = SystemClock.elapsedRealtime(); Diario.anotar(Diario.ARREGLO, "El router dejó de contestar: volví a entrar a la red."); Motor.reentrar() }
                     return@thread
                 }
                 val fuera = listOf("1.1.1.1", "8.8.8.8", "9.9.9.9").any { Sondas.tcp(it, 443, 2000) != null }
@@ -237,7 +237,7 @@ object Ancho {
     fun revisar() {
         val t = SystemClock.elapsedRealtime(); val e = Motor.estado
         val cada = if (Perfil.ligero) 900_000 else 240_000
-        if (Ajustes.solo20 || t - ultimo < cada || Juego.jugando != null || Afinador.corriendo || e.bajadaPs + e.subidaPs > 250_000) return
+        if (Ajustes.solo20 || Caja.candado || t - ultimo < cada || Juego.jugando != null || Afinador.corriendo || e.bajadaPs + e.subidaPs > 250_000) return
         val i = Motor.informacion(); if (e.frecuencia > 3000 || i["puede40"] != "1" || (i["en40"]?.toIntOrNull() ?: 0) > 0) return
         ultimo = t; Motor.mirarRouter()
         thread(name = "ancho") { Thread.sleep(2500); val n = Motor.informacion(); if (n["ancho_router"] == "40" && n["en40"] == "0" && e.ancho == 20 && t - reentro > 1_800_000 && Motor.estado.fase == Fase.EN_LINEA) {

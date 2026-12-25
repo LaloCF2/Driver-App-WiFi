@@ -61,9 +61,9 @@ class DosPartes(c: Context, private val una: View, private val otra: View) : Vie
 }
 
 /** Una pantalla completa: título y contenido que se desliza. Con [atras] lleva flecha y tapa a las demás. */
-abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit)? = null, ancha: Boolean = false) : LinearLayout(c) {
+abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit)? = null, ancha: Boolean = false, tope: Int = if (ancha) 1160 else 620) : LinearLayout(c) {
     val cuerpo = c.columna()
-    private val desliza = ScrollView(c).apply { isFillViewport = true; clipToPadding = false; addView(Centrado(c, cuerpo, if (ancha) 1160 else 620)) }
+    private val desliza = ScrollView(c).apply { isFillViewport = true; clipToPadding = false; addView(Centrado(c, cuerpo, tope)) }
     /** Donde caen [seccion], [tarjeta] y [parrafo]. */
     private var destino: LinearLayout = cuerpo
     fun Columnas.grupo(f: () -> Unit) { val g = context.columna(); addView(g); val a = destino; destino = g; f(); destino = a }
@@ -76,7 +76,7 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
             if (atras != null) addView(context.icono(R.drawable.ic_atras, Color.TEXTO).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = "Regresar"; tocable(0, 24) { atras.invoke() } }, medidas(dp(48), dp(48), izq = dp(8)))
             addView(context.texto(titulo, if (atras == null) 22f else 18f, Color.TEXTO, true).apply { encabezado() }, medidas(0, JUSTO, 1f, izq = dp(if (atras == null) 20 else 6), der = dp(12)))
         }
-        addView(Centrado(c, cabeza, if (ancha) 1160 else 620), medidas(TODO, JUSTO)); addView(desliza, medidas(TODO, 0, 1f)); margenes(0, 0)
+        addView(Centrado(c, cabeza, tope), medidas(TODO, JUSTO)); addView(desliza, medidas(TODO, 0, 1f)); margenes(0, 0)
         cuerpo.setPadding(dp(20), dp(6), dp(20), dp(24))
     }
     open fun margenes(arriba: Int, abajo: Int) { setPadding(0, arriba + dp(6), 0, 0); desliza.setPadding(0, 0, 0, abajo) }

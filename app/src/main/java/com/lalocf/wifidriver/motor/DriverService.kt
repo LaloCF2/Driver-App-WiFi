@@ -61,6 +61,9 @@ class DriverService : VpnService() {
     private fun cambio(antes: Fase?, f: Fase) {
         if (f == Fase.LISTO && antes == Fase.CARGANDO) conectarGuardada()
         if (f == Fase.EN_LINEA) { estuvoEnLinea = true; Motor.intento?.let { (red, clave) -> guardado.poner(red, clave); guardado.ultima = red } }
+        if (f == Fase.EN_LINEA) PerfilRed.alConectar()
+        if (antes == Fase.EN_LINEA) Caja.corte()
+        if (!Afinador.corriendo && !recuperando) { if (f == Fase.EN_LINEA) com.lalocf.wifidriver.ui.Sonido.tocar(this, com.lalocf.wifidriver.ui.Sonido.CONECTAR) else if (antes == Fase.EN_LINEA) com.lalocf.wifidriver.ui.Sonido.tocar(this, com.lalocf.wifidriver.ui.Sonido.DESCONECTAR) }
         if (f == Fase.CONECTANDO) laQuito = false
         if (f == Fase.LISTO && Motor.estado.codigo == 8) guardado.ultima = null
         if (f == Fase.LISTO && Motor.estado.codigo == 12) laQuito = true
@@ -83,12 +86,13 @@ class DriverService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); com.lalocf.wifidriver.ui.Tema.aplicar(); Consumo.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this)
+        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); com.lalocf.wifidriver.ui.Tema.aplicar(); Consumo.iniciar(this); Caja.iniciar(this); com.lalocf.wifidriver.red.Descargas.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this)
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).apply {
             createNotificationChannel(NotificationChannel(CANAL, "Adaptador en uso", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-            createNotificationChannel(NotificationChannel(VIGILADOS, "Equipos que vigilas", NotificationManager.IMPORTANCE_DEFAULT))
+            createNotificationChannel(NotificationChannel(VIGILADOS, "Equipos que vigilas y tu paquete", NotificationManager.IMPORTANCE_DEFAULT))
+            createNotificationChannel(NotificationChannel(VUELO, "Tu internet va volando", NotificationManager.IMPORTANCE_DEFAULT))
             createNotificationChannel(NotificationChannel(INTRUSOS, "Equipos nuevos en la red", NotificationManager.IMPORTANCE_DEFAULT))
         }
         Motor.escuchar(alCambiar)
@@ -216,7 +220,7 @@ class DriverService : VpnService() {
                 Historial.bajada.mas(e.bajadaPs * 8 / 1e6f); Historial.subida.mas(e.subidaPs * 8 / 1e6f); Historial.senal.mas(if (e.senal < 0) e.senal.toFloat() else Float.NaN); Historial.enlace.mas(e.mbps.toFloat())
             }
             mb = e.bajada; ms = e.subida; mt = t; latidos++
-            Capacidad.ver(e.bajadaPs, e.subidaPs); Juego.segundo(); Suma.segundo(); if (latidos % 10 == 0) { Calor.revisar(); Horarios.revisar(); Fila.revisar() }
+            Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); Suma.segundo(); if (latidos % 10 == 0) { Calor.revisar(); Horarios.revisar(); Fila.revisar() }
             if (Ajustes.velocidadEnAviso && ++vuelta % 2 == 0 && getSystemService(PowerManager::class.java).isInteractive) notificar()
             mano.postDelayed(this, 1000)
         }
@@ -292,6 +296,7 @@ class DriverService : VpnService() {
             mano.postDelayed(this, 300_000)
         }
     }
+    fun avisarVuelo(mbps: Float, normal: Float) { if (Perfil.callado) return; getSystemService(NotificationManager::class.java).notify(77, Notification.Builder(this, VUELO).setSmallIcon(R.drawable.ic_cohete).setContentTitle("¡Va volando! ${mbps.toInt()} Mbps").setContentText("Lo normal son ${normal.toInt()}. No le muevas al módem: ya guardé cómo está todo.").setAutoCancel(true).setContentIntent(abrirApp()).setColor(com.lalocf.wifidriver.ui.Color.VERDE).build()) }
     private var nAviso = 100
     private fun avisarVigilado(titulo: String, texto: String) {
         if (Perfil.callado) return
@@ -308,7 +313,7 @@ class DriverService : VpnService() {
     private val vigia = object : Runnable {
         override fun run() {
             val para = activa ?: return
-            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar() }; Vigilados.revisar(::avisarVigilado) } } }
+            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar() }; Vigilados.revisar(::avisarVigilado); Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
             mano.postDelayed(this, if (Perfil.ligero) 120_000 else 60_000)
         }
     }
@@ -425,6 +430,7 @@ class DriverService : VpnService() {
         const val CANAL = "driver"
         const val INTRUSOS = "intrusos"
         const val VIGILADOS = "vigilados"
+        const val VUELO = "vuelo"
         const val PARAR = "parar"
         const val SIMULADOR = "simulador"
         const val SIN_VPN = 100

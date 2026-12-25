@@ -48,7 +48,7 @@ int get_adap_test(void) { return 0; }
 void get_userconfig_txpwr_ofst(txpwr_ofst_conf_t *o) { memset(o, 0, sizeof *o); }
 
 /* ---------- estado ---------- */
-struct bss { u8 bssid[6], ssid[32], ssid_len, sec, group, gen, width, side, load, nss, akm, heard; bool wmm, vi_acm, can40, picky, coex, pmf; int rssi_sum; u16 freq, stations, interval; s8 rssi; };
+struct bss { u8 bssid[6], ssid[32], ssid_len, sec, group, gen, width, side, load, nss, akm, heard; bool wmm, vi_acm, can40, picky, coex, pmf; int rssi_sum; u16 freq, stations, interval; s8 rssi; uint64_t tsf; int64_t tsf_at; };        /* tsf: microsegundos desde que el router prendio su Wi-Fi */
 enum ev_type { EV_INIT, EV_SCAN, EV_CONNECT, EV_DISCONNECT, EV_CONN_IND, EV_DISC_IND, EV_EAPOL, EV_DHCP, EV_SCAN_DONE, EV_CRASH, EV_GONE, EV_AUTH_REQ, EV_AUTH, EV_RA, EV_PEEK, EV_REJOIN, EV_STOP };
 struct ev { struct ev *next; int type; size_t len; u8 data[]; };
 struct reord_tid { bool on; u16 next; int count; int64_t deadline; struct { u8 *f; u16 len, sn; bool amsdu; } slot[64]; };
@@ -354,7 +354,8 @@ static void on_scan_result(const u8 *p, size_t n) {
     for (const u8 *x = ie; (x = find_ie(x, il - (size_t)(x - ie), 255, NULL)); x += x[1] + 2) if (x[1] && x[2] == 35) { b.gen = 6; break; }
     /* En 2.4 GHz se cuela el anuncio de canales vecinos: el canal bueno es el que dice el propio router */
     if (b.freq < 3000) { const u8 *q = find_ie(ie, il, 3, NULL); int ch = q && q[1] ? q[2] : 0; if (!ch && (q = find_ie(ie, il, 61, NULL)) && q[1]) ch = q[2]; if (ch >= 1 && ch <= 13) b.freq = (u16)(2407 + 5 * ch); else if (ch == 14) b.freq = 2484; }
-    b.interval = (u16)(f[32] | f[33] << 8); b.width = 20; b.nss = 1;
+    for (int k = 7; k >= 0; k--) b.tsf = b.tsf << 8 | f[24 + k];
+    b.tsf_at = now_ms(); b.interval = (u16)(f[32] | f[33] << 8); b.width = 20; b.nss = 1;
     const u8 *x = find_ie(ie, il, 45, NULL); if (x && x[1] >= 7) for (int k = 1; k < 4; k++) if (x[5 + k]) b.nss = (u8)(k + 1);
     if (x && x[1] >= 2) { unsigned h = x[2] | x[3] << 8; b.can40 = h & 2; b.picky = h & 0x4000; }
     if ((x = find_ie(ie, il, 61, NULL)) && x[1] >= 2) { if ((x[3] & 4) && (x[3] & 3)) { b.width = 40; b.side = x[3] & 3; } }
@@ -366,7 +367,7 @@ static void on_scan_result(const u8 *p, size_t n) {
     int i; for (i = 0; i < n_list; i++) if (!memcmp(list[i].bssid, b.bssid, 6)) break;
     /* Cada busqueda oye varias veces al mismo router: se promedia, y eso quita los brincos de una sola lectura */
     b.heard = 1; b.rssi_sum = b.rssi; if (i < n_list && list[i].heard < 200) { b.heard = (u8)(list[i].heard + 1); b.rssi_sum = list[i].rssi_sum + b.rssi; b.rssi = (s8)((b.rssi_sum - b.heard / 2) / b.heard); }
-    if (c.associated && !memcmp(b.bssid, c.cur.bssid, 6)) { c.cur.width = b.width; c.cur.side = b.side; c.cur.can40 = b.can40; c.cur.picky = b.picky; c.cur.coex = b.coex; c.cur.load = b.load; c.cur.stations = b.stations; }
+    if (c.associated && !memcmp(b.bssid, c.cur.bssid, 6)) { c.cur.width = b.width; c.cur.side = b.side; c.cur.can40 = b.can40; c.cur.picky = b.picky; c.cur.coex = b.coex; c.cur.load = b.load; c.cur.stations = b.stations; c.cur.tsf = b.tsf; c.cur.tsf_at = b.tsf_at; }
     if (i < n_list) { if (!b.ssid_len && list[i].ssid_len) { memcpy(b.ssid, list[i].ssid, 32); b.ssid_len = list[i].ssid_len; } list[i] = b; }
     else if (n_list < (int)ARRAY_SIZE(list)) list[n_list++] = b;
     pthread_mutex_unlock(&list_mx);
@@ -1127,6 +1128,7 @@ void drv_info(char *out, size_t cap) {
         PUT("canal_mhz=%d\nseguridad=%d\ngrupo=%d\nintervalo=%d\nequipos=%d\ncarga_router=%d\nantenas_router=%d\nancho_router=%d\nwmm=%d\nprioridad=%d\naid=%d\n",
             last_freq, k.sec, k.group, k.interval, k.stations, k.load - 1, k.nss, k.width, qos, vi, inf.aid & 0x3fff);
         PUT("puede40=%d\nno_tolera40=%d\ncede20=%d\npmf=%d\nakm=%d\n", k.can40, k.picky, k.coex, k.pmf, k.akm); if (last_bw40 >= 0) PUT("en40=%d\n", last_bw40);
+        if (k.tsf) { uint64_t s = k.tsf / 1000000 + (uint64_t)(t - k.tsf_at) / 1000; if (s < 157680000) PUT("router_s=%llu\n", (unsigned long long)s); }        /* mas de 5 anos: el router no lo llena bien */
         if (last_rate) PUT("rx_mcs=%d\nrx_guarda=%d\nrx_flujos=%d\n", r & 15, r >> 8 & 3, r >> 16);
         if (tx) PUT("tx_gen=%d\ntx_ancho=%d\ntx_mbps=%d\n", tx >> 24, tx >> 12 & 0xfff, tx & 0xfff);
         PUT("tx_fallidos=%u\ntx_confirmados=%u\ntx_sin_confirmar=%u\nocupado=%d\n", inf.failed, inf.acks, inf.noacks, inf.busy_pct);

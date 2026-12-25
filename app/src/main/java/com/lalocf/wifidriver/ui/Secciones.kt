@@ -124,7 +124,7 @@ class CanalesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Canal
         cuerpo.addView(bandas, medidas(TODO, JUSTO))
         tarjeta(4) { setPadding(dp(12), dp(8), dp(12), dp(6)); addView(grafica, medidas(TODO, dp(230))) }
         consejo = parrafo("", 12)
-        router = c.boton("Abrir la página del router") { Motor.estado.ip?.let { abrirWeb(context, "http://${Ip.texto(it.puerta)}/") } }; cuerpo.addView(router, medidas(TODO, dp(50), arriba = dp(12)))
+        router = c.boton("Abrir la página del router") { conCandado(context) { Motor.estado.ip?.let { abrirWeb(context, "http://${Ip.texto(it.puerta)}/") } } }; cuerpo.addView(router, medidas(TODO, dp(50), arriba = dp(12)))
         cuerpo.addView(c.boton("¿Por qué voy en 20 o 40 MHz?") { casa.abrir(AnchoPagina(c, casa)) }, medidas(TODO, dp(50), arriba = dp(10)))
         cuerpo.addView(tabla, medidas(TODO, JUSTO)); cuerpo.addView(lista, medidas(TODO, JUSTO)); alCambiar()
     }
@@ -193,50 +193,68 @@ fun reporte(c: Context) {
 }
 
 // ------------------------------------------------------------------ Herramientas
+/** Una herramienta. [palabras] son otras formas de buscarla. */
+private class Util(val icono: Int, val titulo: String, val nota: String, val palabras: String, val abre: () -> Unit)
 class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Herramientas", ancha = true) {
+    private val todas = ArrayList<Util>(); private val dos = Columnas(c); private val hallado = c.columna { visibility = GONE }; private val campo = c.campo("Buscar: ping, QR, anuncios…")
+    private fun sin(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+    private fun grupo(t: String, vararg u: Util) { todas += u; dos.grupo { seccion(t); tarjeta { u.forEach { addView(context.opcion(it.icono, it.titulo, it.nota, it.abre)) } } } }
     init {
-        fun ir(p: () -> Pagina): () -> Unit = { casa.abrir(p()) }
-        val dos = Columnas(c); cuerpo.addView(dos, medidas(TODO, JUSTO, arriba = -dp(18)))
-        dos.grupo { seccion("Tu conexión"); tarjeta {
-            addView(c.opcion(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", ir { DiagnosticoPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", ir { InfoPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", ir { SenalPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_mapa, "Mapa de señal", "Marca cada cuarto y ve dónde llega mejor", ir { MapaPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_canales, "20 o 40 MHz", "Por qué va en ese ancho y cómo subirlo", ir { AnchoPagina(c, casa) }))
-        } }
-        dos.grupo { seccion("Control"); tarjeta {
-            addView(c.opcion(R.drawable.ic_escudo, "Bloqueo de anuncios", "Cuántos lleva, qué bloqueó y qué dejar pasar", ir { AnunciosPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_embudo, "Tráfico por app", "A dónde se conecta cada una; córtala o frénala", ir { TraficoPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_reloj, "Horarios", "Apps sin internet a ciertas horas", ir { HorariosPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", ir { ConsumoPagina(c, casa) }))
-        } }
-        dos.grupo { seccion("Juegos"); tarjeta {
-            addView(c.opcion(R.drawable.ic_juego, "Modo juego", "Lo demás cede solo mientras juegas", ir { JuegoPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_ruta, "¿Por dónde juego mejor?", "Compara adaptador, Wi-Fi y datos", ir { CompararPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_mundo, "Ping para juegos", "Qué zona del mundo te queda más rápida", ir { JuegosPagina(c, casa) }))
-        } }
-        dos.grupo { seccion("Velocidad"); tarjeta {
-            addView(c.opcion(R.drawable.ic_velocidad, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa", ir { AfinarPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", ir { PingPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_suma, "Sumar dos internet", "El adaptador y el del teléfono a la vez", ir { SumaPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_mundo, "DNS más rápido", "Compara y usa el que abra antes las páginas", ir { DnsPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_ruta, "Ruta", "Por dónde pasan tus datos y dónde se atoran", ir { RutaPagina(c, casa) }))
-        } }
-        dos.grupo { seccion("Tu red"); tarjeta {
-            addView(c.opcion(R.drawable.ic_radar, "Radar", "Equipos y vecinos flotando en 3D", ir { RadarPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado: nombre, tipo y qué ofrece", ir { EquiposPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", ir { DespertarPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_casa, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", ir { CortesPagina(c, casa) }))
-        } }
-        dos.grupo { seccion("Tu historial"); tarjeta {
-            addView(c.opcion(R.drawable.ic_semana, "Tu semana", "Una tarjeta para presumir", ir { SemanaPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_reloj, "Horas buenas y malas", "A qué horas se pone lento tu internet", ir { HorasPagina(c, casa) }))
-            addView(c.opcion(R.drawable.ic_diario, "Lo que hizo la app", "Lo que notó y arregló sola", ir { DiarioPagina(c, casa) }))
-        } }
-        dos.grupo { seccion("Por si algo falla"); tarjeta {
-            addView(c.opcion(R.drawable.ic_compartir, "Compartir un reporte", "Un resumen de tu red para guardar o mandar") { reporte(c) })
-            addView(c.opcion(R.drawable.ic_registro, "Registro", "Lo que hace la app por dentro") { casa.registro() })
-        } }
+        fun u(i: Int, t: String, n: String, w: String, p: () -> Pagina) = Util(i, t, n, w) { casa.abrir(p()) }
+        cuerpo.addView(c.fila { background = placa(Color.PIEZA, dp(26).toFloat()); setPadding(dp(18), 0, dp(6), 0); addView(c.icono(R.drawable.ic_lupa, Color.SUAVE, 22), medidas(dp(22), dp(22))); campo.background = null; campo.setPadding(dp(12), 0, dp(8), 0); campo.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH; addView(campo, medidas(0, dp(52), 1f)) }, medidas(TODO, JUSTO, arriba = dp(2)))
+        cuerpo.addView(hallado, medidas(TODO, JUSTO, arriba = dp(14))); cuerpo.addView(dos, medidas(TODO, JUSTO))
+        grupo("Módem portátil",
+            u(R.drawable.ic_modem, "Tu módem", "Cómo va, cuánto lleva encendido y cuándo ha volado", "caja negra candado velocidad rapido bait mifi portatil") { ModemPagina(c, casa) },
+            u(R.drawable.ic_lupa, "¿Por qué cambió la velocidad?", "Busca la causa, un lugar a la vez", "bug lento rapido investigar detective limite tope") { DetectivePagina(c, casa) },
+            u(R.drawable.ic_consumo, "Tu paquete", "Cuántos GB quedan y si te dan lo que pagas", "datos gigas plan recarga reporte pdf reclamo") { PaquetePagina(c, casa) },
+            u(R.drawable.ic_canales, "20 o 40 MHz", "Por qué va en ese ancho y cómo subirlo", "canal ancho banda") { AnchoPagina(c, casa) })
+        grupo("Bajar archivos",
+            u(R.drawable.ic_bajar, "Descargas", "Con varias conexiones, pausa y a buena hora", "bajar archivo enlace gestor noche") { DescargasPagina(c, casa) },
+            u(R.drawable.ic_suma, "Sumar dos internet", "El adaptador y el del teléfono a la vez", "juntar dos wifi datos") { SumaPagina(c, casa) })
+        grupo("Tu conexión",
+            u(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", "diagnostico problema no sirve internet") { DiagnosticoPagina(c, casa) },
+            u(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", "mac direccion temperatura firmware") { InfoPagina(c, casa) },
+            u(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", "dbm antena") { SenalPagina(c, casa) },
+            u(R.drawable.ic_antes, "Antes y después", "Mide, mueve el adaptador y ve si ganaste", "comparar mover lugar") { AntesPagina(c, casa) },
+            u(R.drawable.ic_mapa, "Mapa de señal", "Marca cada cuarto y ve dónde llega mejor", "casa plano cuartos") { MapaPagina(c, casa) },
+            u(R.drawable.ic_tablero, "Tablero", "Velocidad y ping en grande, para la tablet", "pantalla completa monitor dex") { TableroPagina(c, casa) })
+        grupo("Control",
+            u(R.drawable.ic_escudo, "Bloqueo de anuncios", "Cuántos lleva, qué bloqueó y qué dejar pasar", "publicidad rastreadores apuestas adultos virus lista") { AnunciosPagina(c, casa) },
+            u(R.drawable.ic_embudo, "Tráfico por app", "A dónde se conecta cada una; córtala o frénala", "gasta bloquear app limite") { TraficoPagina(c, casa) },
+            u(R.drawable.ic_reloj, "Horarios", "Apps sin internet a ciertas horas", "tiktok noche programar") { HorariosPagina(c, casa) },
+            u(R.drawable.ic_senal, "Perfil según la red", "Ahorrar con el módem, Jugar en casa", "automatico cambiar") { PerfilRedPagina(c, casa) },
+            u(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", "consumo gasto mb") { ConsumoPagina(c, casa) })
+        grupo("Juegos",
+            u(R.drawable.ic_juego, "Modo juego", "Lo demás cede solo mientras juegas", "lag gamer fila") { JuegoPagina(c, casa) },
+            u(R.drawable.ic_ruta, "¿Por dónde juego mejor?", "Compara adaptador, Wi-Fi y datos", "lag comparar") { CompararPagina(c, casa) },
+            u(R.drawable.ic_mundo, "Ping para juegos", "Qué zona del mundo te queda más rápida", "region servidor lag") { JuegosPagina(c, casa) })
+        grupo("Velocidad",
+            u(R.drawable.ic_velocidad, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa", "optimizar mejorar rapido") { AfinarPagina(c, casa) },
+            u(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", "latencia lag") { PingPagina(c, casa) },
+            u(R.drawable.ic_mundo, "DNS más rápido", "Compara y usa el que abra antes las páginas", "cloudflare google adguard") { DnsPagina(c, casa) },
+            u(R.drawable.ic_ruta, "Ruta", "Por dónde pasan tus datos y dónde se atoran", "traceroute saltos") { RutaPagina(c, casa) })
+        grupo("Tu red",
+            u(R.drawable.ic_qr, "QR de tu red", "Para conectar a alguien sin dictar la clave", "contrasena compartir codigo clave wifi") { QrPagina(c, casa) },
+            u(R.drawable.ic_radar, "Radar", "Equipos y vecinos flotando en 3D", "vecinos cerca") { RadarPagina(c, casa) },
+            u(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado: nombre, tipo y qué ofrece", "intruso dispositivos conectados vigilar") { EquiposPagina(c, casa) },
+            u(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", "prender computadora wol") { DespertarPagina(c, casa) },
+            u(R.drawable.ic_casa, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", "caidas se va") { CortesPagina(c, casa) })
+        grupo("Tu historial",
+            u(R.drawable.ic_semana, "Tu semana", "Una tarjeta para presumir", "resumen imagen") { SemanaPagina(c, casa) },
+            u(R.drawable.ic_reloj, "Horas buenas y malas", "A qué horas se pone lento tu internet", "lento horario mapa") { HorasPagina(c, casa) },
+            u(R.drawable.ic_diario, "Lo que hizo la app", "Lo que notó y arregló sola", "diario calor arregla") { DiarioPagina(c, casa) })
+        grupo("Por si algo falla", Util(R.drawable.ic_compartir, "Compartir un reporte", "Un resumen de tu red para guardar o mandar", "texto ayuda") { reporte(c) }, Util(R.drawable.ic_registro, "Registro", "Lo que hace la app por dentro", "log error") { casa.registro() })
+        todas += u(R.drawable.ic_paleta, "Apariencia", "Colores, fondo, animación y sonidos", "tema negro color vibrar sonido") { AparienciaPagina(c, casa) }
+        todas += u(R.drawable.ic_llave, "Redes guardadas", "Contraseñas y copia para otro equipo", "contrasena clave respaldo") { ContrasenasPagina(c, casa) }
+        todas += u(R.drawable.ic_apps, "Apps que no usan el adaptador", "Las que salen por el internet del teléfono", "excluir fuera vpn") { AppsPagina(c, casa) }
+        campo.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: android.text.Editable?) = buscar(s?.toString() ?: "") })
+    }
+    private fun buscar(t: String) {
+        val q = sin(t).split(' ').filter { it.isNotEmpty() }; dos.visibility = if (q.isEmpty()) VISIBLE else GONE; hallado.visibility = if (q.isEmpty()) GONE else VISIBLE; hallado.vaciar(); if (q.isEmpty()) return
+        // Primero las que lo llevan en el nombre
+        val r = todas.mapNotNull { x -> val n = sin(x.titulo); val o = sin("${x.nota} ${x.palabras}"); if (q.all { it in n || it in o }) x to (if (n.startsWith(q[0])) 0 else if (q.all { it in n }) 1 else 2) else null }.sortedBy { it.second }.map { it.first }
+        if (r.isEmpty()) hallado.addView(context.texto("No hay ninguna herramienta con «${t.trim()}». Prueba con otra palabra.", 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, izq = dp(4)))
+        else hallado.addView(context.tarjeta { r.forEach { x -> addView(context.opcion(x.icono, x.titulo, x.nota) { context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0); x.abre() }) } })
     }
 }
 
@@ -255,7 +273,7 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
         pendiente = c.columna {
             background = placa(Color.PIEZA, dp(18).toFloat(), Color.VERDE, dp(1)); setPadding(dp(18), dp(14), dp(18), dp(16))
             addView(c.texto("Falta reiniciar el adaptador", 16f, Color.TEXTO, true)); addView(c.texto("Lo que cambiaste se lee al arrancar. Tarda unos 15 segundos y se vuelve a conectar solo.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(2)))
-            addView(c.boton("Reiniciar ahora", true) { DriverService.actual?.reiniciarPorAjustes() }, medidas(TODO, dp(48), arriba = dp(12)))
+            addView(c.boton("Reiniciar ahora", true) { conCandado(c) { DriverService.actual?.reiniciarPorAjustes() } }, medidas(TODO, dp(48), arriba = dp(12)))
         }.also { cuerpo.addView(it, medidas(TODO, JUSTO, arriba = dp(4))) }
 
         val dos = Columnas(c); cuerpo.addView(dos, medidas(TODO, JUSTO))

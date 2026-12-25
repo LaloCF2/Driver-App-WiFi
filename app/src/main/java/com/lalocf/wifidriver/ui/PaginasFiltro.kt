@@ -182,7 +182,7 @@ class AfinarPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Afinar velocida
     init {
         parrafo("Mide tu adaptador con distintos anchos de canal, generaciones y potencias, y deja los ajustes que den más en tu casa.", 4)
         cuerpo.addView(estado, medidas(TODO, JUSTO, arriba = dp(26))); cuerpo.addView(sub, medidas(TODO, JUSTO, arriba = dp(4))); cuerpo.addView(barra, medidas(TODO, dp(6), arriba = dp(18), izq = dp(28), der = dp(28)))
-        boton = c.boton("Empezar", true) { if (Afinador.corriendo) Afinador.cancelar() else Afinador.empezar(); latido() }; cuerpo.addView(boton, medidas(TODO, dp(54), arriba = dp(22))); cuerpo.addView(tabla, medidas(TODO, JUSTO, arriba = dp(14)))
+        boton = c.boton("Empezar", true) { if (Afinador.corriendo) { Afinador.cancelar(); latido() } else conCandado(c) { Afinador.empezar(); latido() } }; cuerpo.addView(boton, medidas(TODO, dp(54), arriba = dp(22))); cuerpo.addView(tabla, medidas(TODO, JUSTO, arriba = dp(14)))
         parrafo("Deja el teléfono quieto y sin descargas mientras mide. El internet se corta unos segundos en cada cambio.", 14).textSize = 14f
     }
     override fun latido() {

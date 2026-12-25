@@ -32,6 +32,7 @@ AP = {b"Casa Lalo": (bytes.fromhex("aabbcc000001"), 2437, "secreto123"), b"Cafe 
       b"Solo WPA3": (bytes.fromhex("aabbcc000003"), 2412, "secreto de lalo"), b"Solo H2E": (bytes.fromhex("aabbcc000004"), 2412, "12345678")}
 SAE = (b"Solo WPA3", b"Solo H2E")
 VECINOS = [(b"INFINITUM2F4A", 1, -58, 0, 90), (b"Totalplay-9C11", 1, -71, 0, 140), (b"IZZI-77D0", 6, -66, 1, 200), (b"Familia Ruiz", 11, -79, 3, 30), (b"MEGACABLE-3B", 6, -83, 0, 60)]
+T0 = time.time()        # el router simulado lleva 7 h 12 min encendido
 CASA = {"temp": 47, "ancho": 5}        # lo que se puede cambiar con un ping a 10.99.x.x
 GW = bytes([192, 168, 50, 1]); LEASE = bytes([192, 168, 50, 23])
 errors = []
@@ -274,7 +275,7 @@ def on_data(b):
 def beacon(ssid):
     bssid, freq, pw = AP[ssid]; akm = 8 if ssid in SAE else 2; cap = 0x01 | (0x10 if pw else 0)
     rsn = b"" if not pw else bytes([48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, akm, 0xc0 if akm == 8 else 0, 0])
-    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + (bytes([1, 5, 0x82, 0x84, 0x8b, 0x96, 0xfb]) if ssid == b"Solo H2E" else bytes([1, 4, 0x82, 0x84, 0x8b, 0x96])) + rsn + (bytes([45, 26, 0x6f, 0x01]) + bytes(24) + bytes([127, 1, 1]) + bytes([255, 5, 35]) + bytes(4) + bytes([61, 22, 6, CASA["ancho"]]) + bytes(20) + bytes([11, 5, 3, 0, 77, 0, 0]) + bytes([221, 24, 0, 0x50, 0xf2, 2, 1, 1, 0, 0, 3, 0xa4, 0, 0, 0x27, 0xa4, 0, 0, 0x42, 0x43, 0x5e, 0, 0x62, 0x32, 0x2f, 0]) if ssid == b"Casa Lalo" else b"")
+    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + struct.pack("<Q", int((time.time() - T0 + 25920) * 1e6)) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + (bytes([1, 5, 0x82, 0x84, 0x8b, 0x96, 0xfb]) if ssid == b"Solo H2E" else bytes([1, 4, 0x82, 0x84, 0x8b, 0x96])) + rsn + (bytes([45, 26, 0x6f, 0x01]) + bytes(24) + bytes([127, 1, 1]) + bytes([255, 5, 35]) + bytes(4) + bytes([61, 22, 6, CASA["ancho"]]) + bytes(20) + bytes([11, 5, 3, 0, 77, 0, 0]) + bytes([221, 24, 0, 0x50, 0xf2, 2, 1, 1, 0, 0, 3, 0xa4, 0, 0, 0x27, 0xa4, 0, 0, 0x42, 0x43, 0x5e, 0, 0x62, 0x32, 0x2f, 0]) if ssid == b"Casa Lalo" else b"")
     return struct.pack("<HHHBBBb", len(f), 0x80, freq, 0, 0xff, 0, -40 - freq % 30) + b"\0\0" + f, rsn
 def do_scan():
     time.sleep(.2)

@@ -90,7 +90,7 @@ class PruebaVelocidad(private val fijo: Servidor?, private val red: String, priv
             if (baja <= 0f) throw java.io.IOException("no llegaron datos")
             val con = synchronized(carga) { if (carga.isEmpty()) ping else carga.sorted()[carga.size / 2] }
             val r = Resultado(System.currentTimeMillis(), baja, sube, ping, vari, con, s.nombre, red, prov)
-            Resultado.guardar(listOf(r) + Resultado.guardados()); aviso(Etapa.LISTA, sube, 1f); fin(r, "")
+            Resultado.guardar(listOf(r) + Resultado.guardados()); com.lalocf.wifidriver.motor.Caja.olvidarPrueba(); aviso(Etapa.LISTA, sube, 1f); fin(r, "")
         } catch (e: Exception) { Motor.anotar("prueba de velocidad: $e"); aviso(Etapa.FALLO, 0f, 0f); fin(null, if (sigue) e.message ?: "falló la conexión" else "") }
     }
 

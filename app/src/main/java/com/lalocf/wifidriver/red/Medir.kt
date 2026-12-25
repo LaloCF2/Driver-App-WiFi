@@ -38,6 +38,14 @@ object Medir {
             try { inputStream.use { i -> val b = ByteArray(65536); var n = 0L; var t0 = 0L; var n0 = 0L; val fin = System.nanoTime() + 12_000_000_000L; while (System.nanoTime() < fin) { val k = i.read(b); if (k < 0) break; n += k; if (t0 == 0L && n > bytes / 5) { t0 = System.nanoTime(); n0 = n } }; if (t0 == 0L || n == n0) null else (n - n0) * 8000f / (System.nanoTime() - t0) } } finally { disconnect() }
         }
     }.getOrNull()
+    /** Baja del servidor con [hilos] conexiones durante [ms] y regresa los Mbps de cada cuarto de segundo, ya sin el arranque. */
+    fun tramos(s: Servidor, hilos: Int, ms: Long, sigue: () -> Boolean): List<Float> {
+        val n = java.util.concurrent.atomic.AtomicLong(); val fin = android.os.SystemClock.elapsedRealtime() + ms; fun va() = sigue() && android.os.SystemClock.elapsedRealtime() < fin
+        val h = (1..hilos).map { k -> kotlin.concurrent.thread(name = "tramo$k") { Thread.sleep(k * 60L); while (va()) runCatching { Web.abrir("${s.baja}${if ('?' in s.baja) '&' else '?'}ckSize=100&r=${System.nanoTime()}", 6000).run { try { inputStream.use { i -> val b = ByteArray(65536); while (va()) { val x = i.read(b); if (x < 0) break; n.addAndGet(x.toLong()) } } } finally { disconnect() } } }.onFailure { Thread.sleep(200) } } }
+        val v = ArrayList<Float>(); val t0 = android.os.SystemClock.elapsedRealtime(); var t = t0; var a = 0L
+        while (va()) { Thread.sleep(250); val q = android.os.SystemClock.elapsedRealtime(); val b = n.get(); if (q - t0 > 2200) v += (b - a) * 8f / 1000f / (q - t).coerceAtLeast(1); t = q; a = b }
+        h.forEach { it.join(1200) }; return v
+    }
     /** Mbps parejos a partir de tramos cortos: fuera lo más bajo (arranques y tropiezos) y lo más alto (ráfagas guardadas en el camino). */
     fun parejo(v: List<Float>): Float { if (v.isEmpty()) return 0f; val s = v.sorted(); val a = s.size / 4; val b = s.size - s.size / 10; return s.subList(a, maxOf(b, a + 1)).average().toFloat() }
 }

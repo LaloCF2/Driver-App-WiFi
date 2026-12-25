@@ -64,7 +64,7 @@ class Tcp:
                 self.manda(self.sig, 0x10)
             self.cv.notify_all()
     def corre(self):
-        try: self.sk = socket.create_connection((socket.inet_ntoa(self.k[1]), self.k[2]), 8)
+        try: self.sk = socket.create_connection(("127.0.0.1" if self.k[1] == bytes([10, 99, 2, 2]) else socket.inet_ntoa(self.k[1]), self.k[2]), 8)        # 10.99.2.2 es esta computadora
         except OSError: self.manda(0, 0x14); self.s.tcp.pop(self.k, None); return
         for _ in range(6):
             self.manda(0, 0x12, op=struct.pack(">BBHBBBB", 2, 4, PASO, 1, 3, 3, 0)); 
