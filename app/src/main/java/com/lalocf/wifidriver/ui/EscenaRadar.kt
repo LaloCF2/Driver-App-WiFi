@@ -56,5 +56,7 @@ class EscenaRadar : Escena() {
     }
     /** Se enciende cuando el barrido le pasa por encima y se apaga despacio. */
     private fun barrido(g: Float): Float { val a = (-g / (2 * PI.toFloat()) + fase) % 1f; val x = ((a % 1f) + 1f) % 1f; return if (x > .5f) ((x - .5f) * 2).let { it * it * it * it } else 0f }
-    override fun rotulos(): List<Rotulo> { val r = raiz(); return lugares().map { (v, g) -> val q = radio(v); val red = v.e.clase == Eco3D.Clase.RED; val m = r.mover(cos(g) * q, if (red) altura(v, g) + 20f else 17f, sin(g) * q); Rotulo(m.a[12], m.a[13], m.a[14], v.e.nombre, if (red) 0xA3AFA6 else 0xEDF3EE, v.e.id, v.entra) } }
+    override fun rotulos(): List<Rotulo> { val r = raiz(); return lugares().map { (v, g) -> val q = radio(v); val red = v.e.clase == Eco3D.Clase.RED; val t = if (v.e.clase == Eco3D.Clase.ROUTER) 9.5f else 7f
+        // Arriba de cada cosa tal como se ve, no arriba en la escena: así el nombre no la tapa al inclinar el radar
+        val m = r.mover(cos(g) * q, if (red) altura(v, g) else t * 1.2f, sin(g) * q).girarY(-giro).girarX(-alza * (if (red) .7f else 1f)).mover(0f, if (red) 19f else t * .66f + 4f, 0f); Rotulo(m.a[12], m.a[13], m.a[14], v.e.nombre, if (red) 0xA3AFA6 else 0xEDF3EE, v.e.id, v.entra) } }
 }

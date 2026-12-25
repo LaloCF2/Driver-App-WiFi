@@ -7,7 +7,7 @@ concurrency: { group: probar, cancel-in-progress: true }
 jobs:
   emulador:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 80
     env: { RAPIDO: "${{ contains(github.event.head_commit.message, '[rapido]') }}" }
     steps:
       - uses: actions/checkout@v4

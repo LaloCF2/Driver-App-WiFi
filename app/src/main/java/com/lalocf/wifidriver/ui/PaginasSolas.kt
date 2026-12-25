@@ -64,7 +64,7 @@ class AnchoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "20 o
     override fun latido() {
         val e = Motor.estado
         if (e.fase != Fase.EN_LINEA) { num.text = "—"; tit.text = "Conéctate con el adaptador"; l.vaciar(); visto = ""; return }
-        val x = caso(); num.text = if (e.ancho > 0) "${e.ancho} MHz" else "…"; num.setTextColor(if (x.bien) Color.BIEN else Color.TEXTO); tit.text = x.titulo
+        val x = caso(); num.text = if (x.bien && e.ancho > 0) "${e.ancho} MHz" else if (e.frecuencia < 3000) "20 MHz" else "${e.ancho.coerceAtLeast(20)} MHz"; num.setTextColor(if (x.bien) Color.BIEN else Color.TEXTO); tit.text = x.titulo
         val k = x.titulo + x.texto + x.estorban.joinToString { it.bssid } + x.lugar?.canal; if (k == visto) return
         visto = k; l.vaciar()
         l.addView(context.texto(x.texto, 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.18f); gravity = Gravity.CENTER })

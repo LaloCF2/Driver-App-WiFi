@@ -64,7 +64,7 @@ def en3d(n):
     revisar(bien, "muestra el dibujo en 3D"); tocar("Dibujo plano"); time.sleep(1)
 def clave(t):
     """Escribe, enciende el ojo y comprueba: un emulador cargado a veces revuelve las teclas"""
-    tocar("Mostrar clave")
+    tocar("Mostrar contraseña" if "Mostrar contraseña" in pantalla() else "Mostrar clave")
     for _ in range(5):
         for k in t: sh("input keyevent SPACE" if k == " " else f"input text {k}")
         time.sleep(.5); m = re.search(r'text="([^"]*)"[^>]*class="android.widget.EditText"', pantalla()); hay = m.group(1) if m else ""
@@ -111,7 +111,7 @@ def nuevas():
     revisar(ok, "baja la potencia cuando el chip se calienta"); tocar("Conexión"); tocar("Dibujo en 3D"); time.sleep(6); foto("101-3d-caliente"); tocar("Dibujo plano"); sh("ping -c 1 -W 1 10.99.1.55"); herramienta("Lo que hizo la app"); time.sleep(1); foto("102-diario"); atras()
     herramienta("Bloqueo de anuncios"); bajar_a("Apuestas"); r = ""; fin = time.time() + 40
     while time.time() < fin and "0.0.0.0" not in r and "127.0.0.1" not in r: time.sleep(3); r = sh("ping -c 1 -W 1 www.bet365.com")
-    revisar("0.0.0.0" in r or "127.0.0.1" in r, "la lista de apuestas se descarga y bloquea"); foto("103-listas"); atras()
+    revisar("0.0.0.0" in r or "127.0.0.1" in r, "la lista de apuestas se descarga y bloquea"); subir(); time.sleep(2.5); foto("103-listas"); atras()
     tocar("Ajustes"); subir(); bajar_a("Apariencia"); time.sleep(.6); foto("104-apariencia"); tocar("Morado"); time.sleep(2.5); foto("104b-morado"); tocar("Negro puro"); time.sleep(2.5); foto("104c-negro"); atras(); tocar("Conexión"); time.sleep(1); foto("104d-portada"); tocar("Dibujo en 3D"); time.sleep(3); foto("104e-portada3d"); tocar("Dibujo plano")
     tocar("Ajustes"); subir(); bajar_a("Apariencia"); tocar("Verde"); time.sleep(2.5); tocar("Carbón"); time.sleep(2.5); atras(); tocar("Conexión")
     for t in ("BotonPerfil", "BotonAdaptador"): sh(f"cmd statusbar add-tile {APP}/.motor.{t}")
