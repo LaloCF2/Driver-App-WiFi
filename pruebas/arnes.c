@@ -40,6 +40,7 @@ static int acks_ok(void) {
 static int wait_state(int s, int ms) { for (int i = 0; i < ms / 10; i++) { if (state == s) return 1; usleep(10000); } return 0; }
 #define CHECK(c, what) do { int ok_ = (c); printf("%s %s\n", ok_ ? "BIEN " : "FALLA", what); if (!ok_) fail++; } while (0)
 static void ping(uint32_t dst) { uint8_t p[84] = {0x45, 0, 0, 84, 0, 0, 0, 0, 64, 1}; memcpy(p + 12, (void *)&ip.ip, 4); memcpy(p + 16, &dst, 4); p[20] = 8; for (int i = 28; i < 84; i++) p[i] = (uint8_t)i; drv_send_ip(p, 84); }
+static void grande(uint32_t dst) { static uint8_t p[1228] = {0x45, 0, 0x04, 0xcc, 0, 0, 0, 0, 64, 1}; memcpy(p + 12, (void *)&ip.ip, 4); memcpy(p + 16, &dst, 4); p[20] = 8; drv_send_ip(p, sizeof p); }
 int main(int argc, char **argv) {
     int fail = 0; struct sockaddr_un a = {.sun_family = AF_UNIX}; (void)argc; setvbuf(stdout, NULL, _IOLBF, 0);
     strncpy(a.sun_path, argv[1], sizeof a.sun_path - 1); fwdir = argv[2]; const char *mode = argv[3]; verbose = getenv("V") != NULL;
@@ -75,6 +76,9 @@ int main(int argc, char **argv) {
           CHECK(strstr(t, "tx_mbps=286\n") && strstr(t, "ocupado=34\n") && strstr(t, "temperatura=47\n") && strstr(t, "rx_mcs=11\n") && strstr(t, "equipos=3\n") && strstr(t, "prioridad=1\n") && strstr(t, "ancho_router=40\n") && strstr(t, "router_s=259"), "da la informacion completa del enlace");
           drv_find_hosts(t, sizeof t); printf("%s", t); CHECK(strstr(t, "192.168.50.1|0a:0b:0c:0d:0e:0f\n") && strstr(t, "192.168.50.77|0a:0b:0c:0d:0e:77\n"), "encuentra los equipos de la red");
           struct drv_opts q2 = {.priority = 1, .power_save = 1}; drv_set_opts(&q2); pongs = 0; ping(gw); usleep(300000); CHECK(pongs == 1, "los paquetes con prioridad tambien llegan"); q2.priority = q2.power_save = 0; drv_set_opts(&q2); }
+        { static char t[4096]; int m = bad; ping(inet_addr("10.99.0.6")); usleep(200000); for (int i = 0; i < 100; i++) { grande(gw); usleep(100000); }
+          drv_peek(); usleep(900000); drv_info(t, sizeof t); CHECK(strstr(t, "en40=0\n") && strstr(t, "ancho_router=20\n"), "nota que el router se bajo a 20 MHz");
+          for (int i = 0; i < 160; i++) { ping(gw); usleep(100000); } drv_info(t, sizeof t); CHECK(!strstr(t, "en40="), "sin paquetes grandes no afirma en que ancho va"); bad = m; ping(inet_addr("10.99.0.7")); usleep(300000); }
         ping(inet_addr("10.99.0.2")); usleep(600000); pongs = 0; ping(gw); usleep(200000); CHECK(pongs == 1 && state == ST_ONLINE, "aguanta el cambio de llave de grupo");
         ping(inet_addr("10.99.0.3")); CHECK(wait_state(ST_LOST, 3000), "nota cuando el router lo saca"); CHECK(wait_state(ST_ONLINE, 20000), "se reconecta solo");
         { uint8_t u[40] = {0x45, [9] = 17, [22] = 0x23, 0x28}; bool g = is_urgent(u, 40); u[22] = 1; u[23] = 0xbb; CHECK(g && !is_urgent(u, 40), "distingue un juego de una descarga"); }

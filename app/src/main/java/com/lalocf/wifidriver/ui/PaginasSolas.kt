@@ -35,8 +35,8 @@ class AnchoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "20 o
         cuerpo.addView(c.boton("Abrir la página del módem") { conCandado(c) { Motor.estado.ip?.let { abrirWeb(c, "http://${Ip.texto(it.puerta)}/") } } }, medidas(TODO, dp(52), arriba = dp(10)))
         seccion("Qué quiere decir 20/40 MHz"); parrafo("Es automático: el módem usa 40 cuando cree que hay lugar y se queda en 20 cuando escucha vecinos cerca de su canal. No es una falla, lo manda la norma del Wi-Fi en 2.4 GHz. El adaptador no puede obligarlo: el ancho lo decide el módem.")
     }
-    /** Un rato de pings al router: sin paquetes no hay con qué saber en qué ancho llegan. */
-    private fun mover() { val ip = Motor.estado.ip ?: return; if (Motor.estado.fase == Fase.EN_LINEA) thread(name = "ancho") { com.lalocf.wifidriver.red.Medir.ping(Ip.texto(ip.puerta), 60, 120) { viva } } }
+    /** Un rato de pings al router: sin paquetes no hay con qué saber en qué ancho llegan. Van grandes porque el driver no cuenta los chicos. */
+    private fun mover() { val ip = Motor.estado.ip ?: return; if (Motor.estado.fase == Fase.EN_LINEA) thread(name = "ancho") { com.lalocf.wifidriver.red.Medir.ping(Ip.texto(ip.puerta), 60, 120, peso = 1200) { viva } } }
     override fun alMostrar() { Motor.mirar(true); super.alMostrar(); mover(); if (Motor.encendido && Motor.estado.antenas.isEmpty()) revisar() }
     override fun alOcultar() { Motor.mirar(false); super.alOcultar() }
     private fun revisar() {

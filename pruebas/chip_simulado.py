@@ -89,7 +89,7 @@ def _frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=No
     else: h += b"\xaa\xaa\x03\0\0\0" + struct.pack(">H", etype) + payload
     if enc: h += os.urandom(8)
     head = bytearray(60); struct.pack_into("<HB", head, 0, len(h), 0)
-    head[12] = 5 | 1 << 4; struct.pack_into("<I", head, 12 + V1 - 4, 11 | (1 << 7 if CASA["ancho"] else 0)); struct.pack_into("<b", head, HRSSI, -48)
+    head[12] = 5 | (1 << 4 if CASA["ancho"] else 0); struct.pack_into("<I", head, 12 + V1 - 4, 11 | (1 << 7 if CASA["ancho"] else 0)); struct.pack_into("<b", head, HRSSI, -48)
     struct.pack_into("<I", head, HSTAT, (3 << 2) if enc else 0)
     struct.pack_into("<I", head, HFLAGS, (1 << 5 if reord else 0) | 1 << 6 | 0 << 8 | 5 << 16 | 0xff << 24)
     usb_in(bytes(head) + h)

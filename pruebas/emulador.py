@@ -275,7 +275,7 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    ancho(); nuevas9(); solo_adaptador(); solo_adaptador(); cada_una("con adaptador"); sim.kill(); time.sleep(8)
+    ancho(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))

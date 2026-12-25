@@ -22,10 +22,10 @@ class Ping(val v: List<Float?>) {
 
 object Medir {
     /** El primero no cuenta: carga con despertar la radio y averiguar direcciones. */
-    fun ping(h: String, n: Int, espera: Long, red: Network? = null, sigue: () -> Boolean = { true }): Ping {
+    fun ping(h: String, n: Int, espera: Long, red: Network? = null, peso: Int = 64, sigue: () -> Boolean = { true }): Ping {
         val prio = android.os.Process.getThreadPriority(android.os.Process.myTid()); runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
         try {
-            val v = ArrayList<Float?>(); runCatching { Eco(h, red).use { e -> e.medir(1000); repeat(n) { if (!sigue()) return@use; v += runCatching { e.medir(1000) }.getOrNull(); Thread.sleep(espera) } } }
+            val v = ArrayList<Float?>(); runCatching { Eco(h, red, peso).use { e -> e.medir(1000); repeat(n) { if (!sigue()) return@use; v += runCatching { e.medir(1000) }.getOrNull(); Thread.sleep(espera) } } }
             if (v.any { it != null }) return Ping(v)
             // Sin respuesta al ping: puede estar bloqueado, así que se mide lo que tarda en abrir una conexión
             val u = (0..minOf(n, 8)).map { if (sigue()) Sondas.tcp(h, 443, 1500, red) else null }.drop(1); return Ping(if (u.any { it != null }) u else v.ifEmpty { listOf(null) })

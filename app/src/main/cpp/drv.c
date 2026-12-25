@@ -78,7 +78,7 @@ static struct {
     struct arp_entry arp[16];
     bool v6; u8 ll[16], addr[16], gw6[16]; struct nd_entry nd[24];      /* v6: ya hay direccion publica */
 } lk;
-static uint64_t n_rx, n_tx; static volatile int last_rssi, last_freq, last_rate, last_bw40 = -1; static volatile int cool_db; static volatile int cmd_fail; static int64_t last_good;
+static uint64_t n_rx, n_tx; static volatile int last_rssi, last_freq, last_rate, last_bw40 = -1; static volatile int64_t bw40_at; static volatile int cool_db; static volatile int cmd_fail; static int64_t last_good;
 
 static struct drv_opts opt;
 /* Lo que se le muestra a la persona. Lo escribe el hilo de control o el de USB y lo lee la app */
@@ -607,7 +607,7 @@ static void note_rate(const struct rx_vector_1 *v) {
     case 5: case 6: case 7: case 8: m = v->he.mcs; s = 1 + v->he.nss; g = v->he.gi_type; r = pack_rate(6, m, g, s, v->ch_bw); break;
     default: return;
     }
-    static int n40, nt; static int64_t desde; int64_t t = now_ms(); if (t - desde > 4000 && (nt >= 8 || t - desde > 20000)) { last_bw40 = nt >= 8 ? n40 * 100 / nt : -1; n40 = nt = 0; desde = t; }        /* con poco trafico se junta mas rato, y si no alcanza no se afirma nada */
+    static int n40, nt; static int64_t desde; int64_t t = now_ms(); if (t - desde > 4000 && (nt >= 8 || t - desde > 20000)) { last_bw40 = nt >= 8 ? n40 * 100 / nt : -1; n40 = nt = 0; desde = bw40_at = t; }        /* con poco trafico se junta mas rato, y si no alcanza no se afirma nada */
     nt++; n40 += v->ch_bw > 0;
     if (r) { last_rate = r; inf.last_rx = (u32)(m | g << 8 | s << 16); }
 }
@@ -1127,7 +1127,7 @@ void drv_info(char *out, size_t cap) {
         PUT("bssid=" MACF, MACV(bs));
         PUT("canal_mhz=%d\nseguridad=%d\ngrupo=%d\nintervalo=%d\nequipos=%d\ncarga_router=%d\nantenas_router=%d\nancho_router=%d\nwmm=%d\nprioridad=%d\naid=%d\n",
             last_freq, k.sec, k.group, k.interval, k.stations, k.load - 1, k.nss, k.width, qos, vi, inf.aid & 0x3fff);
-        PUT("puede40=%d\nno_tolera40=%d\ncede20=%d\npmf=%d\nakm=%d\n", k.can40, k.picky, k.coex, k.pmf, k.akm); if (last_bw40 >= 0) PUT("en40=%d\n", last_bw40);
+        PUT("puede40=%d\nno_tolera40=%d\ncede20=%d\npmf=%d\nakm=%d\n", k.can40, k.picky, k.coex, k.pmf, k.akm); if (last_bw40 >= 0 && t - bw40_at < 15000) PUT("en40=%d\n", last_bw40);
         if (k.tsf) { uint64_t s = k.tsf / 1000000 + (uint64_t)(t - k.tsf_at) / 1000; if (s < 157680000) PUT("router_s=%llu\n", (unsigned long long)s); }        /* mas de 5 anos: el router no lo llena bien */
         if (last_rate) PUT("rx_mcs=%d\nrx_guarda=%d\nrx_flujos=%d\n", r & 15, r >> 8 & 3, r >> 16);
         if (tx) PUT("tx_gen=%d\ntx_ancho=%d\ntx_mbps=%d\n", tx >> 24, tx >> 12 & 0xfff, tx & 0xfff);

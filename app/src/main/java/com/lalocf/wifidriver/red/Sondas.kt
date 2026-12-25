@@ -14,7 +14,7 @@ import java.net.Socket
 import java.nio.ByteBuffer
 
 /** Ping de verdad (ICMP), sin abrir otro programa. */
-class Eco(host: String, red: Network? = null) : AutoCloseable {
+class Eco(host: String, red: Network? = null, private val peso: Int = 64) : AutoCloseable {
     val ip: InetAddress = (red?.getAllByName(host) ?: InetAddress.getAllByName(host)).let { v -> v.firstOrNull { it is java.net.Inet4Address } ?: v.first() }
     private val fd: FileDescriptor = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_DGRAM, OsConstants.IPPROTO_ICMP).also { if (red != null) Sondas.amarrar(it, red); Os.connect(it, ip, 0) }
     private var seq = 0
@@ -22,7 +22,7 @@ class Eco(host: String, red: Network? = null) : AutoCloseable {
     /** Milisegundos, o null si no regresó a tiempo. */
     fun medir(espera: Int = 1000): Float? {
         seq = (seq + 1) and 0xffff
-        val b = ByteBuffer.allocate(64); b.put(8.toByte()).put(0.toByte()).putShort(0).putShort(0).putShort(seq.toShort()); while (b.hasRemaining()) b.put(0x55.toByte()); b.flip()
+        val b = ByteBuffer.allocate(peso); b.put(8.toByte()).put(0.toByte()).putShort(0).putShort(0).putShort(seq.toShort()); while (b.hasRemaining()) b.put(0x55.toByte()); b.flip()
         val t = System.nanoTime(); Os.write(fd, b); val r = ByteBuffer.allocate(256)
         while (true) {
             val queda = espera - ((System.nanoTime() - t) / 1_000_000).toInt(); if (queda <= 0) return null
