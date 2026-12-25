@@ -159,7 +159,7 @@ class CompararPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Por
 
 // ------------------------------------------------------------------ Sumar dos internet
 class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar dos internet", casa, 1000) {
-    private val est = c.renglon("Segundo internet", "—"); private val vel = c.renglon("Pasa por él", "—"); private val aviso = c.texto("", 14f, Color.AMBAR).apply { setLineSpacing(0f, 1.15f) }
+    private val est = c.renglon("Segundo internet", "—"); private val vel = c.renglon("Pasa por él", "—"); private val tot = c.renglon("En total", "—"); private val aviso = c.texto("", 14f, Color.AMBAR).apply { setLineSpacing(0f, 1.15f) }
     private val apps = c.opcion(R.drawable.ic_apps, "Apps que usan los dos", "…") { casa.abrir(VariasApps(c, casa, "Apps que usan los dos", "Escoge las que descargan: tienda, navegador, gestor de descargas. No pongas juegos ni bancos, porque verían dos direcciones distintas.", { it.packageName in Suma.apps }) { i, si -> Suma.apps = if (si) Suma.apps + i.packageName else Suma.apps - i.packageName }) }
     init {
         parrafo("Usa el adaptador y el internet propio del teléfono al mismo tiempo. Reparte las conexiones entre los dos: una descarga con varias conexiones va más rápido, una sola no.", 4)
@@ -168,12 +168,12 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
             addView(c.eleccion("El segundo internet", "Con datos móviles se gasta tu plan.", listOf("Wi-Fi del teléfono", "Datos móviles"), if (Suma.conDatos) 1 else 0) { Suma.conDatos = it == 1; latido() })
             addView(apps)
         }
-        tarjeta(12) { addView(est); addView(vel) }; cuerpo.addView(aviso, medidas(TODO, JUSTO, arriba = dp(12), izq = dp(4), der = dp(4)))
+        tarjeta(12) { addView(est); addView(vel); addView(tot) }; cuerpo.addView(aviso, medidas(TODO, JUSTO, arriba = dp(12), izq = dp(4), der = dp(4)))
         parrafo("Es una función de prueba. Si una app se comporta raro, quítala de la lista.", 12).textSize = 14f
     }
     override fun latido() {
         val on = Motor.estado.fase == Fase.EN_LINEA; apps.findViewWithTag<TextView>("nota").text = Suma.apps.size.let { if (it == 0) "Ninguna todavía" else if (it == 1) "1 app" else "$it apps" }
-        est.dato.text = when { !Suma.encendida -> "Apagado"; !on -> "Conecta el adaptador"; Suma.red == null -> "Buscándolo"; else -> "Conectado" }; est.dato.setTextColor(if (Suma.encendida && on && Suma.red != null) Color.BIEN else Color.SUAVE); vel.dato.text = velocidad(Suma.porSegundo)
+        est.dato.text = when { !Suma.encendida -> "Apagado"; !on -> "Conecta el adaptador"; Suma.red == null -> "Buscándolo"; else -> "Conectado" }; est.dato.setTextColor(if (Suma.encendida && on && Suma.red != null) Color.BIEN else Color.SUAVE); vel.dato.text = velocidad(Suma.porSegundo); val v = Motor.cuentasSuma(); tot.dato.text = "${tamano(v[0] + v[1])} en ${v[3]} ${if (v[3] == 1L) "conexión" else "conexiones"}"
         aviso.text = when { !Suma.encendida -> ""; Suma.apps.isEmpty() -> "Escoge al menos una app."; on && Suma.red == null && !Suma.conDatos -> "Conecta el Wi-Fi del teléfono a otra red."; Suma.mismoRouter() -> "Las dos conexiones salen por el mismo router, así que comparten el mismo internet y no vas a ganar velocidad. Sirve con dos internet distintos."; else -> "" }
     }
 }

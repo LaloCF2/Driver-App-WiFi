@@ -101,9 +101,11 @@ def nuevas():
     herramienta("¿Por dónde juego mejor?"); tocar("Medir"); revisar(ver("Medir otra vez", 120), "compara por dónde jugar"); time.sleep(.6); foto("96-comparar"); atras()
     sh("am start -a android.intent.action.VIEW -d http://example.com com.android.chrome"); time.sleep(12); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1)
     herramienta("Tráfico por app"); revisar(ver("Chrome", 15), "ve a Chrome usando el adaptador"); tocar("Chrome"); time.sleep(.8); tocar("A dónde se conecta"); revisar(ver("Se ha conectado a", 10), "dice a dónde se conecta una app"); time.sleep(1); foto("97-destinos"); atras(); atras()
+    herramienta("Sumar dos internet"); tocar("Sumar"); revisar(ver("Conectado", 15), "encuentra el segundo internet"); tocar("Apps que usan los dos"); time.sleep(2.5); bajar_a("Chrome"); atras()
+    sh("am force-stop com.android.chrome"); sh("am start -a android.intent.action.VIEW -d http://neverssl.com com.android.chrome"); time.sleep(15); sh(f"am start -n {APP}/.MainActivity"); time.sleep(3)
+    m = re.search(r'text="([^"]*) en (\d+) conexi', pantalla()); di(f"  suma: {m.group(0) if m else 'sin dato'}"); revisar(bool(m) and int(m.group(2)) > 0 and not m.group(1).startswith("0 "), "conexiones de una app salen por el otro internet"); foto("99b-suma"); tocar("Sumar"); atras()
     herramienta("Horarios"); tocar("Agregar un horario"); time.sleep(2.5); bajar_a("Chrome"); time.sleep(1); foto("98-horario"); tocar("Guardar"); revisar(ver("11 pm a 7 am", 5), "guarda un horario"); time.sleep(.5); foto("98b-horarios"); atras()
     herramienta("Horas buenas y malas"); time.sleep(1); foto("99-horas"); atras()
-    herramienta("Sumar dos internet"); tocar("Sumar"); revisar(ver("Conectado", 15), "encuentra el segundo internet"); foto("99b-suma"); tocar("Sumar"); atras()
     herramienta("Tu semana"); time.sleep(3.5); foto("100-semana"); tocar("Compartir como imagen"); time.sleep(4); foto("100b-compartir"); open("capturas/100c-tarjeta.png", "wb").write(adb("exec-out", "run-as", APP, "cat", "cache/mi-semana.png", bin=True)); atras(); time.sleep(.5)
     if "Compartir como imagen" in pantalla(): atras()
     sh("ping -c 1 -W 1 10.99.1.92"); fin = time.time() + 60; ok = False
