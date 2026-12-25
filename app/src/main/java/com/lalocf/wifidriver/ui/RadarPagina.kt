@@ -26,6 +26,7 @@ class RadarView(c: Context, alFallar: () -> Unit, private val alEscoger: (String
         vista.alTocar = { x, y -> val p = letras.puntos.minByOrNull { hypot(it.x - x, it.y - y) }?.takeIf { hypot(it.x - x, it.y - y) < dp(44) }; escena.elegido = p?.r?.id; alEscoger(p?.r?.id) }
     }
     fun poner(l: List<Eco3D>) = escena.poner(l)
+    val dibujo get() = escena
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); vista.alRotular = null; vista.cerrar() }
 
     private inner class Letras(c: Context) : View(c) {
@@ -46,16 +47,31 @@ class RadarPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Rada
     private var equipos: List<Equipo> = emptyList(); private var ip: Ip? = null; private var buscando = false; private val nota: TextView; private val ficha = c.columna(); private val b: TextView
     private val radar = RadarView(c, { nota().text = "Este dispositivo no pudo mostrar el 3D."; }) { escogido(it) }
     private fun nota() = nota
+    private val aire = Aire(c); private val lados = Sectores(); private val apunta: TextView; private val rumbo: Rumbo = Rumbo(c, { mira() }); private var ultima = 0L; private val sigue get() = Mem.b("radarSigue", true)
     init {
-        cuerpo.addView(radar, medidas(TODO, dp(380))); nota = parrafo("", 6).apply { gravity = android.view.Gravity.CENTER }; cuerpo.addView(ficha, medidas(TODO, JUSTO, arriba = dp(12)))
-        b = c.boton("Buscar otra vez") { buscar() }; cuerpo.addView(b, medidas(TODO, dp(50), arriba = dp(12)))
-        parrafo("Más al centro: contesta más rápido o llega con más fuerza. No son metros: un equipo por cable sale cerca aunque esté lejos. Las antenitas de la orilla son las redes de tus vecinos. Gíralo con el dedo y toca algo para ver qué es.", 12).textSize = 14f
+        val m = c.resources.displayMetrics; cuerpo.addView(radar, medidas(TODO, (m.heightPixels * .62f).toInt().coerceIn(dp(360), dp(760)))); apunta = c.texto("", 18f, Color.TEXTO, true).apply { gravity = android.view.Gravity.CENTER; minLines = 2; setLineSpacing(0f, 1.1f) }; cuerpo.addView(apunta, medidas(TODO, JUSTO, arriba = dp(4))); nota = parrafo("", 6).apply { gravity = android.view.Gravity.CENTER }
+        if (rumbo.hay) { tarjeta(12) { addView(c.interruptor("Apuntar con el teléfono", "El radar gira contigo: lo de arriba es lo que tienes enfrente.", sigue) { Mem.pon("radarSigue", it); radar.dibujo.seguir = it }) }; cuerpo.addView(c.boton("Buscar otra vez hacia dónde está") { lados.borrar(); radar.dibujo.internet = null; radar.dibujo.lados = null }, medidas(TODO, dp(50), arriba = dp(10))) }
+        cuerpo.addView(ficha, medidas(TODO, JUSTO, arriba = dp(12)))
+        b = c.boton("Buscar equipos otra vez") { buscar() }; cuerpo.addView(b, medidas(TODO, dp(50), arriba = dp(12)))
+        parrafo("Para saber hacia dónde está tu internet, ponte de pie con el teléfono al frente y da una vuelta completa despacio, sin caminar. Tu cuerpo tapa la señal que viene de atrás, y por eso se nota de qué lado llega. Es una dirección aproximada: las paredes la pueden desviar.", 12).textSize = 14f
+        parrafo("Más al centro: contesta más rápido o llega con más fuerza. No son metros: un equipo por cable sale cerca aunque esté lejos. Las antenitas de la orilla son las redes de tus vecinos. Su lugar alrededor es de adorno; solo la dirección de tu internet está medida. Toca algo para ver qué es, y con dos dedos lo acercas.", 12).textSize = 14f
     }
-    override fun alMostrar() { super.alMostrar(); if (equipos.isEmpty()) buscar() }
+    override fun alMostrar() { super.alMostrar(); if (equipos.isEmpty()) buscar(); radar.dibujo.seguir = sigue && rumbo.hay; radar.dibujo.modelo = Modelo.de(aire.red() ?: ""); rumbo.empezar(); aire.empezar() }
+    override fun alOcultar() { super.alOcultar(); rumbo.parar(); aire.parar() }
+    /** Cada vez que el teléfono gira. La señal se lee cinco veces por segundo. */
+    private fun mira() {
+        val d = radar.dibujo; d.rumbo = rumbo.rumbo; d.acostado = rumbo.acostado; val t = android.os.SystemClock.elapsedRealtime(); if (t - ultima < 200) return
+        ultima = t; val s = aire.senal(); if (s == 0) { apunta.text = "Conecta el adaptador o el Wi-Fi para apuntar"; return }
+        lados.mas(rumbo.rumbo, s); d.lados = lados.v.copyOf(); val h = lados.hacia()
+        if (h == null) { apunta.text = "Da una vuelta despacio\n${(lados.vuelta * 100).toInt()} % de la vuelta · $s dBm"; return }
+        if (h.seguro < .35f) { d.internet = null; apunta.text = "Llega casi igual de todos lados\nCamina a otro cuarto y prueba otra vez"; return }
+        val g = Ubica.giro(h.rumbo - rumbo.rumbo); if (d.internet == null) vibrarSuave(context); d.internet = h.rumbo; d.seguro = h.seguro
+        apunta.text = "Tu internet está ${Ubica.lado(g)}\n$s dBm" + if (h.seguro < .6f) " · no muy seguro" else ""; apunta.setTextColor(if (kotlin.math.abs(g) < .32f) Color.VERDE else Color.TEXTO)
+    }
     private fun buscar() {
         if (Motor.encendido && Motor.estado.antenas.isEmpty()) Motor.buscar()
         val i = Motor.estado.ip; if (Motor.estado.fase != Fase.EN_LINEA || i == null || buscando) return
-        buscando = true; ip = i; b.text = "Buscando…"; thread { Equipos.buscar(context.applicationContext, Ip.texto(i.puerta)) { e, fin -> post { equipos = e; poner(); if (fin) { buscando = false; b.text = "Buscar otra vez" } } } }
+        buscando = true; ip = i; b.text = "Buscando…"; thread { Equipos.buscar(context.applicationContext, Ip.texto(i.puerta)) { e, fin -> post { equipos = e; poner(); if (fin) { buscando = false; b.text = "Buscar equipos otra vez" } } } }
     }
     private fun nombre(e: Equipo) = Conocidos.etiqueta(e.mac) ?: e.nombre ?: if (esRouter(e)) "Router" else e.tipo ?: e.marca?.substringBefore(' ') ?: "Equipo"
     private fun esRouter(e: Equipo) = ip?.let { Ip.texto(it.puerta) } == e.ip

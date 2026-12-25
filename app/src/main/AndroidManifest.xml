@@ -84,6 +84,16 @@
             android:name=".red.DescargaService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".ui.Reposo"
+            android:exported="true"
+            android:label="WiFi Driver: reloj y velocidad"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
         <receiver android:name=".motor.CambioRed" android:exported="false" />
         <!-- El bloqueo de anuncios cuando no está el adaptador. Android deja usar systemExempted a las VPN que la
              persona ya autorizó; lint solo conoce el caso de las alarmas exactas -->

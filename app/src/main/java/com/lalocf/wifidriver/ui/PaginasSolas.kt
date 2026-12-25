@@ -223,6 +223,8 @@ class AparienciaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Apariencia", ca
             addView(c.interruptor("Animación al conectar", "Una onda sale del adaptador cuando entra a la red.", Mem.b("ondaConectar", true)) { Mem.pon("ondaConectar", it) })
             addView(c.interruptor("Vibrar al conectar", "Dos toques suaves.", Mem.b("vibrarConectar", true)) { Mem.pon("vibrarConectar", it); if (it) vibrarSuave(c) })
             addView(c.interruptor("Sonidos suaves", "Al conectar, al desconectar y al terminar una descarga. Respeta el modo silencio.", Sonido.puesto) { Sonido.puesto = it; if (it) Sonido.tocar(c, Sonido.CONECTAR, true) })
+            addView(c.interruptor("Cielo en el dibujo 3D", "Amanece, atardece y salen las estrellas según la hora.", Mem.b("cielo3d", true)) { Mem.pon("cielo3d", it) })
+            addView(c.opcion(R.drawable.ic_modem, "¿Qué módem es?", "Escoge el dibujo del tuyo") { casa.abrir(ModeloPagina(c, casa)) })
             addView(c.interruptor("Tu módem en el dibujo 3D", "Aparece junto al adaptador, con los datos viajando entre los dos.", Mem.b("modem3d", true)) { Mem.pon("modem3d", it) })
         }
     }

@@ -106,6 +106,7 @@ class TraficoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Tr
         cuerpo.addView(c.boton("Escoger otra app") { casa.abrir(ReglasPagina(c, casa)) }, medidas(TODO, dp(50), arriba = dp(10)))
         seccion("Ajustes")
         tarjeta {
+            addView(c.interruptor("Avisarme si una app gasta de más", "Cuando pasa del triple de lo que gasta en un día normal. Aprende en tres días.", Tragona.activa) { Tragona.activa = it })
             addView(c.interruptor("Menos paquetes en descargas", "Hace que videos y páginas usen TCP en vez de QUIC. El adaptador manda menos acuses; en algunas redes va mejor y en otras no cambia.", Filtro.sinQuic) { Filtro.sinQuic = it })
         }
         if (Build.VERSION.SDK_INT < 29) parrafo("En Android 9 y anteriores el sistema no dice de qué app es cada conexión.", 10, Color.AMBAR)

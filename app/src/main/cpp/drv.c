@@ -1134,6 +1134,7 @@ void drv_info(char *out, size_t cap) {
         PUT("tx_fallidos=%u\ntx_confirmados=%u\ntx_sin_confirmar=%u\nocupado=%d\n", inf.failed, inf.acks, inf.noacks, inf.busy_pct);
     }
     PUT("paquetes_rx=%llu\npaquetes_tx=%llu\nperdidos=%llu\ntarde=%llu\n", a, b, (unsigned long long)n_lost, (unsigned long long)n_late);
+    if (on) { u8 g[6]; bool x; pthread_mutex_lock(&link_mx); bool hay = arp_find(lk.ip.gw, g, &x); pthread_mutex_unlock(&link_mx); if (hay) PUT("puerta_mac=" MACF, MACV(g)); }
     if (on) PUT("en_linea_s=%lld\nrenta_s=%u\nrenta_queda_s=%lld\ndhcp=%u\n", (long long)((t - online_at) / 1000), c.lease.seconds, (long long)((lease_until - t) / 1000), c.lease.server);
 }
 void drv_scan(void) { if (running) post(EV_SCAN, NULL, 0); }

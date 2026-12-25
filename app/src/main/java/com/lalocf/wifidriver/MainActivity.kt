@@ -145,6 +145,7 @@ class MainActivity : Activity(), Anfitrion {
     }
 
     private fun simulador(i: Intent?): Boolean {
+        if (BuildConfig.DEBUG) com.lalocf.wifidriver.red.Falso.modo = i?.getIntExtra("falso", 0) ?: 0
         if (BuildConfig.DEBUG) i?.getStringExtra("herramienta")?.let { t -> while (pila.isNotEmpty()) cerrar(); if (parte != 3) ir(3); (secciones[3] as? HerramientasSeccion)?.abrir(t); return true }
         if (BuildConfig.DEBUG && i?.hasExtra("normal") == true) { Caja.dePrueba = i.getIntExtra("normal", 0).toFloat(); if (Caja.dePrueba == 0f) Caja.corte(); return true }
         if (!BuildConfig.DEBUG || i?.hasExtra(DriverService.SIMULADOR) != true) return false
@@ -496,7 +497,7 @@ class MainActivity : Activity(), Anfitrion {
     private fun medirYPintar() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) return
         val b = e.bajadaPs; val u = e.subidaPs
-        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.baja = nivel(b); it.sube = nivel(u); it.senal = if (e.senal < 0) ((e.senal + 85) / 30f).coerceIn(0f, 1f) else 1f; it.grados = Calor.grados; it.jugando = Juego.jugando != null; it.modem = Mem.b("modem3d", true); it.volando = Caja.volando }
+        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.deMotor() }
         vModem?.let { it.text = if (Caja.volando) "¡Va volando!" else Caja.normal().let { n -> if (n > 0) "Normal: ${mbps(n)} Mbps" else "Aprendiendo" }; it.setTextColor(if (Caja.volando) Color.VERDE else Color.TEXTO) }
         vAnuncios?.text = if (Filtro.anuncios) "%,d".format(java.util.Locale("es", "MX"), Filtro.bloqueadosEn(1)) else "Apagado"
         vivo?.poner(LineaView.Trazo(Historial.subida.ultimos(60), PALETA[0], false), LineaView.Trazo(Historial.bajada.ultimos(60), Color.VERDE))

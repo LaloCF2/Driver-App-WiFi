@@ -212,6 +212,10 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
         grupo("Módem portátil",
             u(R.drawable.ic_modem, "Tu módem", "Cómo va, cuánto lleva encendido y cuándo ha volado", "caja negra candado velocidad rapido bait mifi portatil") { ModemPagina(c, casa) },
             u(R.drawable.ic_lupa, "¿Por qué cambió la velocidad?", "Busca la causa, un lugar a la vez", "bug lento rapido investigar detective limite tope") { DetectivePagina(c, casa) },
+            u(R.drawable.ic_mapa, "¿Dónde pongo el módem?", "Camina por tu casa y sale el mapa en 3D", "lugar mapa casa giroscopio router colocar") { MapaCasaPagina(c, casa) },
+            u(R.drawable.ic_info, "Batería y señal del módem", "Lo que el módem dice de sí mismo", "4g rsrp cargando hs4") { DatosModemPagina(c, casa) },
+            u(R.drawable.ic_semana, "Calendario de velocidad", "Cada día con su color", "mes dias historial") { CalendarioPagina(c, casa) },
+            u(R.drawable.ic_modem, "¿Qué módem es?", "Escoge el dibujo 3D del tuyo", "modelo router repetidor fibra tp-link") { ModeloPagina(c, casa) },
             u(R.drawable.ic_consumo, "Tu paquete", "Cuántos GB quedan y si te dan lo que pagas", "datos gigas plan recarga reporte pdf reclamo") { PaquetePagina(c, casa) },
             u(R.drawable.ic_canales, "20 o 40 MHz", "Por qué va en ese ancho y cómo subirlo", "canal ancho banda") { AnchoPagina(c, casa) })
         grupo("Bajar archivos",
@@ -223,10 +227,12 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", "dbm antena") { SenalPagina(c, casa) },
             u(R.drawable.ic_antes, "Antes y después", "Mide, mueve el adaptador y ve si ganaste", "comparar mover lugar") { AntesPagina(c, casa) },
             u(R.drawable.ic_mapa, "Mapa de señal", "Marca cada cuarto y ve dónde llega mejor", "casa plano cuartos") { MapaPagina(c, casa) },
+            u(R.drawable.ic_reloj, "Reposo", "Reloj, adaptador en 3D y velocidad", "protector pantalla tablet descanso") { ReposoPagina(c, casa) },
             u(R.drawable.ic_tablero, "Tablero", "Velocidad y ping en grande, para la tablet", "pantalla completa monitor dex") { TableroPagina(c, casa) })
         grupo("Control",
             u(R.drawable.ic_escudo, "Bloqueo de anuncios", "Cuántos lleva, qué bloqueó y qué dejar pasar", "publicidad rastreadores apuestas adultos virus lista") { AnunciosPagina(c, casa) },
-            u(R.drawable.ic_embudo, "Tráfico por app", "A dónde se conecta cada una; córtala o frénala", "gasta bloquear app limite") { TraficoPagina(c, casa) },
+            u(R.drawable.ic_embudo, "Tráfico por app", "Frénalas o córtalas; cada internet guarda lo suyo", "gasta bloquear app limite") { TraficoPagina(c, casa) },
+            u(R.drawable.ic_rayo, "Reglas", "Si pasa esto, haz esto", "automatico automatizar condicion") { OrdenesPagina(c, casa) },
             u(R.drawable.ic_reloj, "Horarios", "Apps sin internet a ciertas horas", "tiktok noche programar") { HorariosPagina(c, casa) },
             u(R.drawable.ic_senal, "Perfil según la red", "Ahorrar con el módem, Jugar en casa", "automatico cambiar") { PerfilRedPagina(c, casa) },
             u(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", "consumo gasto mb") { ConsumoPagina(c, casa) })
@@ -235,13 +241,14 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_ruta, "¿Por dónde juego mejor?", "Compara adaptador, Wi-Fi y datos", "lag comparar") { CompararPagina(c, casa) },
             u(R.drawable.ic_mundo, "Ping para juegos", "Qué zona del mundo te queda más rápida", "region servidor lag") { JuegosPagina(c, casa) })
         grupo("Velocidad",
+            u(R.drawable.ic_cohete, "Que agarre lo mejor", "Lo que la app acomoda sola para ir más rápido", "acelerador lento automatico repetidor") { AutoPagina(c, casa) },
             u(R.drawable.ic_velocidad, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa", "optimizar mejorar rapido") { AfinarPagina(c, casa) },
             u(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", "latencia lag") { PingPagina(c, casa) },
             u(R.drawable.ic_mundo, "DNS más rápido", "Compara y usa el que abra antes las páginas", "cloudflare google adguard") { DnsPagina(c, casa) },
             u(R.drawable.ic_ruta, "Ruta", "Por dónde pasan tus datos y dónde se atoran", "traceroute saltos") { RutaPagina(c, casa) })
         grupo("Tu red",
             u(R.drawable.ic_qr, "QR de tu red", "Para conectar a alguien sin dictar la clave", "contrasena compartir codigo clave wifi") { QrPagina(c, casa) },
-            u(R.drawable.ic_radar, "Radar", "Equipos y vecinos flotando en 3D", "vecinos cerca") { RadarPagina(c, casa) },
+            u(R.drawable.ic_radar, "Radar", "Apunta hacia tu internet con el giroscopio", "vecinos cerca direccion donde") { RadarPagina(c, casa) },
             u(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado: nombre, tipo y qué ofrece", "intruso dispositivos conectados vigilar") { EquiposPagina(c, casa) },
             u(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", "prender computadora wol") { DespertarPagina(c, casa) },
             u(R.drawable.ic_casa, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", "caidas se va") { CortesPagina(c, casa) })

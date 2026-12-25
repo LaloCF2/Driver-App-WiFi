@@ -61,7 +61,8 @@ class DriverService : VpnService() {
     private fun cambio(antes: Fase?, f: Fase) {
         if (f == Fase.LISTO && antes == Fase.CARGANDO) conectarGuardada()
         if (f == Fase.EN_LINEA) { estuvoEnLinea = true; Motor.intento?.let { (red, clave) -> guardado.poner(red, clave); guardado.ultima = red } }
-        if (f == Fase.EN_LINEA) { PerfilRed.alConectar(); Punto.alConectar(Motor.estado.red) }
+        if (f == Fase.EN_LINEA) { PerfilRed.alConectar(); Punto.alConectar(Motor.estado.red); mano.postDelayed({ if (Motor.estado.fase == Fase.EN_LINEA) Modelo.alConectar(this) }, 6000) }
+        if (antes == Fase.EN_LINEA) Ordenes.olvidar()
         if (f == Fase.EN_LINEA || antes == Fase.EN_LINEA) Donde.pronto(if (f == Fase.EN_LINEA) 0 else 1200)
         if (antes == Fase.EN_LINEA) Caja.corte()
         if (!Afinador.corriendo && !recuperando) { if (f == Fase.EN_LINEA) com.lalocf.wifidriver.ui.Sonido.tocar(this, com.lalocf.wifidriver.ui.Sonido.CONECTAR) else if (antes == Fase.EN_LINEA) com.lalocf.wifidriver.ui.Sonido.tocar(this, com.lalocf.wifidriver.ui.Sonido.DESCONECTAR) }
@@ -119,7 +120,7 @@ class DriverService : VpnService() {
         return START_NOT_STICKY
     }
 
-    private fun abrirSimulador() { Motor.fase(Fase.CARGANDO); Motor.trabajo.execute { Motor.encenderSimulador(simulador, assets) } }
+    private fun abrirSimulador() { Tragona.reinicio(); Motor.fase(Fase.CARGANDO); Motor.trabajo.execute { Motor.encenderSimulador(simulador, assets) } }
 
     /** Mismo número mientras no lo desconecten ni se reinicie el teléfono. */
     private fun marca(d: UsbDevice) = "${android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)}:${d.deviceName}"
@@ -133,7 +134,7 @@ class DriverService : VpnService() {
             Motor.trabajo.execute { conPuerto(d) { con, e -> Motor.reiniciarChip(con.fileDescriptor, e) }; Motor.enPrincipal { esperarRegreso(d.deviceName, yo, 0, false) } }
             return
         }
-        equipo = d
+        equipo = d; Tragona.reinicio()
         Motor.estado.red = ""
         Motor.fase(Fase.CARGANDO)
         Motor.trabajo.execute {
@@ -224,7 +225,8 @@ class DriverService : VpnService() {
                 Historial.bajada.mas(e.bajadaPs * 8 / 1e6f); Historial.subida.mas(e.subidaPs * 8 / 1e6f); Historial.senal.mas(if (e.senal < 0) e.senal.toFloat() else Float.NaN); Historial.enlace.mas(e.mbps.toFloat())
             }
             mb = e.bajada; ms = e.subida; mt = t; latidos++
-            Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); Suma.segundo(); if (latidos % 10 == 0) { Calor.revisar(); Horarios.revisar(); Fila.revisar() }
+            Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); Suma.segundo(); if (latidos % 20 == 0) { Ordenes.revisar(this@DriverService, ::avisarVigilado); Tragona.revisar(this@DriverService, ::avisarVigilado) }
+            if (latidos % 10 == 0) { Calor.revisar(); Horarios.revisar(); Fila.revisar() }
             if (Ajustes.velocidadEnAviso && ++vuelta % 2 == 0 && getSystemService(PowerManager::class.java).isInteractive) notificar()
             mano.postDelayed(this, 1000)
         }
@@ -317,7 +319,7 @@ class DriverService : VpnService() {
     private val vigia = object : Runnable {
         override fun run() {
             val para = activa ?: return
-            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar() }; Vigilados.revisar(::avisarVigilado); if (ok) Punto.revisar(); Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
+            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
             mano.postDelayed(this, if (Perfil.ligero) 120_000 else 60_000)
         }
     }

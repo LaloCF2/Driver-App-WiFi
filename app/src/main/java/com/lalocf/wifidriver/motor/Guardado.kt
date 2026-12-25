@@ -55,6 +55,7 @@ class Guardado(c: Context) {
     }
 
     /** Red (en hexadecimal) y contraseña de todo lo guardado. */
+    fun nombres(): List<String> = p.all.keys.filter { it.startsWith("r_") }.mapNotNull { k -> runCatching { String(k.substring(2).chunked(2).map { it.toInt(16).toByte() }.toByteArray(), Charsets.UTF_8) }.getOrNull() }.sorted()
     fun todas(): List<Pair<String, String>> = p.all.keys.filter { it.startsWith("r_") }.map { it.substring(2) }.sorted().mapNotNull { k -> sacar(k)?.let { k to it } }
 
     fun olvidar(clave: String) {

@@ -47,9 +47,12 @@ class Vista3D(c: Context, private val escena: Escena = Escena3D(), private val a
 
     // ---- toques ----
     private var x0 = 0f; private var y0 = 0f; private var ux = 0f; private var uy = 0f; private var ut = 0L; private var gira = false; private var quieto = false
+    private val pellizco = android.view.ScaleGestureDetector(c, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() { override fun onScale(d: android.view.ScaleGestureDetector): Boolean { val f = d.scaleFactor; mano.post { escena.acercar(f) }; return true } }); private var dos = false
     private val margen = ViewConfiguration.get(c).scaledTouchSlop
     @SuppressLint("ClickableViewAccessibility")     // es un adorno: lo que se puede hacer está en los botones
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        pellizco.onTouchEvent(e); if (e.pointerCount > 1) { if (!dos) { dos = true; parent.requestDisallowInterceptTouchEvent(true); if (gira) { gira = false; mano.post { escena.soltar() } } }; quieto = false; return true }
+        if (dos) { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL || e.actionMasked == MotionEvent.ACTION_DOWN) dos = false; if (e.actionMasked != MotionEvent.ACTION_DOWN) return true }
         val k = 4.6f / width.coerceAtLeast(1)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; ux = e.x; uy = e.y; ut = e.eventTime; gira = false; quieto = true }
@@ -129,7 +132,7 @@ class Vista3D(c: Context, private val escena: Escena = Escena3D(), private val a
             return EGL14.eglSwapBuffers(d, su) || EGL14.eglGetError() != EGL14.EGL_CONTEXT_LOST
         }
         /** Lo que se transparenta va al final y no tapa. */
-        private fun capa(p: Pieza) = p.tipo == 1 || p.tipo == 2 || p.tipo == 4
+        private fun capa(p: Pieza) = p.tipo == 1 || p.tipo == 2 || p.tipo == 4 || p.tipo == 5
         fun donde(r: Rotulo): Punto { val f = min(ancho / 300f, alto / 272f); val k = f * 620f / (620f - r.z); return Punto(r, ancho / 2f + r.x * k, alto / 2f - r.y * k, r.z) }
         private fun una(p: Pieza) {
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buf[p.malla * 2]); GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buf[p.malla * 2 + 1])
