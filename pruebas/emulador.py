@@ -40,7 +40,7 @@ def atras(): sh("input keyevent BACK"); time.sleep(.7)
 def herramienta(t):
     """Busca la herramienta bajando poco a poco: la lista ya no cabe en una pantalla"""
     tocar("Herramientas"); time.sleep(.5); subir()
-    for _ in range(6):
+    for _ in range(14):
         for n in re.findall(r"<node[^>]+>", pantalla()):
             if f'text="{t}"' in n:
                 a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
@@ -55,7 +55,7 @@ def clave(t):
     """Escribe, enciende el ojo y comprueba: un emulador cargado a veces revuelve las teclas"""
     tocar("Mostrar clave")
     for _ in range(5):
-        for k in t: sh(f"input text {k}")
+        for k in t: sh("input keyevent SPACE" if k == " " else f"input text {k}")
         time.sleep(.5); m = re.search(r'text="([^"]*)"[^>]*class="android.widget.EditText"', pantalla()); hay = m.group(1) if m else ""
         if hay == t: return
         di(f"  se escribió «{hay}» en vez de «{t}»"); sh("input keyevent MOVE_END"); [sh("input keyevent DEL") for _ in range(len(hay) + 2)]
@@ -65,7 +65,54 @@ def copia():
     sh("mkdir -p /sdcard/Download"); open("/tmp/copia", "wb").write(adb("exec-out", "run-as", APP, "cat", "cache/contrasenas.wifidriver", bin=True)); adb("push", "/tmp/copia", "/sdcard/Download/contrasenas.wifidriver"); atras(); time.sleep(1)
     revisar(open("/tmp/copia", "rb").read(4) == b"WFD1" and b"secreto123" not in open("/tmp/copia", "rb").read(), "la copia sale cifrada")
     tocar("Olvidar"); time.sleep(1); revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); clave("clave99"); time.sleep(.5); tocar("Traer contraseñas"); time.sleep(.5); foto("46b-clave"); revisar(ver("Olvidar", 40), "la copia regresa las contraseñas"); foto("47-traida"); atras()
-RAPIDO = os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo de la copia
+RAPIDO = os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo nuevo
+def bajar_a(t, veces=8):
+    """Baja hasta que se vea el texto y lo toca"""
+    for _ in range(veces):
+        for n in re.findall(r"<node[^>]+>", pantalla()):
+            if f'text="{t}"' in n or f'content-desc="{t}"' in n:
+                a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+                if 200 < b and d < 2200 and d > b: sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.7); return True
+        sh("input swipe 540 1500 540 950 300"); time.sleep(.6)
+    revisar(False, f"encuentra «{t}»"); return False
+def punto(desc, fx, fy):
+    m = re.search(r'content-desc="' + desc + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
+    if not m: revisar(False, f"se ve «{desc}»"); return
+    a, b, c, d = map(int, m.groups()); sh(f"input tap {int(a + (c - a) * fx)} {int(b + (d - b) * fy)}"); time.sleep(.8)
+def nuevas():
+    r = sh("ip addr show tun0"); revisar("inet6 2001:db8:50" in r or "IPv6" in sh(f"run-as {APP} cat shared_prefs/cerebro.xml"), "toma la IPv6 del router")
+    r = sh("ping -c 1 -W 4 example.com"); revisar("bytes from" in r, "resuelve nombres por el adaptador")
+    tocar("Perfil Jugar"); revisar(ver("Tus juegos van primero", 5), "cambia de perfil"); time.sleep(.5); foto("90-perfil"); tocar("Perfil Normal")
+    herramienta("Radar"); revisar(ver("equipos en tu red ·", 40), "el radar encuentra equipos y vecinos"); time.sleep(12); foto("91-radar"); sh("input swipe 300 700 620 760 350"); time.sleep(.6); foto("91b-radar"); atras()
+    herramienta("20 o 40 MHz"); revisar(ver("Vas en 40 MHz", 20), "dice que va en 40 MHz"); foto("92-ancho"); sh("ping -c 1 -W 1 10.99.0.6"); tocar("Revisar otra vez"); revisar(ver("Tus vecinos lo tienen en 20", 25), "explica por qué el router se queda en 20 MHz"); time.sleep(1); foto("93-ancho20"); bajar(); foto("93b-ancho20"); sh("ping -c 1 -W 1 10.99.0.7"); atras()
+    herramienta("Mapa de señal"); punto("Plano de tu casa", .3, .4); tocar("Sala"); time.sleep(2); foto("94-midiendo"); revisar(ver("Sala: -48 dBm", 15), "mide un cuarto"); punto("Plano de tu casa", .75, .75); tocar("Cocina"); ver("Cocina: -48 dBm", 15); time.sleep(.5); foto("94b-mapa"); atras()
+    herramienta("Modo juego"); time.sleep(1.5); foto("95-juego"); atras()
+    herramienta("¿Por dónde juego mejor?"); tocar("Medir"); revisar(ver("Medir otra vez", 120), "compara por dónde jugar"); time.sleep(.6); foto("96-comparar"); atras()
+    sh("am start -a android.intent.action.VIEW -d http://example.com com.android.chrome"); time.sleep(12); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1)
+    herramienta("Tráfico por app"); revisar(ver("Chrome", 15), "ve a Chrome usando el adaptador"); tocar("Chrome"); time.sleep(.8); tocar("A dónde se conecta"); revisar(ver("Se ha conectado a", 10), "dice a dónde se conecta una app"); time.sleep(1); foto("97-destinos"); atras(); atras()
+    herramienta("Horarios"); tocar("Agregar un horario"); time.sleep(2.5); bajar_a("Chrome"); time.sleep(1); foto("98-horario"); tocar("Guardar"); revisar(ver("11 pm a 7 am", 5), "guarda un horario"); time.sleep(.5); foto("98b-horarios"); atras()
+    herramienta("Horas buenas y malas"); time.sleep(1); foto("99-horas"); atras()
+    herramienta("Sumar dos internet"); tocar("Sumar"); revisar(ver("Conectado", 15), "encuentra el segundo internet"); foto("99b-suma"); tocar("Sumar"); atras()
+    herramienta("Tu semana"); time.sleep(3.5); foto("100-semana"); tocar("Compartir como imagen"); time.sleep(4); foto("100b-compartir"); open("capturas/100c-tarjeta.png", "wb").write(adb("exec-out", "run-as", APP, "cat", "cache/mi-semana.png", bin=True)); atras(); time.sleep(.5)
+    if "Compartir como imagen" in pantalla(): atras()
+    sh("ping -c 1 -W 1 10.99.1.92"); fin = time.time() + 60; ok = False
+    while time.time() < fin and not ok: ok = "92 °C" in sh(f"run-as {APP} cat shared_prefs/cerebro.xml"); time.sleep(2)
+    revisar(ok, "baja la potencia cuando el chip se calienta"); tocar("Conexión"); tocar("Dibujo en 3D"); time.sleep(6); foto("101-3d-caliente"); tocar("Dibujo plano"); sh("ping -c 1 -W 1 10.99.1.55"); herramienta("Lo que hizo la app"); time.sleep(1); foto("102-diario"); atras()
+    herramienta("Bloqueo de anuncios"); bajar_a("Apuestas"); r = ""; fin = time.time() + 40
+    while time.time() < fin and "0.0.0.0" not in r and "127.0.0.1" not in r: time.sleep(3); r = sh("ping -c 1 -W 1 www.bet365.com")
+    revisar("0.0.0.0" in r or "127.0.0.1" in r, "la lista de apuestas se descarga y bloquea"); foto("103-listas"); atras()
+    tocar("Ajustes"); subir(); bajar_a("Apariencia"); time.sleep(.6); foto("104-apariencia"); tocar("Morado"); time.sleep(2.5); foto("104b-morado"); tocar("Negro puro"); time.sleep(2.5); foto("104c-negro"); atras(); tocar("Conexión"); time.sleep(1); foto("104d-portada"); tocar("Dibujo en 3D"); time.sleep(3); foto("104e-portada3d"); tocar("Dibujo plano")
+    tocar("Ajustes"); subir(); bajar_a("Apariencia"); tocar("Verde"); time.sleep(2.5); tocar("Carbón"); time.sleep(2.5); atras(); tocar("Conexión")
+    for t in ("BotonPerfil", "BotonAdaptador"): sh(f"cmd statusbar add-tile {APP}/.motor.{t}")
+    sh("cmd statusbar expand-settings"); time.sleep(3); foto("105-botones"); sh("cmd statusbar collapse"); time.sleep(1)
+    sh(f"cmd statusbar click-tile {APP}/.motor.BotonPerfil"); time.sleep(2); revisar(ver("Tus juegos van primero", 6), "el botón rápido cambia el perfil"); tocar("Perfil Normal")
+    tocar("Desconectar"); ver("Adaptador listo", 15); sh("input swipe 540 1700 540 1000 300"); time.sleep(.8); bajar_a("Solo WPA3"); time.sleep(1); clave("secreto de lalo"); tocar("Conectar"); time.sleep(1.2); foto("106-onda")
+    revisar(ver("Conectado a Solo WPA3", 25), "se conecta a una red solo WPA3"); r = sh("ping -c 3 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "y pasa datos por ella"); foto("106b-wpa3")
+    subir(); tocar("Desconectar"); ver("Adaptador listo", 15); sh("input swipe 540 1700 540 1000 300"); time.sleep(.8); bajar_a("Casa Lalo"); time.sleep(.8); tocar("Conectar"); revisar(ver("Conectado a Casa Lalo", 25), "y regresa a la de siempre"); subir()
+def sin_adaptador():
+    herramienta("Bloqueo de anuncios"); tocar("También sin el adaptador"); r = ""; fin = time.time() + 20
+    while time.time() < fin and "0.0.0.0" not in r: time.sleep(2); r = sh("ping -c 1 -W 1 www.googletagmanager.com")
+    revisar("0.0.0.0" in r, "sin el adaptador también bloquea anuncios"); r = sh("ping -c 1 -W 5 example.com"); revisar("bytes from" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
 def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
 
 sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity")
@@ -91,10 +138,13 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    copia(); di("\n".join(l for l in sh("logcat -d").splitlines() if "copia" in l and "WifiDriver" in l)); di("TODO BIEN" if not fallas else "FALLAS"); sys.exit(bool(fallas))
+    nuevas(); sim.kill(); time.sleep(8); tocar("Conexión"); sin_adaptador()
+    log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:])
+    open("capturas/registro.txt", "w").write(sh(f"run-as {APP} cat shared_prefs/cerebro.xml")); revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")
+    di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet")
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")
@@ -137,7 +187,7 @@ tocar("Ajustes"); time.sleep(.6); subir(); tocar("40 MHz"); time.sleep(.5); subi
 try: sim.wait(15)
 except Exception: sim.kill()
 sim = simular(); tocar("Conexión"); revisar(ver("Conectado a Casa Lalo", 60), "se reinicia con los ajustes nuevos y se reconecta")
-sim.kill(); revisar(ver("Conecta tu adaptador", 10) or ver("Revisar mi conexión", 3), "nota si lo desconectan de golpe")
+sim.kill(); revisar(ver("Conecta tu adaptador", 10) or ver("Revisar mi conexión", 3), "nota si lo desconectan de golpe"); time.sleep(4); sin_adaptador()
 sh("wm size 2560x1600"); sh("wm density 240"); sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); ver("Conectado a Casa Lalo", 40); time.sleep(2); foto("12-tablet"); tocar("Canales"); time.sleep(1.5); foto("50-tablet-canales"); tocar("Ajustes"); time.sleep(1); foto("51-tablet-ajustes"); sim.kill(); sh("wm size reset"); sh("wm density reset")
 log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:])
 revisar("FATAL EXCEPTION" not in log and "Fatal signal" not in log, "sin cierres inesperados")

@@ -69,7 +69,10 @@ mem = {0x40200024: 0x119, 0x40500000: (0xC7 if SUB == 2 else 0x07) << 16 | 1 << 
        0x10164: 0x111000, 0x10168: 0x112000, 0x1016c: 0x113000, 0x10170: 0x114000, 0x10174: 0x115000, 0x10178: 0x116000}
 blob = {}; started = []; log = []; tk = None; gtk = None; state = {}; seq = [0] * 8
 
-def frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=None, amsdu=None, group=False):
+flock = threading.Lock()
+def frame(*a, **k):
+    with flock: _frame(*a, **k)
+def _frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=None, amsdu=None, group=False):
     """Trama 802.11 como la entrega el chip: 60 bytes de cabecera, MAC, IV, LLC, datos y 8 de MIC"""
     enc = state.get("keys", False) if enc is None else enc
     if sn is None: seq[tid] = (seq[tid] + 1) & 0xfff; sn = seq[tid]
@@ -149,6 +152,7 @@ def icmp6(src, dst, body, hop=255):
 def on_ip6(p, da):
     src, dst = p[8:24], p[24:40]
     if p[6] == 0: need(p[48] == 143 and da[:2] == b"\x33\x33", "aviso MLD"); return
+    if p[6] != 58 and NET: return             # el router lo reparte, pero no lleva a ningun lado
     need(p[6] == 58, "solo ICMPv6 en la prueba"); t = p[40]
     x = p[8:40] + struct.pack(">II", len(p) - 40, 58) + p[40:]; x += b"\0" * (len(x) & 1); s = sum(struct.unpack(f">{len(x) // 2}H", x))
     while s >> 16: s = (s & 0xffff) + (s >> 16)
@@ -201,6 +205,9 @@ def disc(reason):
     state["on"] = state["keys"] = False; e2a("SM_DISCONNECT_IND", struct.pack("<HBBBx", reason, 0, 0, 0))
 
 def udp(sp, dp, b): return struct.pack(">HHHH", sp, dp, 8 + len(b), 0) + b
+NET = None; CASA = {"temp": 47, "ancho": 5}
+if sock_path.startswith("tcp:"):
+    import salida; NET = salida.Salida(lambda src, dst, proto, b: None if state.get("dead") or not state.get("open") else frame(MAC, GWMAC, 0x800, ip4(src, dst, proto, b)))
 def on_ip(p):
     s = sum(struct.unpack(">10H", p[:20])); s = (s & 0xffff) + (s >> 16); s += s >> 16
     tot = struct.unpack(">H", p[2:4])[0]; src, dst, body = p[12:16], p[16:20], p[20:tot]
@@ -215,7 +222,11 @@ def on_ip(p):
         r = bytearray(d[:240]); r[0] = 2; r[16:20] = LEASE
         r = bytes(r) + bytes([53, 1, 2 if t[53] == b"\1" else 5, 1, 4, 255, 255, 255, 0, 3, 4]) + GW + bytes([6, 8]) + GW + bytes([1, 1, 1, 1, 51, 4, 0, 1, 0x51, 0x80, 54, 4]) + GW + b"\xff"
         frame(MAC, GWMAC, 0x800, ip4(GW, LEASE, 17, udp(67, 68, r))); return
+    if NET and p[9] in (6, 17): NET.entra(src, dst, p[9], body); return
     if p[9] == 1:
+        if dst[:3] == bytes([10, 99, 1]): CASA["temp"] = dst[3]; print("temperatura", dst[3], flush=True)       # 10.99.1.N: el chip dice N grados
+        if dst == bytes([10, 99, 0, 6]): CASA["ancho"] = 0; print("el router se baja a 20 MHz", flush=True)
+        if dst == bytes([10, 99, 0, 7]): CASA["ancho"] = 5; print("el router ofrece 40 MHz", flush=True)
         if dst == bytes([10, 99, 0, 1]): threading.Thread(target=flood).start(); return
         if dst == bytes([10, 99, 0, 2]): gtk[2] = os.urandom(16); state["step"] = 5; eapol(0x1382, bytes(32), gtk_kde(2), True); return
         if dst == bytes([10, 99, 0, 3]): disc(4); return
@@ -262,7 +273,7 @@ def on_data(b):
 def beacon(ssid):
     bssid, freq, pw = AP[ssid]; akm = 8 if ssid in SAE else 2; cap = 0x01 | (0x10 if pw else 0)
     rsn = b"" if not pw else bytes([48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, akm, 0xc0 if akm == 8 else 0, 0])
-    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + (bytes([1, 5, 0x82, 0x84, 0x8b, 0x96, 0xfb]) if ssid == b"Solo H2E" else bytes([1, 4, 0x82, 0x84, 0x8b, 0x96])) + rsn + (bytes([45, 26, 0x6f, 0x01]) + bytes(24) + bytes([127, 1, 1]) + bytes([255, 5, 35]) + bytes(4) + bytes([61, 22, 6, 5]) + bytes(20) + bytes([11, 5, 3, 0, 77, 0, 0]) + bytes([221, 24, 0, 0x50, 0xf2, 2, 1, 1, 0, 0, 3, 0xa4, 0, 0, 0x27, 0xa4, 0, 0, 0x42, 0x43, 0x5e, 0, 0x62, 0x32, 0x2f, 0]) if ssid == b"Casa Lalo" else b"")
+    f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + (bytes([1, 5, 0x82, 0x84, 0x8b, 0x96, 0xfb]) if ssid == b"Solo H2E" else bytes([1, 4, 0x82, 0x84, 0x8b, 0x96])) + rsn + (bytes([45, 26, 0x6f, 0x01]) + bytes(24) + bytes([127, 1, 1]) + bytes([255, 5, 35]) + bytes(4) + bytes([61, 22, 6, CASA["ancho"]]) + bytes(20) + bytes([11, 5, 3, 0, 77, 0, 0]) + bytes([221, 24, 0, 0x50, 0xf2, 2, 1, 1, 0, 0, 3, 0xa4, 0, 0, 0x27, 0xa4, 0, 0, 0x42, 0x43, 0x5e, 0, 0x62, 0x32, 0x2f, 0]) if ssid == b"Casa Lalo" else b"")
     return struct.pack("<HHHBBBb", len(f), 0x80, freq, 0, 0xff, 0, -40 - freq % 30) + b"\0\0" + f, rsn
 def do_scan():
     time.sleep(.2)
@@ -318,7 +329,7 @@ def on_msg(b):
     elif nm == "MM_GET_STA_INFO_REQ":
         need(p[:4] == b"\5sta", "consulta del enlace"); state["ct"] = state.get("ct", 0) + 1; n = state["ct"]
         e2a("MM_GET_STA_INFO_CFM", struct.pack("<IIBxxxIIIII", 11 | 1 << 7 | 5 << 11, 3, 208, 1000 * n, 340 * n, 40, 9000, 100))
-    elif nm == "MM_SET_VENDOR_HWCONFIG_REQ": need(u(1)[0] == 5, "consulta de temperatura"); e2a("MM_SET_VENDOR_HWCONFIG_CFM", struct.pack("<Ibxxx", 5, 47) + bytes(8))
+    elif nm == "MM_SET_VENDOR_HWCONFIG_REQ": need(u(1)[0] == 5, "consulta de temperatura"); e2a("MM_SET_VENDOR_HWCONFIG_CFM", struct.pack("<Ibxxx", 5, CASA["temp"]) + bytes(8))
     elif nm.endswith("_REQ"): e2a(nm[:-4] + "_CFM", b"\0" * 32 if nm in ("MM_VERSION_REQ", "MM_SET_RF_CALIB_REQ") else b"")
     else: need(False, "orden desconocida " + nm)
 
