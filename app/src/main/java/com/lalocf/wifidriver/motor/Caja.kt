@@ -62,7 +62,7 @@ object Caja {
     var conCandado get() = Mem.b("candado", true); set(v) = Mem.pon("candado", v)
     val candado get() = volando && conCandado
     /** Lo que está bajando, promediado en ocho segundos. */
-    val ahora get() = if (ns < LARGO) 0f else suma / LARGO
+    val ahora get() = if (ns < LARGO) 0f else (suma / LARGO).let { if (it < .005f) 0f else it }
 
     /** En el hilo principal, con el adaptador en línea. */
     fun segundo() {

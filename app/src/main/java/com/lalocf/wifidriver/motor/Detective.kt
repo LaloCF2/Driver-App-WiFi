@@ -103,7 +103,7 @@ object Detective {
     private fun hh(h: Int) = "${if (h % 12 == 0) 12 else h % 12} ${if (h < 12) "am" else "pm"}"
     private fun hora(): Pista {
         val v = Caja.porHora(Caja.leer(Motor.estado.red)); val c = v.indices.filter { v[it] != null }
-        if (c.size < 8) return Pista(4, "Faltan datos para comparar horas", "La caja negra lleva ${c.size} horas distintas con descargas. Con 8 ya puedo decirte cuáles van mejor.", 0)
+        if (c.size < 8) return Pista(4, "Faltan datos para comparar horas", "La caja negra lleva ${if (c.size == 1) "una hora distinta" else "${c.size} horas distintas"} con descargas. Con 8 ya puedo decirte cuáles van mejor.", 0)
         val o = c.sortedByDescending { v[it] }; val m = v[o.first()]!!; val p = v[o.last()]!!; val d = o.take(3).map { "Mejor, ${hh(it)}" to "${n(v[it]!!)} Mbps" } + o.takeLast(2).map { "Peor, ${hh(it)}" to "${n(v[it]!!)} Mbps" }
         return if (m > p * 1.5f) Pista(4, "La hora importa", "A las ${hh(o.first())} te ha dado ${n(m)} Mbps y a las ${hh(o.last())} solo ${n(p)}. Deja las descargas grandes «a buena hora».", 2, d) else Pista(4, "No es la hora", "A todas horas da parecido.", 0, d)
     }

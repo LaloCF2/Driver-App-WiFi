@@ -100,8 +100,8 @@ def sumar():
     m = re.search(r'text="([^"]*) en (\d+) conexi', pantalla()); di(f"  suma: {m.group(0) if m else 'sin dato'}"); revisar(bool(m) and int(m.group(2)) > 0 and not m.group(1).startswith("0 "), "conexiones de una app salen por el otro internet"); foto("99b-suma"); tocar("Sumar"); atras()
 
 class Archivo(http.server.BaseHTTPRequestHandler):
-    """Un sitio con un archivo de 24 MB, que da 500 KB/s por conexión y acepta pedazos"""
-    protocol_version = "HTTP/1.1"; D = random.Random(8).randbytes(24 << 20); vistos = []
+    """Un sitio con un archivo de 48 MB, que da 200 KB/s por conexión y acepta pedazos"""
+    protocol_version = "HTTP/1.1"; D = random.Random(8).randbytes(48 << 20); vistos = []
     def log_message(self, *a): pass
     def do_GET(self):
         if self.path == "/pagina": b = b"<html>hola</html>"; self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
@@ -111,7 +111,7 @@ class Archivo(http.server.BaseHTTPRequestHandler):
         if m: self.send_header("Content-Range", f"bytes {a}-{b - 1}/{n}")
         self.end_headers()
         try:
-            for o in range(a, b, 50_000): self.wfile.write(self.D[o:min(o + 50_000, b)]); time.sleep(.1)
+            for o in range(a, b, 20_000): self.wfile.write(self.D[o:min(o + 20_000, b)]); time.sleep(.1)
         except OSError: pass
 def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.MainActivity"); time.sleep(1.5)
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
@@ -124,23 +124,30 @@ def nuevas8():
     tocar("Pausar"); revisar(ver("En pausa", 8), "se puede pausar"); foto("112b-pausa"); antes = sum(1 for a, b in Archivo.vistos if b - a > 1); time.sleep(3); revisar(ver("En pausa", 2) and antes == sum(1 for a, b in Archivo.vistos if b - a > 1), "y en pausa no pide nada"); revisar(antes >= 4, f"usa varias conexiones ({antes})")
     atras(); time.sleep(.6); herramienta("Descargas"); time.sleep(1); tocar_ultimo("Seguir"); time.sleep(7); atras(); tocar("Conexión"); time.sleep(1); foto("113-volando"); revisar(ver("Va volando", 8), "nota que va mucho más rápido de lo normal")
     subir(); bajar_a("Desconectar"); revisar(ver("Tu internet va volando", 6), "con el candado pregunta antes de desconectar"); foto("114-candado"); tocar("Dejarlo como está"); subir()
-    sh("cmd statusbar expand-notifications"); time.sleep(2); foto("115-avisos"); sh("cmd statusbar collapse"); time.sleep(1)
-    herramienta("Descargas"); revisar(ver("Lista · ", 90), "termina la descarga"); time.sleep(1); foto("116-lista"); bajar(); time.sleep(.5); foto("116b-opciones"); d = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/canción de prueba.bin'", bin=True)
+    sh("cmd statusbar expand-notifications"); time.sleep(4); foto("115-avisos"); sh("cmd statusbar collapse"); time.sleep(1)
+    herramienta("Descargas"); revisar(ver("Lista · ", 150), "termina la descarga"); time.sleep(1); foto("116-lista"); bajar(); time.sleep(.5); foto("116b-opciones"); d = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/canción de prueba.bin'", bin=True)
     revisar(hashlib.sha256(d).digest() == hashlib.sha256(Archivo.D).digest(), f"y el archivo quedó idéntico ({len(d)} bytes)"); atras()
+    # Ocho días de caja negra, como los de un módem que se prende en la mañana y corre más tras varias horas
+    l = []; hoy = int(time.time() // 86400) * 86400
+    for d in range(8, 0, -1):
+        for m in range(8 * 60, 23 * 60, 3): h = (m - 480) / 60; v = random.uniform(6.5, 9) * (1.7 if h > 6 else 1); l.append(f"{(hoy - d * 86400 + m * 60) * 1000},{v:.2f},{v / 2:.2f},0.80,45,-52,6,20,72,48,{int(h * 3600) + 60},0,Casa Lalo")
+    for m in range(20 * 60, 0, -4): v = random.uniform(5, 9); l.append(f"{int(time.time() - m * 60) * 1000},{v:.2f},{v / 2:.2f},0.80,45,-52,6,20,72,48,{(1200 - m) * 60 + 60},0,Casa Lalo")
+    open("/tmp/caja.csv", "w").write("\n".join(l) + "\n"); adb("push", "/tmp/caja.csv", "/data/local/tmp/caja.csv"); sh("chmod 644 /data/local/tmp/caja.csv"); sh(f"run-as {APP} cp /data/local/tmp/caja.csv files/caja.csv")
     herramienta("Tu módem"); revisar(ver("7 h ", 12), "dice cuánto lleva encendido el módem"); foto("117-modem"); bajar(); time.sleep(.5); foto("117b-modem"); atras()
     herramienta("¿Por qué cambió la velocidad?"); tocar("Buscar")
     for k in range(7):
         bien = ver("Buscar en otro lado" if k < 6 else "Empezar de nuevo", 120); revisar(bien, f"el investigador revisa el lugar {k + 1}"); time.sleep(.6); foto(f"118-{k + 1}")
         if not bien: break
         if k < 6: tocar("Buscar en otro lado"); time.sleep(1)
-    atras(); sh(f"am start -n {APP}/.MainActivity --ei normal 0"); time.sleep(1)
-    herramienta("Tu paquete"); tocar("Poner mi paquete"); time.sleep(1); tocar("GB del paquete"); sh("input text 50"); time.sleep(.5); foto("119-editar"); tocar("Guardar"); revisar(ver("quedan de 50", 6), "lleva la cuenta del paquete"); time.sleep(1); foto("119b-paquete"); bajar(); bajar_a("Hacer el reporte en PDF"); time.sleep(5); foto("119c-compartir")
+    revisar("Va mejor: de 4 a 12 h" in pantalla() or ver("Va mejor", 2), "y nota que influye el tiempo encendido"); bajar(); foto("118-8"); atras(); sh(f"am start -n {APP}/.MainActivity --ei normal 0"); time.sleep(1)
+    tocar("Velocidad"); tocar("Empezar prueba"); time.sleep(20); revisar(ver("Empezar prueba", 80), "mide la velocidad con el adaptador"); time.sleep(.5); foto("118-9")
+    herramienta("Tu paquete"); tocar("Poner mi paquete"); time.sleep(1); tocar("GB del paquete"); sh("input text 50"); time.sleep(.5); foto("119-editar"); tocar("Guardar"); revisar(ver("quedan de 50", 6), "lleva la cuenta del paquete"); time.sleep(1); foto("119b-paquete"); bajar(); tocar("Toca para ponerlo"); time.sleep(.8); sh("input text 150"); tocar("Guardar"); time.sleep(1.5); foto("119e-prometen"); bajar(); bajar_a("Hacer el reporte en PDF"); time.sleep(5); foto("119c-compartir")
     d = adb("exec-out", "run-as", APP, "cat", "cache/reporte-de-internet.pdf", bin=True); open("capturas/119d-reporte.pdf", "wb").write(d); revisar(d[:5] == b"%PDF-", "hace el reporte en PDF"); atras(); time.sleep(.6)
     if "Tu paquete" in pantalla(): atras()
     herramienta("Antes y después"); tocar("Medir antes"); revisar(ver("Ya lo moví, medir después", 60), "mide el antes"); tocar("Ya lo moví, medir después"); revisar(ver("Medir después otra vez", 60), "y lo compara con el después"); time.sleep(.6); foto("120-antes"); atras()
     herramienta("Perfil según la red"); tocar("Casa Lalo"); time.sleep(.8); foto("121-perfil"); tocar("Ahorrar"); time.sleep(1); atras(); tocar("Conexión"); subir(); time.sleep(1); foto("121b-perfil"); revisar(re.search(r'content-desc="Perfil Ahorrar"[^>]*selected="true"', pantalla()) is not None, "cada red pone su perfil"); tocar("Perfil Normal")
     herramienta("Perfil según la red"); tocar("Casa Lalo"); time.sleep(.8); tocar("No cambiar nada"); time.sleep(.6); atras()
-    herramienta("Tablero"); time.sleep(4); foto("122-tablero"); revisar(viva() is None, "abre el tablero"); atras()
+    herramienta("Tablero"); time.sleep(3); tocar("Got it", 6); time.sleep(3); foto("122-tablero"); revisar(viva() is None, "abre el tablero"); atras()
     buscar("contrasena"); foto("123-buscar"); revisar("QR de tu red" in pantalla() and "Modo juego" not in pantalla(), "el buscador entiende otras palabras y sin acentos"); tocar("QR de tu red"); time.sleep(1.2); foto("124-qr"); revisar(ver("Que lo escanee con la cámara", 5), "hace el QR de la red"); atras(); tocar("Conexión"); tocar("Dibujo plano")
 def tocar_ultimo(t):
     v = [n for n in re.findall(r"<node[^>]+>", pantalla()) if f'text="{t}"' in n]

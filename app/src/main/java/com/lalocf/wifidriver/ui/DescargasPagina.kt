@@ -20,7 +20,7 @@ class DescargasPagina(c: Context, private val casa: Anfitrion, enlace: String? =
         fun pintar() {
             nombre.text = d.nombre.ifEmpty { d.url.substringAfter("://").take(60) }; val h = d.hecho; val van = if (d.total > 0) "${tamano(h)} de ${tamano(d.total)}" else tamano(h); val f = if (d.total > 0) h.toFloat() / d.total else 0f
             nota.text = when (d.estado) { Descarga.Estado.BAJANDO -> if (d.porSegundo > 0) "$van · ${velocidad(d.porSegundo)}" + (if (d.total > 0) " · faltan ${tiempo((d.total - h) / d.porSegundo)}" else "") else if (h > 0) "$van · esperando datos" else "Conectando…"; Descarga.Estado.ESPERA -> "En la fila"; Descarga.Estado.BUENA_HORA -> "Espera la buena hora" + if (h > 0) " · $van" else ""; Descarga.Estado.PAUSA -> "En pausa · $van"; Descarga.Estado.LISTA -> "Lista · ${tamano(d.total)}"; Descarga.Estado.FALLO -> "Se detuvo: ${d.falla}" }
-            nota.setTextColor(if (d.estado == Descarga.Estado.FALLO) Color.ROJO else Color.SUAVE); accion.text = when (d.estado) { Descarga.Estado.BAJANDO -> "Pausar"; Descarga.Estado.LISTA -> "Abrir"; Descarga.Estado.BUENA_HORA, Descarga.Estado.ESPERA -> "Ya"; else -> "Seguir" }
+            nota.setTextColor(if (d.estado == Descarga.Estado.FALLO) Color.ROJO else Color.SUAVE); accion.text = when (d.estado) { Descarga.Estado.BAJANDO -> "Pausar"; Descarga.Estado.LISTA -> "Abrir"; Descarga.Estado.BUENA_HORA, Descarga.Estado.ESPERA -> "Ya"; Descarga.Estado.FALLO -> "Reintentar"; else -> "Seguir" }
             barra.visibility = if (d.estado == Descarga.Estado.LISTA) GONE else VISIBLE; barra.poner(f, if (d.estado == Descarga.Estado.BAJANDO) Color.VERDE else Color.SUAVE)
         }
     }
