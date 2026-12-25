@@ -3,7 +3,6 @@ package com.lalocf.wifidriver.ui
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.Gravity
-import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import com.lalocf.wifidriver.R
@@ -12,7 +11,8 @@ import com.lalocf.wifidriver.red.*
 import kotlin.concurrent.thread
 
 class DescargasPagina(c: Context, private val casa: Anfitrion, enlace: String? = null) : PaginaViva(c, "Descargas", casa, 1000) {
-    private val campo = c.campo("Pega aquí el enlace", enlace ?: ""); private val l = c.columna(); private var visto = ""; private val filas = HashMap<Long, Fila>(); private val dosNota: View
+    private val campo = c.campo("Pega aquí el enlace", enlace ?: ""); private val l = c.columna(); private var visto = ""; private val filas = HashMap<Long, Fila>()
+    private val horas = c.texto("", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f); setPadding(dp(18), 0, dp(18), dp(12)) }
     private inner class Fila(val d: Descarga) {
         val nombre = context.texto("", 16f, Color.TEXTO, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }; val nota = context.texto("", 14f, Color.SUAVE).apply { fontFeatureSettings = "tnum"; setLineSpacing(0f, 1.12f) }; val barra = BarraUso(context)
         val accion = context.texto("", 15f, Color.VERDE, true).apply { gravity = Gravity.CENTER; minWidth = dp(88); setPadding(dp(12), 0, dp(12), 0); tocable(Color.PIEZA_ALTA, 22) { hacer(d) } }
@@ -32,11 +32,10 @@ class DescargasPagina(c: Context, private val casa: Anfitrion, enlace: String? =
         seccion("Cómo bajar"); tarjeta {
             addView(c.eleccion("Conexiones por archivo", "Más conexiones ayudan si una sola no llena tu internet. Se aplica a las descargas nuevas.", listOf("1", "2", "4", "8"), listOf(1, 2, 4, 8).indexOf(Descargas.conexiones).coerceAtLeast(0)) { Descargas.conexiones = listOf(1, 2, 4, 8)[it] })
             addView(c.eleccion("La buena hora", "Necesita que el adaptador siga conectado.", listOf("La mejor medida", "De 1 a 6 am"), Descargas.modoHora) { Descargas.modoHora = it; horas() })
-            addView(horas); dosNota = c.interruptor("Usar los dos internet", "Reparte las conexiones entre el adaptador y el internet del teléfono. Prende «Sumar dos internet».", Suma.encendida && c.packageName in Suma.apps) { si -> Suma.apps = if (si) Suma.apps + c.packageName else Suma.apps - c.packageName; if (si) Suma.encendida = true else if (Suma.apps.isEmpty()) Suma.encendida = false }; addView(dosNota)
+            addView(horas); addView(c.interruptor("Usar los dos internet", "Reparte las conexiones entre el adaptador y el internet del teléfono. Prende «Sumar dos internet».", Suma.encendida && c.packageName in Suma.apps) { si -> Suma.apps = if (si) Suma.apps + c.packageName else Suma.apps - c.packageName; if (si) Suma.encendida = true else if (Suma.apps.isEmpty()) Suma.encendida = false })
         }
         parrafo("También puedes compartir un enlace desde el navegador y escoger WiFi Driver. Los archivos quedan en ${if (android.os.Build.VERSION.SDK_INT >= 29) "Descargas › WiFi Driver" else "la carpeta de la app"}. No baja videos de YouTube ni de otras apps, solo enlaces directos a archivos.", 12).textSize = 14f
     }
-    private val horas: TextView by lazy { context.texto("", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f); setPadding(dp(18), 0, dp(18), dp(12)) } }
     private fun horas() = thread { val v = Descargas.buenasHoras(); val sin = Descargas.sinHistoria; 
         fun h(x: Int) = "${if (x % 12 == 0) 12 else x % 12} ${if (x % 24 < 12) "am" else "pm"}"
         post { horas.text = if (Descargas.modoHora == 1) "Arrancan a la 1 am." else if (sin) "Todavía no junto suficientes horas, así que por ahora es de 1 a 6 am. También arrancan si tu internet se pone a volar." else "Las mejores han sido: ${v.joinToString(", ", transform = ::h)}. También arrancan si se pone a volar." } }

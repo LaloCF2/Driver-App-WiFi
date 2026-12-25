@@ -39,7 +39,7 @@ class PerfilesView(c: Context, private val f: (Int) -> Unit) : LinearLayout(c) {
         puesto = i; pintar(); viaje?.cancel(); val de = lugar
         viaje = ValueAnimator.ofFloat(0f, 1f).apply { duration = 360; interpolator = android.view.animation.OvershootInterpolator(1.1f); addUpdateListener { lugar = de + (i - de) * (it.animatedValue as Float); invalidate() }; start() }
     }
-    private fun pintar() { for (i in 0 until childCount) (getChildAt(i) as LinearLayout).let { v -> val si = i == puesto; val col = if (si) Color.VERDE_TINTA else Color.SUAVE; (v.getChildAt(0) as android.widget.ImageView).imageTintList = android.content.res.ColorStateList.valueOf(col); (v.getChildAt(1) as TextView).setTextColor(col); v.isSelected = si } }
+    private fun pintar() { for (i in 0 until childCount) (getChildAt(i) as LinearLayout).let { v -> val si = i == puesto; v.isSelected = si; val col = if (si) Color.VERDE_TINTA else Color.SUAVE; (v.getChildAt(0) as android.widget.ImageView).imageTintList = android.content.res.ColorStateList.valueOf(col); (v.getChildAt(1) as TextView).setTextColor(col); v.isSelected = si } }
     override fun onDraw(cv: Canvas) { val an = (width - dp(10)) / Perfil.nombres.size.toFloat(); val x = dp(5) + an * lugar; p.color = Color.VERDE; cv.drawRoundRect(x, dp(5).toFloat(), x + an, height - dp(5).toFloat(), dp(16).toFloat(), dp(16).toFloat(), p) }
 }
 
