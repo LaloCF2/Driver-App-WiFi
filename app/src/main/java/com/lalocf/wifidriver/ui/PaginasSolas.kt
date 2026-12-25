@@ -35,19 +35,22 @@ class AnchoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "20 o
         cuerpo.addView(c.boton("Abrir la página del módem") { Motor.estado.ip?.let { abrirWeb(c, "http://${Ip.texto(it.puerta)}/") } }, medidas(TODO, dp(52), arriba = dp(10)))
         seccion("Qué quiere decir 20/40 MHz"); parrafo("Es automático: el módem usa 40 cuando cree que hay lugar y se queda en 20 cuando escucha vecinos cerca de su canal. No es una falla, lo manda la norma del Wi-Fi en 2.4 GHz. El adaptador no puede obligarlo: el ancho lo decide el módem.")
     }
-    override fun alMostrar() { Motor.mirar(true); super.alMostrar(); if (Motor.encendido && Motor.estado.antenas.isEmpty()) revisar() }
+    /** Un rato de pings al router: sin paquetes no hay con qué saber en qué ancho llegan. */
+    private fun mover() { val ip = Motor.estado.ip ?: return; if (Motor.estado.fase == Fase.EN_LINEA) thread(name = "ancho") { com.lalocf.wifidriver.red.Medir.ping(Ip.texto(ip.puerta), 60, 120) { viva } } }
+    override fun alMostrar() { Motor.mirar(true); super.alMostrar(); mover(); if (Motor.encendido && Motor.estado.antenas.isEmpty()) revisar() }
     override fun alOcultar() { Motor.mirar(false); super.alOcultar() }
     private fun revisar() {
         if (!Motor.encendido) return
-        b.text = "Escuchando…"; if (Motor.estado.fase == Fase.EN_LINEA) Motor.mirarRouter(); postDelayed({ Motor.buscar() }, 1500); postDelayed({ b.text = "Revisar otra vez"; visto = ""; if (viva) latido() }, 7000)
+        b.text = "Escuchando…"; mover(); if (Motor.estado.fase == Fase.EN_LINEA) Motor.mirarRouter(); postDelayed({ Motor.buscar() }, 1500); postDelayed({ b.text = "Revisar otra vez"; visto = ""; if (viva) latido() }, 7000)
     }
     private fun caso(): Caso {
-        val e = Motor.estado; val i = Motor.informacion(); val n40 = i["en40"]?.toIntOrNull() ?: 0; val f = e.frecuencia
+        val e = Motor.estado; val i = Motor.informacion(); val m40 = i["en40"]?.toIntOrNull(); val n40 = m40 ?: 0; val f = e.frecuencia
         val mia = i["bssid"]; val vecinos = e.antenas.filter { it.bssid != mia && it.frecuencia < 3000 }; val yo = e.antenas.firstOrNull { it.bssid == mia }; val canal = canalDe(f)
         if (f > 3000) return Caso("En 5 GHz", "En 5 GHz casi no hay vecinos y el router usa el ancho que quiera. Este adaptador llega a 40 MHz.", e.ancho >= 40)
         val ofrece = i["ancho_router"] == "40"
         if (Ajustes.solo20) return Caso("La app está puesta en 20 MHz", "En Ajustes escogiste 20 MHz, o lo dejó así el afinador porque dio mejor." + if (ofrece) " Tu módem ofrece 40 en este momento." else "", false, arreglar = true)
         if (n40 >= 40) return Caso("Vas en 40 MHz", "$n40 de cada 100 paquetes llegan con el canal ancho. No hay nada que mejorar aquí.", true)
+        if (ofrece && m40 == null) return Caso("Tu módem ofrece 40 MHz", "Estoy midiendo si de verdad los usa. Tarda unos segundos.", e.ancho >= 40)
         if (ofrece) return Caso("Tu módem ofrece 40, pero te manda casi todo en 20", "Eso pasa cuando la señal no alcanza para el canal ancho: con 20 MHz llega más firme. Tienes ${e.senal} dBm.", false, listOf("Acerca el adaptador al módem o ponlo a la vista, sin paredes en medio.", "Levanta las dos antenas y usa un cable corto para alejarlo del teléfono."))
         if (i["puede40"] != "1") return Caso("Tu módem no está anunciando 40 MHz", "Aunque en su página diga 20/40, al aire dice que solo sabe usar 20. El adaptador sí puede con 40.", false, listOf("En su página pon el modo Wi-Fi en «b/g/n» o «n», no en «b/g».", "Usa seguridad WPA2 con AES. Con TKIP o WEP muchos módems apagan los 40 MHz.", "Guarda y reinicia el módem: varios no hacen caso hasta que se reinician.", "Si tiene ahorro de energía del Wi-Fi, apágalo. Algunos portátiles se limitan a 20 con batería."))
         val lugar = Ancho.lugares(vecinos).firstOrNull(); val aqui = maxOf(1, canal).let { k -> listOfNotNull(if (k <= 9) Ancho.estorban(k, true, vecinos) else null, if (k >= 5) Ancho.estorban(k, false, vecinos) else null).minByOrNull { it.size } ?: emptyList() }

@@ -240,7 +240,7 @@ object Ancho {
         if (Ajustes.solo20 || t - ultimo < cada || Juego.jugando != null || Afinador.corriendo || e.bajadaPs + e.subidaPs > 250_000) return
         val i = Motor.informacion(); if (e.frecuencia > 3000 || i["puede40"] != "1" || (i["en40"]?.toIntOrNull() ?: 0) > 0) return
         ultimo = t; Motor.mirarRouter()
-        thread(name = "ancho") { Thread.sleep(2500); val n = Motor.informacion(); if (n["ancho_router"] == "40" && (n["en40"]?.toIntOrNull() ?: 0) == 0 && e.ancho == 20 && t - reentro > 1_800_000 && Motor.estado.fase == Fase.EN_LINEA) {
+        thread(name = "ancho") { Thread.sleep(2500); val n = Motor.informacion(); if (n["ancho_router"] == "40" && n["en40"] == "0" && e.ancho == 20 && t - reentro > 1_800_000 && Motor.estado.fase == Fase.EN_LINEA) {
             reentro = t; Diario.anotar(Diario.ARREGLO, "Tu router ya ofrece 40 MHz: volví a entrar para aprovecharlos."); Motor.reentrar()
         } }
     }

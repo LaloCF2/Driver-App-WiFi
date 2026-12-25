@@ -129,7 +129,7 @@ def nuevas():
 def sin_adaptador():
     herramienta("Bloqueo de anuncios"); tocar("También sin el adaptador"); r = ""; fin = time.time() + 20
     while time.time() < fin and "0.0.0.0" not in r and "127.0.0.1" not in r: time.sleep(2); r = sh("ping -c 1 -W 1 www.googletagmanager.com")
-    revisar("0.0.0.0" in r or "127.0.0.1" in r, "sin el adaptador también bloquea anuncios"); r = sh("printf 'HEAD / HTTP/1.0\\r\\nHost: example.com\\r\\n\\r\\n' | nc -w 6 example.com 80"); revisar("HTTP/1" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
+    revisar("0.0.0.0" in r or "127.0.0.1" in r, "sin el adaptador también bloquea anuncios"); di(sh("ping -c 1 -W 2 example.com").strip()[:90]); r = sh("curl -sI -m 12 http://example.com"); di("  curl: " + r.strip()[:80]); revisar("HTTP/1" in r, "y lo demás sigue normal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
 def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
 
 sh("logcat -c"); sh(f"am start -W -n {APP}/.MainActivity")

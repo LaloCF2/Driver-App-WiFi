@@ -606,7 +606,7 @@ static void note_rate(const struct rx_vector_1 *v) {
     case 5: case 6: case 7: case 8: m = v->he.mcs; s = 1 + v->he.nss; g = v->he.gi_type; r = pack_rate(6, m, g, s, v->ch_bw); break;
     default: return;
     }
-    static int n40, nt; static int64_t desde; int64_t t = now_ms(); if (t - desde > 4000) { if (nt >= 8) last_bw40 = n40 * 100 / nt; else if (t - desde > 20000) last_bw40 = -1; n40 = nt = 0; desde = t; }
+    static int n40, nt; static int64_t desde; int64_t t = now_ms(); if (t - desde > 4000 && (nt >= 8 || t - desde > 20000)) { last_bw40 = nt >= 8 ? n40 * 100 / nt : -1; n40 = nt = 0; desde = t; }        /* con poco trafico se junta mas rato, y si no alcanza no se afirma nada */
     nt++; n40 += v->ch_bw > 0;
     if (r) { last_rate = r; inf.last_rx = (u32)(m | g << 8 | s << 16); }
 }

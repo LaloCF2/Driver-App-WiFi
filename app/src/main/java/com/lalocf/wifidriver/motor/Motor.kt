@@ -96,7 +96,7 @@ object Motor {
     fun enPrincipal(f: () -> Unit) { principal.post(f) }
 
     fun anotar(s: String) = synchronized(registro) {
-        if (com.lalocf.wifidriver.BuildConfig.DEBUG && s.startsWith("copia")) android.util.Log.i("WifiDriver", s)
+        if (com.lalocf.wifidriver.BuildConfig.DEBUG) android.util.Log.i("WifiDriver", s)
         registro.addLast("${hora.format(Date())}  $s")
         while (registro.size > 1500) registro.removeFirst()
     }
