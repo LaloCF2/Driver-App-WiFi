@@ -206,6 +206,7 @@ JNIEXPORT jbyteArray F(nativeCheck)(JNIEnv *e, jobject self, jbyteArray p, jint 
     (*e)->GetByteArrayRegion(e, p, 0, n, (jbyte *)b); return filtro_sale(b, (size_t)n, r, &rn) ? NULL : bytes(e, r, rn);
 }
 JNIEXPORT void F(nativeFast)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; fast = on; suma_acelera(on); }
+JNIEXPORT jint F(nativeWindow)(JNIEnv *e, jobject self) { (void)e; (void)self; return suma_ventana(); }
 /* ---- sin adaptador: las apps con freno salen por el internet del telefono, pero pasando por aqui ---- */
 static void to_phone(const uint8_t *p, size_t n) { if (!filtro_entra(p, n)) return; pthread_mutex_lock(&tun_mx); if (phone >= 0) { ssize_t r = write(phone, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
 static void nowhere(const uint8_t *p, size_t n) { (void)p; (void)n; }

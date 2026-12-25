@@ -86,6 +86,7 @@ class MainActivity : Activity(), Anfitrion {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         Ajustes.iniciar(this); Tema.aplicar(); Consumo.iniciar(this); Caja.iniciar(this); com.lalocf.wifidriver.red.Descargas.iniciar(this); Adaptador.iniciar(this); Adaptador.alConectar(intent)      // lo primero: le gana a Android a abrir la memoria
         guardado = Guardado(this); Filtro.iniciar(this)
         armar()
@@ -375,6 +376,7 @@ class MainActivity : Activity(), Anfitrion {
         datos.entrar(); aLaVista()?.alCambiar()
     }
 
+    override fun pedirNombre() = pedirUbicacion()
     private fun pedirUbicacion() {
         val p = Manifest.permission.ACCESS_FINE_LOCATION
         if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(p, Manifest.permission.ACCESS_COARSE_LOCATION), 2) else pintar()

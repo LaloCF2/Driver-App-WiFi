@@ -209,6 +209,7 @@ fin:
 }
 /* Al aparecer el segundo internet le toca la primera conexion: con pocas, si no, nunca le llegaria una */
 void suma_pesos(int a, int t) { pthread_mutex_lock(&mx); if (!peso_t && t > 0) credito = 1; peso_a = a < 1 ? 1 : a; peso_t = t < 0 ? 0 : t; pthread_mutex_unlock(&mx); }
+int suma_ventana(void) { int f = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), v = 0; socklen_t l = sizeof v; if (f < 0) return 0; getsockopt(f, SOL_SOCKET, SO_RCVBUF, &v, &l); close(f); return v; }
 void suma_acelera(bool si) { acelera = si; }
 void suma_todo(bool si) { todo = si; }
 void suma_cuentas(int64_t v[5]) { pthread_mutex_lock(&mx); memcpy(v, cuenta, sizeof cuenta); pthread_mutex_unlock(&mx); }

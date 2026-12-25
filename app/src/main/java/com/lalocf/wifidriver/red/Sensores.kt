@@ -17,7 +17,7 @@ import kotlin.math.sqrt
 object Falso {
     var modo = 0; @Volatile var x = 0f; @Volatile var y = 0f; @Volatile var g = 0f; const val MX = 5.8f; const val MY = 1.6f; private const val LARGO = .64f
     fun mover(sigue: () -> Boolean, gira: (Float) -> Unit, paso: () -> Unit) = thread(name = "falso") {
-        x = 0f; y = 0f; g = 0f; if (modo == 1) { while (sigue()) { g += .05f; gira(g); Thread.sleep(50) }; return@thread }
+        x = 0f; y = 0f; g = 0f; if (modo == 1) { while (sigue() && g < 8.6f) { g += .05f; gira(g); Thread.sleep(50) }; return@thread }
         // Ocho metros al frente, dos a la derecha, de regreso... como quien recorre cuartos
         var k = 0; while (sigue()) { val lado = k % 2 == 1; g = if (lado) (Math.PI / 2).toFloat() else if (k / 2 % 2 == 0) 0f else Math.PI.toFloat(); repeat(if (lado) 3 else 13) { if (!sigue()) return@thread; gira(g); x += kotlin.math.sin(g) * LARGO; y += kotlin.math.cos(g) * LARGO; paso(); Thread.sleep(280) }; if (++k > 8) while (sigue()) { gira(g); Thread.sleep(300) } }
     }
@@ -29,7 +29,7 @@ class Rumbo(private val c: Context, private val alMover: () -> Unit, private val
     private val sm = c.getSystemService(SensorManager::class.java); private val pasos = Pasos(); private val r = FloatArray(9); private val q = FloatArray(9)
     /** Primero el que usa giroscopio sin brújula: adentro de la casa el metal desvía a la brújula. */
     private val giro = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR); private val acel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private val falso = com.lalocf.wifidriver.BuildConfig.DEBUG && Falso.modo > 0; @Volatile private var vivo = false
+    val falso = com.lalocf.wifidriver.BuildConfig.DEBUG && Falso.modo > 0; @Volatile private var vivo = false
     val hay get() = giro != null || falso
     val conGiroscopio get() = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
     /** Radianes, hacia la derecha. [acostado]: 1 plano sobre la mano, 0 parado de frente. */

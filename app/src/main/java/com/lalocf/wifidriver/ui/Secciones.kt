@@ -21,6 +21,8 @@ interface Anfitrion {
     fun abrir(p: Pagina)
     fun cerrar()
     fun registro()
+    /** Pide el permiso con el que Android deja leer el nombre del Wi-Fi. */
+    fun pedirNombre()
     fun compartirCopia()
     fun traerCopia()
     /** Pide el permiso de VPN si falta y dice si se tiene. */
@@ -208,6 +210,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
     init {
         fun u(i: Int, t: String, n: String, w: String, p: () -> Pagina) = Util(i, t, n, w) { casa.abrir(p()) }
         cuerpo.addView(c.fila { background = placa(Color.PIEZA, dp(26).toFloat()); setPadding(dp(18), 0, dp(6), 0); addView(c.icono(R.drawable.ic_lupa, Color.SUAVE, 22), medidas(dp(22), dp(22))); campo.background = null; campo.setPadding(dp(12), 0, dp(8), 0); campo.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH; addView(campo, medidas(0, dp(52), 1f)); addView(cruz, medidas(dp(46), dp(46))) }, medidas(TODO, JUSTO, arriba = dp(2)))
+        cuerpo.isFocusableInTouchMode = true        // si no, el buscador agarra el foco y sale el teclado solo
         cuerpo.addView(hallado, medidas(TODO, JUSTO, arriba = dp(14))); cuerpo.addView(dos, medidas(TODO, JUSTO))
         grupo("Módem portátil",
             u(R.drawable.ic_modem, "Tu módem", "Cómo va, cuánto lleva encendido y cuándo ha volado", "caja negra candado velocidad rapido bait mifi portatil") { ModemPagina(c, casa) },

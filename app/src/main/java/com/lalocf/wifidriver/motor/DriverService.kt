@@ -159,7 +159,8 @@ class DriverService : VpnService() {
 
     val conTunel get() = activa != null
     /** Android escoge la ventana de cada conexión según la red propia del teléfono; sin ninguna, la deja chiquita. */
-    private fun ventana() = Motor.acelerar(Mem.b("acelera", true) && Donde.sinRedPropia)
+    private var ventanaVista = 0
+    private fun ventana() { val v = Motor.ventana(); if (v != ventanaVista) { ventanaVista = v; Motor.anotar("ventana de Android: ${v / 1024} KB") }; Motor.acelerar(Mem.b("acelera", true) && v in 1 until 200_000) }
     fun alCambiarVentana() { val antes = Motor.acelerado; ventana(); if (antes != Motor.acelerado && Motor.estado.ip6 != null) rehacerTunel() }
     fun refrescarAviso() = notificar()
     private fun tunel(ip: Ip?, misma: Boolean = false) {
@@ -226,6 +227,7 @@ class DriverService : VpnService() {
             }
             mb = e.bajada; ms = e.subida; mt = t; latidos++
             Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); Suma.segundo(); if (latidos % 20 == 0) { Ordenes.revisar(this@DriverService, ::avisarVigilado); Tragona.revisar(this@DriverService, ::avisarVigilado) }
+            if (latidos % 5 == 0) alCambiarVentana()
             if (latidos % 10 == 0) { Calor.revisar(); Horarios.revisar(); Fila.revisar() }
             if (Ajustes.velocidadEnAviso && ++vuelta % 2 == 0 && getSystemService(PowerManager::class.java).isInteractive) notificar()
             mano.postDelayed(this, 1000)

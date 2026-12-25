@@ -49,6 +49,7 @@ object Donde {
     fun revisar() {
         val m = cm ?: return; val e = Motor.estado; val on = e.fase == Fase.EN_LINEA && e.red.isNotEmpty()
         @Suppress("DEPRECATION") val sola = m.allNetworks.none { n -> m.getNetworkCapabilities(n)?.let { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) } == true }
+        if (on) sinNombre = false
         val k = if (on) deRed(e.red) else deTelefono(); val otra = k != clave || on != conAdaptador; val ventana = sola != sinRedPropia
         clave = k; conAdaptador = on; sinRedPropia = sola
         if (ventana) DriverService.actual?.alCambiarVentana()

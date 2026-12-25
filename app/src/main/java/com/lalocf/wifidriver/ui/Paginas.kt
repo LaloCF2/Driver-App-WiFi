@@ -447,13 +447,13 @@ class DespertarPagina(c: Context, casa: Anfitrion) : Pagina(c, "Despertar equipo
     override fun alMostrar() { cuerpo.vaciar(); armar() }
     private fun armar() {
         parrafo("Wake-on-LAN enciende una computadora dormida mandándole una señal por la red. Actívalo primero en ese equipo (en la BIOS y en su tarjeta de red); por cable funciona mejor.", 4)
-        val ip = Motor.estado.ip; val mios = Conocidos.mios()
+        val ip = Motor.estado.ip; val mios = Conocidos.mios(); val tel = if (ip == null) runCatching { Enlaces.leer(context) }.getOrNull()?.takeIf { it.transporte == Transporte.WIFI || it.transporte == Transporte.CABLE }?.ip else null
         if (mios.isEmpty()) { parrafo("Marca un equipo como tuyo en \"Equipos en tu red\" y aparecerá aquí para despertarlo con un toque, aunque esté apagado.", 10); return }
         tarjeta(6) { mios.forEach { mac -> val n = Conocidos.etiqueta(mac) ?: mac
             addView(context.fila { setPadding(dp(18), dp(10), dp(12), dp(10)); minimumHeight = dp(56)
                 addView(context.columna { addView(context.texto(n, 16f, Color.TEXTO, true)); addView(context.texto(mac, 13f, Color.SUAVE)) }, medidas(0, JUSTO, 1f, der = dp(8)))
-                addView(context.enlace("Despertar") { if (ip == null) Toast.makeText(context, "Conéctate con el adaptador para despertarlo.", Toast.LENGTH_SHORT).show() else thread { val ok = Despertar.magico(mac, Despertar.difusion(Ip.texto(ip.direccion), ip.prefijo)); post { Toast.makeText(context, if (ok) "Señal enviada a $n." else "No se pudo.", Toast.LENGTH_SHORT).show() } } })
+                addView(context.enlace("Despertar") { if (ip == null && tel == null) Toast.makeText(context, "Conéctate a su misma red para despertarlo.", Toast.LENGTH_SHORT).show() else thread { val ok = Despertar.magico(mac, if (ip != null) Despertar.difusion(Ip.texto(ip.direccion), ip.prefijo) else Despertar.difusion(tel!!, 24)); post { Toast.makeText(context, if (ok) "Señal enviada a $n." else "No se pudo.", Toast.LENGTH_SHORT).show() } } })
             }) } }
-        if (ip == null) parrafo("Ahora mismo no estás conectado con el adaptador, así que no puede mandar la señal.", 10, Color.AMBAR)
+        if (ip == null && tel == null) parrafo("Ahora mismo no estás en ninguna red, así que no se puede mandar la señal.", 10, Color.AMBAR)
     }
 }

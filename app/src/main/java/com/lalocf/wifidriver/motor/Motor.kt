@@ -246,6 +246,9 @@ object Motor {
     @Volatile var acelerado = false; private set
     fun acelerar(si: Boolean) { if (si != acelerado) { acelerado = si; nativeFast(si); anotar(if (si) "acelerador de conexiones: encendido" else "acelerador de conexiones: apagado") } }
     private external fun nativeFast(on: Boolean)
+    /** Con cuántos bytes de ventana empieza una conexión ahora mismo. Se mide, no se supone. */
+    fun ventana() = nativeWindow()
+    private external fun nativeWindow(): Int
     /** Sin adaptador: las apps con freno pasan por el descriptor [fd]. -1 lo termina. */
     fun telefono(fd: Int) = nativePhone(fd)
     fun telefonoSale(p: ByteArray, n: Int) = nativePhoneOut(p, n)

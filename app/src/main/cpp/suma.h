@@ -19,6 +19,8 @@ void suma_pesos(int adaptador, int telefono);
 /* Sin red propia, Android deja a cada conexion una ventana de 110 KB y las descargas se quedan cortas. Con esto la
  * conexion de la app se atiende aqui mismo y hacia el router sale otra con la ventana que hace falta */
 void suma_acelera(bool si);
+/* Con cuanto empieza cada conexion en este momento, en bytes. Android lo cambia segun la red propia: 87380 cuando no hay ninguna */
+int suma_ventana(void);
 /* Sin adaptador: todo lo que entra se atiende con el internet del telefono */
 void suma_todo(bool si);
 /* Paquete de una app. escogida: la persona dejo que esta app use los dos. uid: de quien es, SUMA_NADIE si no se acelera. true: ya se atendio aqui.

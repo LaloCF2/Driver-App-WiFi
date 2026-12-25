@@ -123,7 +123,8 @@ class TraficoPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Tr
         })
         if (r.isNotEmpty() && otras.isNotEmpty()) deRed.addView(c.boton("Copiar lo de otra red") { Hoja(c, "¿De cuál red?") { h -> otras.forEach { o -> addView(c.texto("${Donde.nombre(o)} (${Filtro.conRegla(o).size})", 16f).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0); tocable(0, 12) { Filtro.copiarReglas(o, r); h.dismiss(); latido() } }, medidas(TODO, dp(52))) } } }, medidas(TODO, dp(50), arriba = dp(10)))
         if (!Donde.conAdaptador && v.isNotEmpty() && Filtro.sinAdaptador) deRed.addView(c.texto("Mientras haya apps con freno y sin adaptador, los anuncios se bloquean solo en esas apps. Android no permite las dos cosas completas a la vez.", 13f, Color.AMBAR).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4)))
-        if (Donde.sinNombre) deRed.addView(c.texto("Android no me deja ver el nombre de este Wi-Fi. Da el permiso de ubicación en la pantalla de Conexión para reconocerlo siempre.", 13f, Color.AMBAR).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4)))
+        if (Donde.sinNombre) deRed.addView(c.texto("Android no me deja ver el nombre de este Wi-Fi. Con el permiso de ubicación, y la ubicación prendida, lo reconozco siempre.", 13f, Color.AMBAR).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4)))
+        if (Donde.sinNombre) deRed.addView(c.boton("Dar el permiso") { casa.pedirNombre() }, medidas(TODO, dp(48), arriba = dp(8)))
     }
     override fun latido() {
         pintarRed()
