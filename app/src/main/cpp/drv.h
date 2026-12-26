@@ -18,7 +18,7 @@ struct drv_stats { uint64_t rx, tx; int rssi, freq, gen, width, mbps; };   /* ge
 
 struct drv_ops {
     void *ctx;
-    /* Manda un bloque por USB. msg=1: tuberia de ordenes. Devuelve 0 o -1. */
+    /* Manda un bloque por USB. msg=1: tuberia de ordenes; 2: datos que no pueden esperar lugar (si no hay, se forman o se tiran). Devuelve 0 o -1. */
     int (*usb_tx)(void *ctx, int msg, const uint8_t *buf, size_t len);
     int (*asset)(void *ctx, const char *name, uint8_t **buf);       /* tamano o -1; se libera con free() */
     void (*log)(void *ctx, int level, const char *line);

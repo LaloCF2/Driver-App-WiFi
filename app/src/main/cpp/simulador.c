@@ -32,6 +32,6 @@ int sim_start(int port) {
     quit = false; return pthread_create(&th, NULL, loop, NULL);
 }
 int sim_tx(void *x, int msg, const uint8_t *b, size_t n) {
-    (void)x; uint8_t h[5] = {(uint8_t)msg, (uint8_t)n, (uint8_t)(n >> 8), 0, 0}; pthread_mutex_lock(&mx); int e = wr(h, 5) || wr(b, n); pthread_mutex_unlock(&mx); return e ? -1 : 0;
+    (void)x; uint8_t h[5] = {msg == 1, (uint8_t)n, (uint8_t)(n >> 8), 0, 0}; pthread_mutex_lock(&mx); int e = wr(h, 5) || wr(b, n); pthread_mutex_unlock(&mx); return e ? -1 : 0;
 }
 void sim_stop(void) { if (fd < 0) return; quit = true; pthread_join(th, NULL); shutdown(fd, SHUT_RDWR); close(fd); fd = -1; }

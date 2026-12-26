@@ -27,6 +27,10 @@ static uint8_t rx_mem[RX_DATA + RX_MSG][RX_BUF], tx_mem[TX_N][BUF];
 static int fd = -1; static struct usb_eps ep; static pthread_t th; static volatile bool quit, dead; static bool up;
 static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t cv; static bool cv_ready;
 
+/* msg 2, y lo que se manda desde el mismo hilo que recibe (el repetidor pasa paquetes de un lado al otro) no puede esperar lugar:
+ * ese hilo es el que avisa que ya salieron los anteriores y se trabaria solo. Se forma aqui y sale conforme se desocupa. */
+enum { FILA = 256 };
+static struct { uint8_t b[BUF]; size_t n; } fila[FILA]; static int f_ini, f_n, esperan; static bool turno;
 static volatile int depth = TX_N - TX_CTL;
 void usbfs_depth(int n) { depth = n < 4 ? 4 : n > TX_N - TX_CTL ? TX_N - TX_CTL : n; }
 static int submit(struct slot *s, int endpoint, size_t len) {
@@ -47,9 +51,20 @@ static void listen_on(struct slot *s) {
     int r = submit(s, s < rx + RX_DATA ? ep.in_data : ep.in_msg, RX_BUF);
     if (!r) s->busy = true; else if (r == -ENODEV || r == -ESHUTDOWN) gone(r);      /* con otros errores (falta memoria) se reintenta en el ciclo */
 }
+/* En el hilo del USB. Un lugar para la fila y otro para quien este esperando, por turnos */
+static void sale_fila(void) {
+    for (;;) {
+        struct slot *s = NULL; pthread_mutex_lock(&mx);
+        if (f_n && !dead && !quit) for (int i = TX_CTL; i < TX_CTL + depth && !s; i++) if (!txs[i].busy) s = &txs[i];
+        if (s && esperan && (turno = !turno)) s = NULL;
+        size_t n = 0; if (s) { s->busy = true; n = fila[f_ini].n; memcpy(s->buf, fila[f_ini].b, n); f_ini = (f_ini + 1) % FILA; f_n--; }
+        pthread_mutex_unlock(&mx); if (!s) return;
+        int r = submit(s, ep.out_data, n); if (r) { pthread_mutex_lock(&mx); s->busy = false; pthread_mutex_unlock(&mx); if (r == -ENODEV) gone(r); return; }
+    }
+}
 static void finish(struct usbdevfs_urb *u) {
     struct slot *s = u->usercontext; static int errs;
-    if (s->tx) { pthread_mutex_lock(&mx); s->busy = false; pthread_cond_broadcast(&cv); pthread_mutex_unlock(&mx); if (u->status && !quit && u->status != -ENOENT) aic_log(LOGERROR, "envio USB con estado %d", u->status); return; }
+    if (s->tx) { pthread_mutex_lock(&mx); s->busy = false; pthread_cond_broadcast(&cv); pthread_mutex_unlock(&mx); if (f_n) sale_fila(); if (u->status && !quit && u->status != -ENOENT) aic_log(LOGERROR, "envio USB con estado %d", u->status); return; }
     s->busy = false; int pipe = s >= rx + RX_DATA;
     if (quit) return;
     if (u->status == 0) { errs = 0; if (u->actual_length > 0) drv_usb_rx(pipe, s->buf, (size_t)u->actual_length); }
@@ -72,6 +87,7 @@ static void *loop(void *x) {
             if (ioctl(fd, USBDEVFS_REAPURBNDELAY, &u)) { if (errno == ENODEV) gone(-ENODEV); break; }
             if (u) finish(u);
         }
+        if (f_n) sale_fila();
         if (r > 0 && (p.revents & (POLLHUP | POLLERR | POLLNVAL))) gone(-ENODEV);
         struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); int64_t n = t.tv_sec * 1000LL + t.tv_nsec / 1000000;
         if (n - last >= 15) { last = n; drv_usb_tick(); for (int i = 0; i < RX_DATA + RX_MSG && !quit && !dead; i++) if (!rx[i].busy && (i < RX_DATA || ep.in_msg)) listen_on(&rx[i]); }
@@ -81,7 +97,7 @@ static void *loop(void *x) {
 int usbfs_start(int f, const struct usb_eps *e) {
     if (up) return -1;
     if (!cv_ready) { pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&cv, &a); cv_ready = true; }
-    fd = f; ep = *e; quit = dead = false;
+    fd = f; ep = *e; quit = dead = false; f_n = f_ini = esperan = 0;
     for (int i = 0; i < TX_N; i++) { txs[i].tx = 1; txs[i].busy = false; txs[i].buf = tx_mem[i]; }
     for (int i = 0; i < RX_DATA + RX_MSG; i++) {
         rx[i].tx = 0; rx[i].busy = false; rx[i].buf = rx_mem[i]; int endpoint = i < RX_DATA ? ep.in_data : ep.in_msg; if (!endpoint) continue;
@@ -95,12 +111,18 @@ int usbfs_tx(void *ctx, int msg, const uint8_t *b, size_t n) {
     (void)ctx; struct slot *s = NULL; if (n > BUF || !up) return -1;
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); t.tv_sec += 2;
     pthread_mutex_lock(&mx);
+    if (msg == 2 || (!msg && pthread_equal(pthread_self(), th))) {
+        int lleva = f_n; if (!dead && !quit && lleva < FILA) { int i = (f_ini + f_n) % FILA; memcpy(fila[i].b, b, n); fila[i].n = n; f_n++; } pthread_mutex_unlock(&mx);
+        if (lleva < FILA) sale_fila();
+        return lleva < FILA ? 0 : -1;       /* llena: se tira, como en cualquier router */
+    }
+    esperan++;
     while (!dead && !quit) {
         for (int i = msg ? 0 : TX_CTL; i < (msg ? TX_N : TX_CTL + depth) && !s; i++) if (!txs[i].busy) s = &txs[i];
         if (s) { s->busy = true; break; }
         if (pthread_cond_timedwait(&cv, &mx, &t)) break;
     }
-    pthread_mutex_unlock(&mx);
+    esperan--; pthread_mutex_unlock(&mx);
     if (!s) return -1;
     memcpy(s->buf, b, n);
     int r = submit(s, msg && ep.out_msg ? ep.out_msg : ep.out_data, n);

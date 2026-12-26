@@ -91,7 +91,7 @@ object Repetidor {
     /** 0: el del adaptador y, si no tiene, el del teléfono. 1 solo adaptador, 2 solo teléfono, 3 los dos. */
     var sale get() = Mem.n("repSale", 0); set(v) { Mem.pon("repSale", v); via() }
     /** Si la red del adaptador se quedó sin internet, sus invitados también se van por el teléfono. */
-    fun via() { if (pedido) Motor.repartirPor(if (sale == 0 && Relevo.encendido) 2 else sale) }
+    fun via() { if (pedido) Motor.repartirPor(if (sale == 0 && Relevo.encendido) 2 else sale, if (Ajustes.dnsElegidos().isEmpty()) 0 else RedTelefono.dns()) }
     var vetados: Set<String> get() = Mem.lista("repVetados"); set(v) { Mem.pon("repVetados", v); Motor.vetados(v.joinToString("\n")) }
 
     // ---- topes ----

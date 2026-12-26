@@ -17,7 +17,7 @@
 static int fd; static const char *fwdir; static volatile int state = -1, code, pongs, bulk, bad, scans; static volatile struct drv_ip ip; static int verbose;
 static pthread_mutex_t wr = PTHREAD_MUTEX_INITIALIZER;
 static int xread(void *b, size_t n) { size_t k = 0; while (k < n) { ssize_t r = read(fd, (char *)b + k, n - k); if (r <= 0) return -1; k += (size_t)r; } return 0; }
-static int tx(void *x, int msg, const uint8_t *b, size_t n) { (void)x; uint8_t h[5] = {(uint8_t)msg, (uint8_t)n, (uint8_t)(n >> 8), 0, 0}; pthread_mutex_lock(&wr); int e = write(fd, h, 5) != 5 || write(fd, b, n) != (ssize_t)n; pthread_mutex_unlock(&wr); return e ? -1 : 0; }
+static int tx(void *x, int msg, const uint8_t *b, size_t n) { (void)x; uint8_t h[5] = {msg == 1, (uint8_t)n, (uint8_t)(n >> 8), 0, 0}; pthread_mutex_lock(&wr); int e = write(fd, h, 5) != 5 || write(fd, b, n) != (ssize_t)n; pthread_mutex_unlock(&wr); return e ? -1 : 0; }
 static int asset(void *x, const char *name, uint8_t **o) { (void)x; char p[300]; snprintf(p, sizeof p, "%s/%s", fwdir, name); FILE *f = fopen(p, "rb"); if (!f) return -1; fseek(f, 0, SEEK_END); long n = ftell(f); rewind(f); *o = malloc((size_t)n + 1); if (fread(*o, 1, (size_t)n, f) != (size_t)n) n = -1; fclose(f); return (int)n; }
 static void lg(void *x, int l, const char *s) { (void)x; if (verbose || l == 1) printf("    [%d] %s\n", l, s); }
 static void st(void *x, int s, int c, const char *d) { (void)x; printf("  estado=%d codigo=%d %s\n", s, c, d); code = c; state = s; }

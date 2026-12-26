@@ -252,7 +252,8 @@ object Motor {
     fun repartir(ssid: ByteArray, clave: String, mhz: Int, ip: Int, junto: Boolean, aparte: Boolean, sale: Int) = nativeShareNet(ssid, clave.toByteArray(), mhz, ip, (if (junto) 1 else 0) or (if (aparte) 2 else 0), sale)
     /** 0 apagado, 1 solo reparte, 2 recibe y reparte, -1 el chip no pudo hacer las dos cosas. */
     fun comoReparte() = nativeShareState()
-    fun repartirPor(sale: Int) = nativeShareWay(sale)
+    /** [dns]: a quién le preguntan los nombres por el adaptador, en orden de red. 0: el del módem. */
+    fun repartirPor(sale: Int, dns: Int) = nativeShareWay(sale, dns)
     fun topes(s: String) = nativeShareCaps(s.toByteArray())
     /** Ping parejo: cada [ms] sin tráfico va un paquete chiquito. 0: no. */
     fun latido(ms: Int) = nativeBeat(ms)
@@ -269,7 +270,7 @@ object Motor {
     fun oidos(): String = nativeHeard()
     private external fun nativeShareNet(ssid: ByteArray, pass: ByteArray, freq: Int, ip: Int, mode: Int, way: Int)
     private external fun nativeShareState(): Int
-    private external fun nativeShareWay(way: Int)
+    private external fun nativeShareWay(way: Int, dns: Int)
     private external fun nativeShareCaps(b: ByteArray)
     private external fun nativeBeat(ms: Int)
     private external fun nativeShareEnd()

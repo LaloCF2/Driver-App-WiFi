@@ -457,7 +457,7 @@ static int send_ap(int sta, const u8 dst[6], const u8 src[6], uint16_t type, con
     d.host.ethertype = htons(type); d.host.ac = 1; d.host.tid = qos ? 0 : 0xff; d.host.vif_idx = ap_vif; d.host.staid = (u8)sta; if (mas) d.host.flags = 1 << 2;
     memcpy(b + 4, &d, sizeof d); memcpy(b + 4 + sizeof d, body, len); b[0] = (u8)n; b[1] = (u8)((n >> 8) & 0x0f); b[2] = 1; b[3] = 0;
     if (!ap_junto) { pthread_mutex_lock(&link_mx); n_tx += len; p_tx++; pthread_mutex_unlock(&link_mx); }      /* recibiendo y repartiendo, eso ya se conto al llegar del router */
-    return usb_dead ? -1 : ops.usb_tx(ops.ctx, 0, b, n);
+    return usb_dead ? -1 : ops.usb_tx(ops.ctx, 2, b, n);
 }
 static const u8 BCAST[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 static void send_arp(int op, const u8 *dmac, uint32_t dip) {
