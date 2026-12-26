@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /* Lo que ve la app. Mantener igual que en Motor.kt */
-enum drv_state { ST_OFF = 0, ST_LOADING, ST_READY, ST_SCANNING, ST_CONNECTING, ST_AUTH, ST_DHCP, ST_ONLINE, ST_LOST };
+enum drv_state { ST_OFF = 0, ST_LOADING, ST_READY, ST_SCANNING, ST_CONNECTING, ST_AUTH, ST_DHCP, ST_ONLINE, ST_LOST, ST_AP };
 enum drv_code {
     E_NONE = 0, E_NO_ANSWER, E_FIRMWARE, E_CHIP, E_UNPLUGGED, E_NOT_FOUND, E_UNSUPPORTED_SEC, E_REJECTED,
     E_BAD_PASSWORD, E_NO_DHCP, E_DISCONNECTED, E_CRASHED, E_BY_USER, E_STUCK
@@ -29,6 +29,13 @@ struct drv_ops {
     void (*ip6)(void *ctx, const struct drv_ip6 *ip);
     void (*packet)(void *ctx, const uint8_t *ip_packet, size_t len);  /* IPv4 que va para el telefono */
 };
+
+/* El adaptador como repetidor: crea su propia red y reparte el internet del telefono. pass de 8 a 63; freq: 2412 a 2472 */
+void drv_ap(const uint8_t *ssid, size_t ssid_len, const char *pass, int freq, uint32_t ip, void (*sale)(const uint8_t *ip_packet, size_t len));
+void drv_ap_saca(const uint8_t mac[6]);
+/* Oir a los demas aparatos del mismo router (solo quien habla y que tan fuerte, nunca que dice). nivel 0: no; 1: abre el filtro; 2: ademas la interfaz de escucha */
+void drv_oye(int nivel);
+void drv_oidos(char *out, size_t cap);              /* lineas mac|senal|ms desde la ultima vez|cuantas */
 
 /* Lo que la persona escoge en Ajustes. Los marcados con * se aplican al arrancar; los demas, al momento o al conectar */
 struct drv_opts {

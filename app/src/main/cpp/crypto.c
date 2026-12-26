@@ -196,6 +196,10 @@ static void aes_enc(const uint8_t rk[176], uint8_t s[16]) {
         for (int i = 0; i < 16; i++) s[i] = t[i] ^ rk[r * 16 + i];
     }
 }
+void aes_wrap(const uint8_t kek[16], const uint8_t *in, uint8_t *out, size_t n) {
+    uint8_t rk[176], b[16]; size_t blocks = n / 8; mk_tables(); aes_expand(kek, rk); memmove(out + 8, in, n); memset(out, 0xA6, 8);
+    for (int j = 0; j < 6; j++) for (size_t i = 1; i <= blocks; i++) { size_t t = blocks * (size_t)j + i; memcpy(b, out, 8); memcpy(b + 8, out + i * 8, 8); aes_enc(rk, b); for (int k = 0; k < 4; k++) b[7 - k] ^= (uint8_t)(t >> (8 * k)); memcpy(out, b, 8); memcpy(out + i * 8, b + 8, 8); }
+}
 static void doble(uint8_t k[16]) { uint8_t c = k[0] >> 7; for (int i = 0; i < 15; i++) k[i] = (uint8_t)(k[i] << 1 | k[i + 1] >> 7); k[15] = (uint8_t)(k[15] << 1 ^ c * 0x87); }
 void aes_cmac(const uint8_t key[16], const uint8_t *d, size_t n, uint8_t o[16]) {
     uint8_t rk[176], k[16] = {0}, x[16] = {0}; mk_tables(); aes_expand(key, rk); aes_enc(rk, k); doble(k);

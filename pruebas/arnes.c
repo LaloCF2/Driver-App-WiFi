@@ -1,6 +1,7 @@
 /* Corre el driver en la PC contra el adaptador simulado (chip_simulado.py).
  * SPDX-License-Identifier: GPL-2.0-only */
 #include "../app/src/main/cpp/drv.h"
+#include "../app/src/main/cpp/ap.h"
 #include "../app/src/main/cpp/net.h"
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -41,6 +42,12 @@ static int wait_state(int s, int ms) { for (int i = 0; i < ms / 10; i++) { if (s
 #define CHECK(c, what) do { int ok_ = (c); printf("%s %s\n", ok_ ? "BIEN " : "FALLA", what); if (!ok_) fail++; } while (0)
 static void ping(uint32_t dst) { uint8_t p[84] = {0x45, 0, 0, 84, 0, 0, 0, 0, 64, 1}; memcpy(p + 12, (void *)&ip.ip, 4); memcpy(p + 16, &dst, 4); p[20] = 8; for (int i = 28; i < 84; i++) p[i] = (uint8_t)i; drv_send_ip(p, 84); }
 static void grande(uint32_t dst) { static uint8_t p[1228] = {0x45, 0, 0x04, 0xcc, 0, 0, 0, 0, 64, 1}; memcpy(p + 12, (void *)&ip.ip, 4); memcpy(p + 16, &dst, 4); p[20] = 8; drv_send_ip(p, sizeof p); }
+/* Hace de telefono: contesta el DNS de los aparatos del repetidor */
+static volatile int dns_ap;
+static void afuera(const uint8_t *p, size_t n) {
+    if (p[9] != 17 || p[22] || p[23] != 53) return;
+    uint8_t r[600]; if (n > sizeof r) return; memcpy(r, p, n); memcpy(r + 12, p + 16, 4); memcpy(r + 16, p + 12, 4); memcpy(r + 20, p + 22, 2); memcpy(r + 22, p + 20, 2); r[30] |= 0x80; dns_ap++; ap_entrega(r, n);
+}
 int main(int argc, char **argv) {
     int fail = 0; struct sockaddr_un a = {.sun_family = AF_UNIX}; (void)argc; setvbuf(stdout, NULL, _IOLBF, 0);
     strncpy(a.sun_path, argv[1], sizeof a.sun_path - 1); fwdir = argv[2]; const char *mode = argv[3]; verbose = getenv("V") != NULL;
@@ -87,6 +94,14 @@ int main(int argc, char **argv) {
         drv_disconnect(); CHECK(wait_state(ST_READY, 5000) && code == E_BY_USER, "se desconecta al pedirlo");
         drv_connect((const uint8_t *)"Cafe Abierto", 12, "", false); CHECK(wait_state(ST_ONLINE, 10000), "se conecta a una red abierta");
         struct drv_stats s; drv_get_stats(&s); CHECK(s.freq == 2462, "reporta el canal");
+    }
+    if (!strcmp(mode, "normal") || !strcmp(mode, "arranque")) {
+        drv_ap((const uint8_t *)"Lalo Repetidor", 14, "clave del repetidor", 2462, inet_addr("10.41.7.1"), afuera); CHECK(wait_state(ST_AP, 6000), "crea su propia red");
+        static char t[4000]; for (int i = 0; i < 300 && !strstr(t, "7461626c") && !(strstr(t, "546162") && strstr(t, "74656c65") && dns_ap); i++) { usleep(100000); ap_lista(t, sizeof t); } printf("%s", t);
+        CHECK(strstr(t, "5a:11:22:33:44:01|10.41.7.") && strstr(t, "5461626c6574206465204c616c6f") && strstr(t, "5a:11:22:33:44:02|") && !strstr(t, "44:09"), "entran los que saben la clave y dice quienes son"); CHECK(dns_ap == 1, "lo de afuera sale por el telefono");
+        for (int i = 0; i < 60; i++) { usleep(100000); ap_lista(t, sizeof t); } CHECK(strstr(t, "|-67|1|") || strstr(t, "|-66|1|"), "mide la senal de cada aparato");
+        uint8_t m[6] = {0x5a, 0x11, 0x22, 0x33, 0x44, 1}; ap_bloqueados("5a:11:22:33:44:01"); drv_ap_saca(m); usleep(300000); ap_lista(t, sizeof t); CHECK(!strstr(t, "44:01"), "saca a un colado");
+        drv_disconnect(); CHECK(wait_state(ST_READY, 5000) && code == E_BY_USER, "apaga su red"); drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false); CHECK(wait_state(ST_ONLINE, 15000), "y vuelve a ser cliente");
     }
     drv_stop(true); usleep(200000); shutdown(fd, SHUT_RDWR); printf(fail ? "%d FALLAS\n" : "TODO BIEN\n", fail); return fail;
 }

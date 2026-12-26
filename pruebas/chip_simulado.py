@@ -69,7 +69,7 @@ def e2a(name, p=b""):
 
 mem = {0x40200024: 0x119, 0x40500000: (0xC7 if SUB == 2 else 0x07) << 16 | 1 << 25, 0x20: SUB, 0x40500148: 0, 0x40500010: 0, 0x1220f0: 0, 0x150000: 0x1234,
        0x10164: 0x111000, 0x10168: 0x112000, 0x1016c: 0x113000, 0x10170: 0x114000, 0x10174: 0x115000, 0x10178: 0x116000}
-blob = {}; started = []; log = []; tk = None; gtk = None; state = {}; seq = [0] * 8
+blob = {}; started = []; log = []; tk = None; gtk = None; state = {}; seq = [0] * 8; red = None
 
 flock = threading.Lock()
 def frame(*a, **k):
@@ -252,7 +252,77 @@ def flood():
         if len(u) == 1: frame(MAC, GWMAC, 0x800, u[0], tid=3, sn=order[k], reord=True)
         else: frame(MAC, GWMAC, 0, b"", tid=3, sn=order[k], reord=True, amsdu=[(0x800, x) for x in u])
     state["pega"] = False; usb_in(b"")
+# ---- modo repetidor: el adaptador es el punto de acceso ----
+def aire(f, sta, cif, senal):
+    head = bytearray(60); struct.pack_into("<HB", head, 0, len(f), 0); head[12] = 2; struct.pack_into("<b", head, HRSSI, senal); struct.pack_into("<I", head, HSTAT, (3 << 2) if cif else 0)
+    struct.pack_into("<I", head, HFLAGS, (1 << 6 if f[0] & 0x0c else 1 << 1) | 0 << 8 | sta << 16 | 0xff << 24); usb_in(bytes(head) + f)
+def on_data_ap(b):
+    need(b[0] | b[1] << 8 == len(b), "cabecera USB de datos"); d = b[4:32]; plen = struct.unpack("<H", d[:2])[0]; pl = b[32:32 + plen]; vif, sta, fl = d[24], d[25], struct.unpack("<H", d[26:28])[0]; need(vif == red["vif"] and len(pl) == plen, "descriptor del repetidor")
+    if fl & 8:
+        need(sta == 0xff and pl[10:16] == MAC == pl[16:22], "trama de administracion")
+        for c in red["cli"]:
+            if pl[4:10] in (c.mac, b"\xff" * 6): c.oye_mgmt(pl)
+        return
+    da, sa = d[8:14], d[14:20]; et = struct.unpack(">H", d[20:22])[0]
+    if sta == 9:
+        need(da[0] & 1, "a todos con direccion de grupo")
+        for c in red["cli"]:
+            if c.tk_ok and c.mac != sa: c.oye(da, sa, et, pl)
+        return
+    c = next((c for c in red["cli"] if c.sta == sta), None); need(c and da == c.mac, "destino del aparato")
+    if c and c.dormido: need(red["cuota"].get(sta, 0) > 0, "no le manda nada a quien duerme"); red["cuota"][sta] = red["cuota"].get(sta, 0) - 1; c.mas = bool(fl & 4)
+    if c: need(et == 0x888e or red["abiertos"].get(sta), "nada antes de abrir el puerto"); c.oye(da, sa, et, pl)
+def visitas():
+    import cliente; m = {"mac": MAC, "ssid": red["ssid"], "abiertos": red["abiertos"]}
+    def nuevo(i, clave, nombre, senal): c = cliente.Cliente(aire, need, m, bytes([0x5a, 0x11, 0x22, 0x33, 0x44, i]), clave, nombre, senal); c.dormido = c.mas = False; red["cli"].append(c); return c
+    time.sleep(.3); clave = os.environ.get("CLAVE", "clave del repetidor"); x = nuevo(9, "no es la clave", "malo", -80); need(not x.entra() and x.fuera, "echa a quien no sabe la clave")
+    a, b = nuevo(1, clave, "Tablet de Lalo", -45), nuevo(2, clave, "tele", -67)
+    for c in (a, b): need(c.entra() and c.dhcp(), "entra " + c.nombre)
+    need(a.ip != b.ip and a.ip[:3] == a.gw[:3], "direcciones distintas"); need(a.mac_de(a.gw) == MAC and a.ping(a.gw, MAC), "ping al repetidor"); need(a.mac_de(b.ip) == b.mac and a.ping(b.ip, b.mac), "los aparatos se ven entre ellos")
+    # se duerme: lo suyo se guarda hasta que lo pide
+    b.dormido = True; e2a("MM_PS_CHANGE_IND", bytes([b.sta, 1])); time.sleep(.1); n = b.echo
+    for _ in range(3): a.ping(b.ip, b.mac) if False else a.dato(b.mac, 0x800, cliente.ip4(a.ip, b.ip, 17, b"\0\1\0\1\0\x0c\0\0hola"))
+    time.sleep(.5); need(red["tim"].get(b.sta) == 1, "avisa que tiene algo guardado"); red["cuota"][b.sta] = 1; e2a("MM_TRAFFIC_REQ_IND", bytes([b.sta, 1, 0])); need(b.espera("udp", 2) is not None and b.mas, "entrega uno y dice que hay mas")
+    red["cuota"][b.sta] = 9; e2a("MM_TRAFFIC_REQ_IND", bytes([b.sta, 0, 0])); need(b.espera("udp", 2) is not None and b.espera("udp", 2) is not None and not b.mas, "entrega lo demas"); time.sleep(.3); need(red["tim"].get(b.sta) == 0, "quita el aviso"); b.dormido = False; e2a("MM_PS_CHANGE_IND", bytes([b.sta, 0]))
+    r = a.udp(a.gw, 53, b"\x12\x34\1\0\0\1\0\0\0\0\0\0\7example\3com\0\0\1\0\1"); need(r and r[:2] == b"\x12\x34", "el DNS contesta por el repetidor"); print("visita: DNS", bool(r), flush=True)
+    if sock_path.startswith("tcp:"):
+        ip = r[-4:] if r and r[7] else None
+        if ip: h = a.http(ip, "example.com"); print("visita: pagina de", len(h), "bytes", h[:15], flush=True); need(b"Example Domain" in h, "una pagina completa por el repetidor")
+    red["listo"] = True; print("visitas listas", flush=True)
+    k = 0
+    while red and not state.get("dead"):       # la tablet se acerca y se aleja, para el radar
+        k += 1; a.senal = -45 - abs(k % 40 - 20); b.senal = -67; time.sleep(.5)
+        for c in (a, b): c.dato(MAC, 0x800, cliente.ip4(c.ip, c.gw, 1, b"\0\0\0\0\0\0\0\0"))
+def on_msg_ap(nm, p):
+    """Ordenes del modo repetidor. True: ya se contesto"""
+    global red
+    if nm == "MM_REMOVE_IF_REQ": e2a("MM_REMOVE_IF_CFM"); return True
+    if nm == "MM_ADD_IF_REQ" and p[0]:
+        need(p[2:8] == MAC, "MAC de la interfaz"); e2a("MM_ADD_IF_CFM", b"\0\1")
+        if p[0] == 2: red = {"vif": 1, "cli": [], "abiertos": {}, "tim": {}, "cuota": {}, "n": 0}
+        return True
+    if not red: return False
+    if nm == "APM_SET_BEACON_IE_REQ":
+        l = struct.unpack("<H", p[2:4])[0]; f = p[4:4 + l]; need(f[0] == 0x80 and f[10:16] == MAC and f[36] == 0, "anuncio"); red["ssid"] = f[38:38 + f[37]]; red["bcn"] = f; e2a("APM_SET_BEACON_IE_CFM")
+    elif nm == "APM_START_REQ":
+        need(p[0] == 4 and p[1:5] == b"\x82\x84\x8b\x96", "velocidades basicas"); f1 = struct.unpack("<I", p[20:24])[0]; need(f1 in range(2412, 2473, 5), "canal %d" % f1); ln, tim, bi = struct.unpack("<HHH", p[36:42]); need(ln == len(red["bcn"]) and red["bcn"][tim] == 5 and bi == 100, "donde va el mapa de dormidos"); need(struct.unpack("<I", p[44:48])[0] == 9 and p[48:50] == b"\x88\x8e" and p[50:52] == b"\6\1", "banderas del repetidor")
+        e2a("APM_START_CFM", bytes([0, 1, 0, 9])); print("repetidor:", red["ssid"], f1, flush=True); threading.Thread(target=visitas, daemon=True).start()
+    elif nm == "APM_STOP_REQ": red = None; e2a("APM_STOP_CFM"); print("repetidor apagado", flush=True)
+    elif nm == "ME_STA_ADD_REQ":
+        c = next(c for c in reversed(red["cli"]) if c.mac == p[:6]); need(p[6] == 12, "velocidades del aparato"); c.sta = red["n"]; red["n"] += 1; e2a("ME_STA_ADD_CFM", bytes([c.sta, 0, 0, 0]))
+    elif nm == "ME_STA_DEL_REQ": e2a("ME_STA_DEL_CFM")
+    elif nm == "ME_TRAFFIC_IND_REQ": red["tim"][p[0]] = p[1]; e2a("ME_TRAFFIC_IND_CFM")
+    elif nm == "MM_KEY_ADD_REQ":
+        idx, sta, l = p[0], p[1], p[4]; key = p[8:8 + l]; ci, inst, spp, pw = p[40:44]; need(ci == 2 and l == 16 and inst == 1, "llave del repetidor")
+        if pw: c = next(c for c in red["cli"] if c.sta == sta); need(key == c.ptk[32:48] and c.gtk == red["gtk"], "llave de pareja")
+        else: need(sta == 0xff and idx == 1, "llave de grupo"); red["gtk"] = key
+        e2a("MM_KEY_ADD_CFM", bytes([0, idx]))
+    elif nm == "ME_SET_CONTROL_PORT_REQ": red["abiertos"][p[0]] = p[1]; e2a("ME_SET_CONTROL_PORT_CFM")
+    else: return False
+    return True
+
 def on_data(b):
+    if red: on_data_ap(b); return
     if state.get("dead") or state.get("callado"): return
     ln = b[0] | b[1] << 8; need(ln == len(b) and b[2] == 1, "cabecera USB de datos"); d = b[4:32]
     if d[26] & 8: need(state.get("sae") is not None and d[22] == 3 and d[25] == 0xff and struct.unpack("<H", d[:2])[0] == len(b) - 32, "descriptor de administracion"); on_auth(b[32:]); return
@@ -296,6 +366,7 @@ def on_msg(b):
     nm = name_of.get(mid, hex(mid)); log.append(nm); u = lambda k: struct.unpack("<%dI" % k, p[:4 * k])
     if nm == "DBG_START_APP_REQ" and state.get("dead"): started.append(u(2))
     if MUTE or state.get("dead"): return
+    if on_msg_ap(nm, p): return
     if nm == "DBG_MEM_READ_REQ": a = u(1)[0]; e2a("DBG_MEM_READ_CFM", struct.pack("<II", a, mem.get(a, 0)))
     elif nm == "DBG_MEM_WRITE_REQ": a, d = u(2); mem[a] = d; e2a("DBG_MEM_WRITE_CFM", struct.pack("<II", a, d))
     elif nm == "DBG_MEM_MASK_WRITE_REQ": a, m, d = u(3); mem[a] = mem.get(a, 0) & ~m | d & m; e2a("DBG_MEM_MASK_WRITE_CFM", struct.pack("<II", a, mem[a]))
