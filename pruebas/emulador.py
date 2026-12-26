@@ -49,6 +49,9 @@ def revisar(ok, q):
 
 di(adb("install", "-r", "-g", "app/build/outputs/apk/debug/app-debug.apk").strip())
 adb("reverse", "tcp:9999", "tcp:9999")
+# Siempre a mediodía: una prueba deja a Chrome sin internet de 11 pm a 7 am, y corriendo de madrugada tiraba a las demás
+h = 13 - time.gmtime().tm_hour; h += 24 if h < -11 else 0; sh(f"cmd alarm set-timezone Etc/GMT{-h:+d}" if h else "cmd alarm set-timezone Etc/GMT"); time.sleep(1); hora = sh("date +%H").strip(); print("hora del teléfono:", hora)
+if hora not in ("12", "13", "14"): sh(f"su 0 setprop persist.sys.timezone Etc/GMT{-h:+d}"); print("con setprop:", sh("date +%H").strip())
 sh("settings put system screen_off_timeout 1800000"); sh("cmd uimode night yes"); sh("settings put global hide_error_dialogs 1")
 C = "app/src/main/cpp"; open("/tmp/t.c", "w").write('#include "rx_hdr_extract.h"\n#include <stdio.h>\nint main(void){printf("%zu %zu",sizeof(struct rx_vector_1),sizeof(((struct rx_vector_1*)0)->he));}')
 subprocess.check_call(["gcc", f"-I{C}/shim", f"-I{C}/vendor", "/tmp/t.c", "-o", "/tmp/t"]); v = subprocess.check_output(["/tmp/t"]).decode().split()
