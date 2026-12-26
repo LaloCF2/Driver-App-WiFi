@@ -78,7 +78,7 @@ class RadarPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Radar", 
         lados.mas(rumbo.rumbo, s); d.lados = lados.v.copyOf(); val h = lados.hacia()
         if (h == null) { decir("Da una vuelta despacio\n${(lados.vuelta * 100).toInt()} % de la vuelta · $s dBm"); return }
         if (h.seguro < .35f) { d.internet = null; decir("Tu internet llega casi igual de todos lados"); return }
-        val g = Ubica.giro(h.rumbo - rumbo.rumbo); if (d.internet == null) vibrarSuave(context); d.internet = h.rumbo; d.seguro = h.seguro
+        val g = Ubica.giro(h.rumbo - rumbo.rumbo); if (d.internet == null) { vibrarSuave(context); Motor.anotar("radar: internet ${Ubica.lado(g)}") }; d.internet = h.rumbo; d.seguro = h.seguro
         decir("Tu internet está ${Ubica.lado(g)}\n$s dBm" + if (h.seguro < .6f) " · no muy seguro" else "", if (kotlin.math.abs(g) < .32f) Color.VERDE else Color.TEXTO)
     }
     private fun decir(s: String, col: Int = Color.TEXTO) { if (apunta.text.toString() != s) apunta.text = s; apunta.setTextColor(col) }

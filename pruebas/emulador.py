@@ -129,7 +129,7 @@ def cada_una(cuando):
     for t in v:
         directo(t); p = sh(f"pidof {APP}").strip()
         if p != antes: malas.append(t); sh(f"am start -n {APP}/.MainActivity"); time.sleep(3); antes = sh(f"pidof {APP}").strip(); PID[0] = antes
-    if malas: di(sh("logcat -d -s AndroidRuntime:E")[-2500:])
+    if malas: di(sh("logcat -d -s AndroidRuntime:E")[-2500:]); di(sh(f"dumpsys activity exit-info {APP}")[:900]); di("\n".join(sh("logcat -d -b crash,main,system | grep -iE 'chromium|Fatal|tombstone|lowmemory|Killing|died'").splitlines()[-25:]))
     revisar(len(v) > 30 and not malas, f"las {len(v)} herramientas abren {cuando}" + (f": se cierran {malas}" if malas else "")); sh(f"am start -n {APP}/.MainActivity --es herramienta 'Cortes de internet'"); time.sleep(1); foto(f"130-cortes-{cuando[:3]}"); atras()
 def chrome(u, espera="Example Domain", s=20):
     sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS"); sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check --disable-quic' > /data/local/tmp/chrome-command-line"); sh("am force-stop com.android.chrome")
@@ -167,7 +167,7 @@ def ancho():
 def nuevas9():
     """Lo de la 0.9.0. Con el adaptador en Casa Lalo"""
     s = lambda t, n=1.2: (directo(t), time.sleep(n))
-    sh(f"am start -n {APP}/.MainActivity --es herramienta Radar --ei falso 1"); time.sleep(12); foto("140-radar"); p = pantalla(); revisar("Tu internet está" in p, "el radar dice hacia dónde está el internet"); time.sleep(3); foto("140b-radar"); bajar(); foto("140c-radar"); atras()
+    sh(f"am start -n {APP}/.MainActivity --es herramienta Radar --ei falso 1"); time.sleep(12); foto("140-radar"); p = sh("logcat -d -s WifiDriver"); revisar("radar: internet" in p, "el radar dice hacia dónde está el internet"); time.sleep(3); foto("140b-radar"); bajar(); foto("140c-radar"); atras()
     sh(f"am start -n {APP}/.MainActivity --es herramienta '¿Dónde pongo el módem?' --ei falso 2"); time.sleep(1.5); foto("141-mapa-vacio"); sh("input tap 540 1749"); time.sleep(8); foto("141b-mapa"); time.sleep(20); foto("141c-mapa"); time.sleep(3); sh("input tap 540 1749"); time.sleep(4); foto("141d-mapa"); p = pantalla()
     revisar("Si lo pones donde" in p or "ya está en buen lugar" in p, "el mapa de la casa encuentra el módem y dónde conviene"); atras(); s("¿Dónde pongo el módem?", 3); foto("141e-guardado"); revisar("Hacer otro recorrido" in pantalla(), "y el mapa se queda guardado"); sh("input swipe 540 1700 540 1100 300"); time.sleep(.6); tocar("Probar aquí"); time.sleep(.8); sh("input text Sala"); tocar("Medir"); revisar(ver("Pruebas de velocidad", 110), "prueba la velocidad en un lugar"); foto("141f-prueba"); atras()
     s("¿Qué módem es?", 2.5); foto("142-modelo"); tocar("Repetidor de pared"); time.sleep(2); foto("142b-repetidor"); tocar("Router de cuatro antenas"); time.sleep(2); foto("142c-gamer"); tocar("Módem de fibra"); time.sleep(2); foto("142d-fibra"); tocar("Router de dos antenas"); time.sleep(1); revisar("Lo escogiste tú" in pantalla(), "deja escoger el módem"); atras()

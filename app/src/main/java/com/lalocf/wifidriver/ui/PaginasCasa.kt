@@ -68,13 +68,14 @@ class DatosModemPagina(c: Context, casa: Anfitrion) : Pagina(c, "Batería y señ
         val ip = Motor.estado.ip?.let { Ip.texto(it.puerta) } ?: return Toast.makeText(context, "Conéctate primero", Toast.LENGTH_SHORT).show(); if (hoja != null) { hoja?.loadUrl("http://$ip/"); return }
         val w = runCatching { android.webkit.WebView(context) }.getOrNull() ?: return Toast.makeText(context, "Este dispositivo no puede mostrar páginas aquí", Toast.LENGTH_SHORT).show(); hoja = w
         w.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; useWideViewPort = true; loadWithOverviewMode = true; builtInZoomControls = true; displayZoomControls = false; allowFileAccess = false; allowContentAccess = false }
-        w.webViewClient = object : android.webkit.WebViewClient() { override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) = r.url.host != ip }        // nada de salirse a otros sitios
+        w.webViewClient = object : android.webkit.WebViewClient() { override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) = r.url.host != ip
+            override fun onRenderProcessGone(v: android.webkit.WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { if (hoja === v) hoja = null; (v.parent as? android.view.ViewGroup)?.removeView(v); v.destroy(); return true } }        // nada de salirse a otros sitios
         w.setOnTouchListener { v, _ -> v.parent.requestDisallowInterceptTouchEvent(true); false }; web.clipToOutline = true; web.background = placa(Color.PIEZA, dp(16).toFloat()); web.addView(w, FrameLayout.LayoutParams(TODO, dp(460))); w.loadUrl("http://$ip/"); nota.text = "Entra como siempre. En cuanto vea la batería o la señal, las paso arriba."; leerSeguido()
     }
     private fun leerSeguido() { val w = hoja ?: return; if (!viva) return
         w.evaluateJavascript("(function(){function t(d){var s=d.body?d.body.innerText:'';var f=d.querySelectorAll('iframe,frame');for(var i=0;i<f.length;i++){try{s+='\\n'+t(f[i].contentDocument)}catch(e){}}return s}return t(document).slice(0,20000)})()") { r -> val s = runCatching { JSONArray("[$r]").getString(0) }.getOrDefault(""); val l = ModemDatos.deTexto(s); if (!l.vacia) { ModemDatos.ultima = l; pintar(); nota.text = "Leído de su página." } }
         postDelayed({ leerSeguido() }, 4000) }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); hoja?.destroy(); hoja = null }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); hoja?.let { (it.parent as? android.view.ViewGroup)?.removeView(it); it.destroy() }; hoja = null }
 }
 
 // ------------------------------------------------------------------ Calendario

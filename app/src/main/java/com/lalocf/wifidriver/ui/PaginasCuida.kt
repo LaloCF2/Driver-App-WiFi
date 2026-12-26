@@ -97,20 +97,22 @@ class SeguridadPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Mi
 // ------------------------------------------------------------------ Entrar a la red de una plaza o un hotel
 @SuppressLint("ViewConstructor", "SetJavaScriptEnabled", "ClickableViewAccessibility")
 class PortalPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Entrar a esta red", casa::cerrar, tope = 4000) {
-    private val web = WebView(c); private val aviso = c.texto("Abriendo la página de la red…", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER; setPadding(dp(16), dp(6), dp(16), dp(10)) }; private var viva = false; private var revisando = false
+    private val web = WebView(c); private val aviso = c.texto("Abriendo la página de la red…", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER; setPadding(dp(16), dp(6), dp(16), dp(10)) }; private var viva = false; private var revisando = false; private var muerta = false
     init {
         cuerpo.setPadding(0, 0, 0, 0); cuerpo.addView(aviso, medidas(TODO, JUSTO)); val marco = android.widget.FrameLayout(c); marco.addView(web, android.widget.FrameLayout.LayoutParams(TODO, TODO)); cuerpo.addView(marco, medidas(TODO, c.resources.displayMetrics.heightPixels - dp(150))); web.setBackgroundColor(-1); web.setOnTouchListener { v, _ -> v.parent.requestDisallowInterceptTouchEvent(true); false }; web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; useWideViewPort = true; loadWithOverviewMode = true; builtInZoomControls = true; displayZoomControls = false; allowFileAccess = false; allowContentAccess = false }
         web.webViewClient = object : WebViewClient() {
             // Solo páginas: nada de abrir otras apps desde una red que no es tuya
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = r.url.scheme != "http" && r.url.scheme != "https"
             override fun onPageFinished(v: WebView, u: String?) { aviso.text = u?.let { android.net.Uri.parse(it).host }?.let { "$it, la página de esta red. No pongas aquí contraseñas que uses en otro lado." } ?: ""; revisa() }
+            // Si Android mata al que dibuja la página, sin esto se cierra toda la app
+            override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { Motor.anotar("se cerró el visor de páginas"); muerta = true; (v.parent as? android.view.ViewGroup)?.removeView(v); v.destroy(); if (viva) { viva = false; casa.cerrar() }; return true }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: android.webkit.WebResourceError) { if (r.isForMainFrame) { aviso.text = "La página no abrió. Toca la flecha para intentar otra vez."; revisa() } }
         }
         cabeza.addView(c.icono(R.drawable.ic_antes, Color.TEXTO).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = "Volver a cargar"; tocable(0, 24) { web.loadUrl(Portal.PRUEBA) } }, medidas(dp(48), dp(48), der = dp(8)))
     }
     override fun alMostrar() { viva = true; web.onResume(); web.loadUrl(Portal.pagina ?: Portal.PRUEBA); postDelayed(cada, 5000) }
-    override fun alOcultar() { viva = false; web.onPause(); removeCallbacks(cada) }
+    override fun alOcultar() { viva = false; if (!muerta) web.onPause(); removeCallbacks(cada) }
     private val cada = object : Runnable { override fun run() { if (viva) { revisa(); postDelayed(this, 5000) } } }
     private fun revisa() { if (revisando) return; revisando = true; thread { val ok = Portal.libre(); post { revisando = false; if (ok && viva) { viva = false; Portal.listo(); Toast.makeText(context, "Listo, ya tienes internet", Toast.LENGTH_SHORT).show(); casa.cerrar() } } } }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); web.stopLoading(); web.destroy() }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); if (muerta) return; muerta = true; web.stopLoading(); (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy() }
 }
