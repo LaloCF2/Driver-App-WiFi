@@ -92,6 +92,9 @@ int main(int argc, char **argv) {
         CHECK(acks_ok(), "quita solo los acuses TCP que sobran");
         ping(inet_addr("10.99.0.5")); CHECK(wait_state(ST_LOST, 20000), "nota que el router dejo de contestar sin avisar"); CHECK(wait_state(ST_ONLINE, 20000), "y vuelve a entrar solo");
         drv_disconnect(); CHECK(wait_state(ST_READY, 5000) && code == E_BY_USER, "se desconecta al pedirlo");
+        { /* una copia abierta con el mismo nombre, y ademas fijada: no se entra a ella ni se queda sin red */
+          struct drv_opts q = {.ipv6 = 1, .bssid = {0xde, 0xad, 0xbe, 0, 0, 1}}; drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false); wait_state(ST_ONLINE, 15000); ping(inet_addr("10.99.0.8")); usleep(200000); drv_scan(); usleep(1500000); drv_set_opts(&q); drv_disconnect(); wait_state(ST_READY, 5000); drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false);
+          static char i[4096]; bool on = wait_state(ST_ONLINE, 15000); drv_info(i, sizeof i); CHECK(on && strstr(i, "bssid=aa:bb:cc:00:00:01"), "no cae en una red falsa abierta"); memset(q.bssid, 0, 6); drv_set_opts(&q); drv_disconnect(); wait_state(ST_READY, 5000); }
         drv_connect((const uint8_t *)"Cafe Abierto", 12, "", false); CHECK(wait_state(ST_ONLINE, 10000), "se conecta a una red abierta");
         struct drv_stats s; drv_get_stats(&s); CHECK(s.freq == 2462, "reporta el canal");
     }

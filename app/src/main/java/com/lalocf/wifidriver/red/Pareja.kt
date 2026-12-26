@@ -86,7 +86,7 @@ object Pareja {
     }
     private fun contesta(s: Socket) { runCatching { s.use { x -> x.soTimeout = 8000; val quien = x.inetAddress.hostAddress ?: ""; val tipo = x.getInputStream().read(); val k = when (tipo) { 1 -> llave(); 2 -> if (codigo != null && System.currentTimeMillis() < vence && fallos < 20) llaveCodigo else null; else -> null } ?: return
         Tubo(x, k, true).use { t -> t.presenta(); val q = try { t.recibe() } catch (e: javax.crypto.AEADBadTagException) { if (tipo == 2) fallos++; throw e }
-            if (tipo == 2) { if (q.optString("q") == "hola") { t.manda(JSONObject().put("n", yo())); return }; if (q.optString("q") != "enlace") return; val l = Base64.encodeToString(ByteArray(32).also { Tubo.AZAR.nextBytes(it) }, Base64.NO_WRAP); t.manda(JSONObject().put("l", l).put("n", yo())); guarda(l, q.getString("n"), quien); return }
+            if (tipo == 2) { if (q.optString("q") == "hola") { t.manda(JSONObject().put("n", yo())); return }; if (q.optString("q") != "enlace") return; val l = Base64.encodeToString(ByteArray(32).also { Tubo.AZAR.nextBytes(it) }, Base64.NO_WRAP); Guardado(app).secreto("pareja", l); t.manda(JSONObject().put("l", l).put("n", yo())); guarda(l, q.getString("n"), quien); return }
             if (ip != quien) { ip = quien; Mem.pon("parejaIp", quien) }; t.manda(atiende(q)) } } } }
 
     // ---- preguntar ----

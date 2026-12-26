@@ -24,7 +24,9 @@ object Punto {
     /** El que se le pide al chip. Si no se ve, el chip usa cualquiera de esa red. */
     fun elegido(): String? = probando ?: if (activo) prueba(red.ifEmpty { Motor.estado.red })?.takeIf { it.puntos.size > 1 }?.mejor?.bssid else null
     fun alConectar(ssid: String) { if (corriendo) return; red = ssid; desde = System.currentTimeMillis(); Ajustes.aplicar() }
-    fun puntos(ssid: String) = Motor.estado.antenas.filter { it.nombre == ssid && it.senal > -80 }.distinctBy { it.bssid }.sortedByDescending { it.senal }.take(3)
+    /** Los de esa red. Si la tuya lleva contraseña, una copia abierta con el mismo nombre no cuenta: puede ser una trampa. */
+    fun puntos(ssid: String): List<Red> { val v = Motor.estado.antenas.filter { it.nombre == ssid }; val conClave = v.any { it.seguridad != Seguridad.ABIERTA }; return deVerdad(v.filter { it.senal > -80 && it.compatible && (!conClave || it.seguridad != Seguridad.ABIERTA) }) }
+    private fun deVerdad(v: List<Red>) = v.distinctBy { it.bssid }.sortedByDescending { it.senal }.take(3)
 
     /** Cada minuto, con internet y en el hilo principal. */
     fun revisar() {

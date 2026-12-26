@@ -805,14 +805,16 @@ static bool handshake_failed(const char *d) {
     link_down(); give_up(E_BAD_PASSWORD, d); return true;
 }
 static bool has_mac(const u8 m[6]) { return m[0] | m[1] | m[2] | m[3] | m[4] | m[5]; }
+/* Con contrasena solo sirve un router que la pida: una copia abierta con el mismo nombre no es la red */
+static bool usable(const struct bss *b) { return c.pass[0] ? b->sec == SEC_WPA2 || b->sec == SEC_WPA3_ONLY : b->sec == SEC_OPEN; }
 /* El punto fijado solo cuenta si se ve y es de esta red: si no, se usa cualquiera */
-static bool has_bssid(void) { for (int i = 0; i < n_list; i++) if (!memcmp(list[i].bssid, opt.bssid, 6) && list[i].ssid_len == c.ssid_len && !memcmp(list[i].ssid, c.ssid, c.ssid_len)) return true; return false; }
+static bool has_bssid(void) { for (int i = 0; i < n_list; i++) if (usable(&list[i]) && !memcmp(list[i].bssid, opt.bssid, 6) && list[i].ssid_len == c.ssid_len && !memcmp(list[i].ssid, c.ssid, c.ssid_len)) return true; return false; }
 static bool pick_bss(void) {
     int best = -1, top = 0; bool other = false; bool seen = false; pthread_mutex_lock(&list_mx);
     for (int i = 0; i < n_list; i++) {
         if (list[i].ssid_len != c.ssid_len || memcmp(list[i].ssid, c.ssid, c.ssid_len)) continue;
         seen = true;
-        if (c.pass[0] ? list[i].sec != SEC_WPA2 && list[i].sec != SEC_WPA3_ONLY : list[i].sec != SEC_OPEN) continue;
+        if (!usable(&list[i])) continue;
         if (opt.band && (list[i].freq > 3000 ? 5 : 2) != opt.band) { other = true; continue; }
         if (has_mac(opt.bssid) && memcmp(opt.bssid, list[i].bssid, 6) && has_bssid()) continue;
         /* Con el mismo nombre en varias bandas gana la mas rapida, mientras la senal alcance */
