@@ -46,12 +46,14 @@ object Energia {
     class Cierre(val t: Long, val por: String, val fue: Boolean)
     /** Las veces que el sistema cerró la app y no la persona. [Cierre.fue]: lo hizo por ahorrar. */
     fun cierres(c: Context): List<Cierre> = if (Build.VERSION.SDK_INT < 30) emptyList() else runCatching { c.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(c.packageName, 0, 20).mapNotNull { x -> when (x.reason) {
-        ApplicationExitInfo.REASON_LOW_MEMORY -> Cierre(x.timestamp, "Faltaba memoria", true); ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> Cierre(x.timestamp, "Android dijo que gastaba mucho", true); ApplicationExitInfo.REASON_OTHER -> Cierre(x.timestamp, "El ahorro del teléfono", true)
+        ApplicationExitInfo.REASON_LOW_MEMORY -> Cierre(x.timestamp, "Faltaba memoria", true); ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> Cierre(x.timestamp, "Android dijo que gastaba mucho", true); ApplicationExitInfo.REASON_OTHER -> Cierre(x.timestamp, "La cerró el sistema", true)
         ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> Cierre(x.timestamp, "Falló la app", false); ApplicationExitInfo.REASON_ANR -> Cierre(x.timestamp, "Se quedó trabada", false); else -> null } } }.getOrDefault(emptyList())
 }
 @SuppressLint("SetTextI18n", "ViewConstructor")
 class EnergiaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Que no la duerma", casa::cerrar) {
     override fun alMostrar() { cuerpo.vaciar(); armar() }
+    /** El permiso sale encima, sin tapar la app: al contestarlo se vuelve a revisar. */
+    override fun onWindowFocusChanged(con: Boolean) { super.onWindowFocusChanged(con); if (con) alMostrar() }
     private fun armar() { val c = context; val libre = Energia.libre(c); val res = Energia.restringida(c); val bien = libre && !res
         cuerpo.addView(c.icono(if (bien) R.drawable.ic_escudo else R.drawable.ic_luna, if (bien) Color.VERDE else Color.AMBAR, 68), LinearLayout.LayoutParams(dp(68), dp(68)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(16) })
         cuerpo.addView(c.texto(if (bien) "Nadie la va a dormir" else "Tu teléfono la puede dormir", 23f, Color.TEXTO, true).apply { gravity = Gravity.CENTER }, medidas(TODO, JUSTO, arriba = dp(14)))
@@ -61,7 +63,7 @@ class EnergiaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Que no la duerma",
             f("Ahorro de batería de la app", libre, "Sin límite", "La limita"); f("Trabajar con la pantalla apagada", !res, "Permitido", "Bloqueado"); f("Ahorro general del teléfono", !Energia.ahorrando(c), "Apagado", "Encendido")
             if (Energia.samsung()) addView(c.opcion(R.drawable.ic_luna, "Apps que nunca se suspenden", "La lista de Samsung: agrega WiFi Driver ahí") { Energia.nunca(c) })
             if (res) addView(c.opcion(R.drawable.ic_ajustes, "Permitir en segundo plano", "En Batería, escoge «Sin restricciones»") { Energia.ficha(c) }) }
-        val v = Energia.cierres(c).take(6); if (v.isNotEmpty()) { seccion("Veces que se cerró"); tarjeta { v.forEach { addView(c.renglon(it.por, SimpleDateFormat("d MMM, h:mm a", Locale("es", "MX")).format(Date(it.t)))) } }; if (v.any { it.fue } && !bien) parrafo("Con lo de arriba ya no debería pasar.", 10) }
+        val v = Energia.cierres(c).take(6); if (v.isNotEmpty()) { seccion("Veces que se cerró"); tarjeta { v.forEach { addView(c.renglon(it.por, SimpleDateFormat("d MMM, h:mm a", Locale("es", "MX")).format(Date(it.t)))) } }; if (v.any { it.fue } && !bien) parrafo("Quitarle el ahorro ayuda a que ya no pase.", 10) }
         if (Energia.samsung()) parrafo("Samsung a veces vuelve a poner sus límites después de una actualización del sistema. Si notas que el internet se corta con la pantalla apagada, regresa aquí.", 14)
     }
 }
@@ -108,7 +110,7 @@ class CopiaPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Copia co
         Hoja(context, "¿La traigo?") { h -> addView(context.texto(listOfNotNull(todo?.let { CopiaCompleta.resumen(it) }, "$redes ${if (redes == 1) "contraseña" else "contraseñas"}").joinToString("\n"), 15f, Color.TEXTO).apply { setLineSpacing(0f, 1.25f) }, medidas(TODO, JUSTO, arriba = dp(8)))
             addView(context.nota(if (todo != null) "Los ajustes y el historial de este aparato se cambian por los de la copia. Tus contraseñas de aquí se quedan y se agregan las que falten. La app se vuelve a abrir." else "Es una copia de solo contraseñas: se agregan a las que ya tienes."), medidas(TODO, JUSTO, arriba = dp(10)))
             addView(context.boton("Traerla", true) { h.dismiss(); val app = context.applicationContext; val r = runCatching { Respaldo.abrir(Guardado(app), o); if (todo != null) { Regreso.tomar(app, "Antes de traer la copia", true); val p = Mem.s("puntosRegreso"); CopiaCompleta.trae(app, todo); Mem.p.edit().putString("puntosRegreso", p).commit() } }.onFailure { Motor.anotar("copia: $it") }
-                if (r.isFailure) Toast.makeText(app, "La copia venía dañada y no se trajo completa", Toast.LENGTH_LONG).show() else if (todo == null) Toast.makeText(app, "Listo", Toast.LENGTH_SHORT).show() else { Toast.makeText(app, "Listo, la abro de nuevo", Toast.LENGTH_SHORT).show(); postDelayed({ CopiaCompleta.reabrir(app) }, 900) } }, medidas(TODO, dp(52), arriba = dp(16)))
+                if (r.isFailure) Toast.makeText(app, "La copia venía dañada y no se trajo completa", Toast.LENGTH_LONG).show() else if (todo == null) Toast.makeText(app, "Listo", Toast.LENGTH_SHORT).show() else { Toast.makeText(app, "Listo, la abro de nuevo", Toast.LENGTH_SHORT).show(); this@CopiaPagina.postDelayed({ CopiaCompleta.reabrir(app) }, 900) } }, medidas(TODO, dp(52), arriba = dp(16)))
             addView(context.enlace("Mejor no") { h.dismiss() }, medidas(TODO, JUSTO)) } }
 }
 
