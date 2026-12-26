@@ -202,21 +202,26 @@ object Iconos {
     class Icono(val alias: String, val nombre: String, val dibujo: Int)
     val TODOS = listOf(Icono("MainActivity", "Clásico", R.mipmap.ic_launcher), Icono("IconoNoche", "Noche", R.mipmap.ic_launcher_noche), Icono("IconoAurora", "Aurora", R.mipmap.ic_launcher_aurora), Icono("IconoRadar", "Radar", R.mipmap.ic_launcher_radar), Icono("IconoFuego", "Fuego", R.mipmap.ic_launcher_fuego), Icono("IconoClaro", "Claro", R.mipmap.ic_launcher_claro))
     private fun parte(c: Context, i: Icono) = ComponentName(c, "com.lalocf.wifidriver.${i.alias}")
-    fun puesto(c: Context) = TODOS.firstOrNull { c.packageManager.getComponentEnabledSetting(parte(c, it)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED } ?: TODOS[0]
+    /** El que se escogió, aunque todavía no se haya cambiado. */
+    fun escogido(c: Context) = TODOS.firstOrNull { it.alias == Mem.s("icono") } ?: puesto(c)
+    fun pedir(i: Icono) = Mem.pon("icono", i.alias)
+    /** Android cierra la pantalla que se abrió con el icono viejo: por eso se cambia hasta que la persona sale de la app. */
+    fun aplicar(c: Context) { val i = TODOS.firstOrNull { it.alias == Mem.s("icono") } ?: return; Mem.pon("icono", null as String?); if (i !== puesto(c)) runCatching { poner(c, i) }.onFailure { Motor.anotar("icono: $it") } }
+    private fun puesto(c: Context) = TODOS.firstOrNull { c.packageManager.getComponentEnabledSetting(parte(c, it)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED } ?: TODOS[0]
     /** Primero se prende el nuevo y luego se apagan los demás, para que nunca se quede sin icono. */
-    fun poner(c: Context, i: Icono) { val p = c.packageManager; p.setComponentEnabledSetting(parte(c, i), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP); TODOS.filter { it !== i }.forEach { p.setComponentEnabledSetting(parte(c, it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) }; Motor.anotar("icono: ${i.nombre}") }
+    private fun poner(c: Context, i: Icono) { val p = c.packageManager; p.setComponentEnabledSetting(parte(c, i), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP); TODOS.filter { it !== i }.forEach { p.setComponentEnabledSetting(parte(c, it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) }; Motor.anotar("icono: ${i.nombre}") }
 }
 @SuppressLint("SetTextI18n", "ViewConstructor")
 class IconosPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Icono y entrada", casa::cerrar) {
     private val l = c.columna()
     init {
-        seccion("Icono"); cuerpo.addView(l, medidas(TODO, JUSTO)); parrafo("Tarda unos segundos en cambiar. Si lo tenías en una carpeta o en el dock, puede que Samsung lo regrese al final y haya que volver a acomodarlo.", 12); pinta()
+        seccion("Icono"); cuerpo.addView(l, medidas(TODO, JUSTO)); parrafo("Se cambia cuando sales de la app y tarda unos segundos. Si lo tenías en una carpeta o en el dock, puede que Samsung lo regrese al final y haya que volver a acomodarlo.", 12); pinta()
         seccion("Animación al abrir"); cuerpo.addView(Segmentos(c, listOf("Siempre", "Una vez al día", "Nunca"), Mem.n("entrada", 0)) { Mem.pon("entrada", it) }, medidas(TODO, JUSTO))
         cuerpo.addView(c.boton("Verla") { val r = rootView as? android.view.ViewGroup ?: return@boton; val e = Entrada(c) { v -> r.removeView(v) }; r.addView(e, FrameLayout.LayoutParams(TODO, TODO)) }, medidas(TODO, dp(50), arriba = dp(12))); parrafo("Dura menos de dos segundos y con un toque se la salta. No sale cuando la app se abre sola al conectar el adaptador.", 10)
     }
-    private fun pinta() { val c = context; val ya = Iconos.puesto(c); l.vaciar(); Iconos.TODOS.chunked(3).forEach { f -> l.addView(c.fila { f.forEach { i -> addView(c.columna { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(14), dp(4), dp(12)); contentDescription = i.nombre; isSelected = i === ya
+    private fun pinta() { val c = context; val ya = Iconos.escogido(c); l.vaciar(); Iconos.TODOS.chunked(3).forEach { f -> l.addView(c.fila { f.forEach { i -> addView(c.columna { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(14), dp(4), dp(12)); contentDescription = i.nombre; isSelected = i === ya
         addView(ImageView(c).apply { setImageResource(i.dibujo) }, medidas(dp(64), dp(64))); addView(c.texto(i.nombre, 14f, if (i === ya) Color.VERDE else Color.TEXTO, i === ya).apply { gravity = Gravity.CENTER }, medidas(TODO, JUSTO, arriba = dp(8)))
-        tocable(if (i === ya) Color.PIEZA_ALTA else Color.PIEZA, 20, if (i === ya) Color.VERDE else 0) { if (i !== ya) { Iconos.poner(c, i); vibrarSuave(c); pinta(); Toast.makeText(c, "Icono ${i.nombre} puesto", Toast.LENGTH_SHORT).show() } } }, medidas(0, JUSTO, 1f, izq = dp(4), der = dp(4))) } }, medidas(TODO, JUSTO, abajo = dp(8))) } }
+        tocable(if (i === ya) Color.PIEZA_ALTA else Color.PIEZA, 20, if (i === ya) Color.VERDE else 0) { if (i !== ya) { Iconos.pedir(i); vibrarSuave(c); pinta(); Toast.makeText(c, "Se cambia en cuanto salgas de la app", Toast.LENGTH_SHORT).show() } } }, medidas(0, JUSTO, 1f, izq = dp(4), der = dp(4))) } }, medidas(TODO, JUSTO, abajo = dp(8))) } }
 }
 
 /** Al abrir la app: el adaptador llega girando, levanta sus antenas y suelta la señal. Un toque se la salta. */

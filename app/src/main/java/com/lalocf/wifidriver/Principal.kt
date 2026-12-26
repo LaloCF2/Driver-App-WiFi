@@ -113,7 +113,7 @@ class Principal : Activity(), Anfitrion {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (!Adaptador.alConectar(i) && !simulador(i) && !encender(i) && !descargas(i)) mano.postDelayed({ Adaptador.revisar(false) }, 300) }
     override fun onStart() { super.onStart(); Clima.revisar(this); com.lalocf.wifidriver.red.Pareja.atender("app", true); mano.postDelayed({ com.lalocf.wifidriver.red.Pareja.solo() }, 9000); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); aLaVista()?.alMostrar(); telClave = null; pintar(); vigilarRed(true); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
-    override fun onStop() { com.lalocf.wifidriver.red.Pareja.atender("app", false); Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); vigilarRed(false); super.onStop() }
+    override fun onStop() { com.lalocf.wifidriver.red.Pareja.atender("app", false); Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); vigilarRed(false); super.onStop(); if (!isChangingConfigurations && pila.lastOrNull() !is RecibeCopia) Iconos.aplicar(this) }
 
     private var vigilando = false
     private val redCambios = object : android.net.ConnectivityManager.NetworkCallback() {
