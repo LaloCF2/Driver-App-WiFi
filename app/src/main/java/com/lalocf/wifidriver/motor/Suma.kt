@@ -31,9 +31,9 @@ object Suma {
             override fun onLost(n: Network) { if (red == n) { red = null; Motor.anotar("suma: se fue la otra red"); Motor.enPrincipal { pesar() } } }
         }
         oyente = o; val r = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).addTransportType(if (conDatos) NetworkCapabilities.TRANSPORT_CELLULAR else NetworkCapabilities.TRANSPORT_WIFI).build()
-        runCatching { c.requestNetwork(r, o) }.onFailure { Motor.anotar("suma: $it"); oyente = null }
+        runCatching { c.requestNetwork(r, o) }.onFailure { Motor.anotar("suma: $it"); oyente = null; Motor.preparaSocket = null }
     }
-    fun parar() { oyente?.let { o -> runCatching { cm?.unregisterNetworkCallback(o) } }; oyente = null; red = null; Motor.preparaSocket = null; Motor.sumar(IntArray(0), 1, 0) }
+    fun parar() { oyente?.let { o -> runCatching { cm?.unregisterNetworkCallback(o) }; Motor.preparaSocket = null }; oyente = null; red = null; Motor.sumar(IntArray(0), 1, 0) }
 
     /** Cada lado recibe conexiones según lo que puede. */
     private fun pesar() {
