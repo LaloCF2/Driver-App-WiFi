@@ -10,7 +10,7 @@ El driver corre dentro de la app: habla con el adaptador por USB, le carga el fi
 
 - Redes WPA2, WPA3 (SAE con P-256) y abiertas, con IPv4 e IPv6.
 - 20 y 40 MHz. El ancho lo decide el router; la app explica por qué va en uno u otro.
-- También puede crear su propia red WPA2 y repartir el internet del teléfono (hasta 8 aparatos, 2.4 GHz a 20 MHz). Falta probarlo en más adaptadores.
+- También crea su propia red WPA2 (hasta 8 aparatos). Conectado a un módem **recibe y reparte a la vez** en el mismo canal, y lo que sale es el internet del adaptador, el del teléfono o los dos. Con una sola antena eso parte la velocidad más o menos a la mitad. Falta probarlo en más adaptadores.
 - Todavía no: redes de empresa. El adaptador no tiene chip de celular: los datos móviles siempre son los del teléfono.
 - No aparece en el menú de Wi-Fi de Android y no convive con otra VPN.
 
@@ -28,6 +28,10 @@ Descargas con varias conexiones, pausa y a buena hora (enlaces directos a archiv
 
 Lo que hace sola: nota cuándo juegas y hace que lo demás ceda, deja libre un poco del internet para que el ping no suba, baja la potencia si el chip se calienta, cambia de DNS o vuelve a entrar si algo falla, y anota todo en un diario. También hay perfiles de un toque, horarios por app, a dónde se conecta cada una, listas de sitios peligrosos, apuestas y adultos, bloqueo sin el adaptador, comparación entre adaptador, Wi-Fi y datos, suma de dos internet (en prueba), mapa de señal, radar en 3D, horas buenas y malas, y una tarjeta de la semana para compartir.
  Lo nuevo de la 1.0.0: repetidor, internet de respaldo y escoger entre el adaptador y los datos móviles; radar limpio con los aparatos acercándose y alejándose, también por Bluetooth; la señal pintada encima de la cámara; mapas guardados por módem y por piso (barómetro), con comparación de antes y después; entrar con un código QR y a redes de plazas y hoteles; enlazar el teléfono con la tablet para que tengan lo mismo y manejar uno desde el otro; calificación del día, aviso de redes falsas y de cambios en el router; un globo 3D con los países con los que hablas, tu día como ciudad, clima real en el cielo y el módem con tus colores. Las herramientas están en diez grupos.
+
+La red de invitados lleva una contraseña que se vence sola y solo deja ver internet. A cada visita se le puede poner un tope de velocidad o de megas al día. «¿Por qué brinca el ping?» mide al módem y a internet en el mismo instante y dice si el brinco es del Wi-Fi, de una descarga, del módem que se duerme o de la compañía; el **ping parejo** manda un paquete diminuto para que el módem no apague su antena entre uno y otro.
+
+El radar se calibra poniendo un aparato a un metro, junta lo que oyen el adaptador, el Wi-Fi y el Bluetooth del teléfono, y con la tablet enlazada ve a los mismos aparatos desde dos lugares. También: copia completa cifrada, punto de regreso, récords, inicio que se acomoda, seis iconos, cuánta pila gasta el adaptador y un aviso si el ahorro de batería puede cerrar la app.
 
 El radar solo mide qué tan fuerte llega la señal de los aparatos de tu propia red y los anuncios Bluetooth de alrededor. No lee lo que mandan ni guarda por dónde anduvo nadie, y las distancias son aproximadas.
 
