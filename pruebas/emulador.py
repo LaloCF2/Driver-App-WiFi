@@ -117,7 +117,7 @@ def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
 def inicio():
     for _ in range(5):
-        if 'content-desc="Conexión"' in pantalla(): break
+        if 'content-desc="Conexión"' in fresca(): break
         atras()
     tocar("Conexión"); subir()
 def directo(t): sh(f"am start -n {APP}/.MainActivity --es herramienta '{t}'"); time.sleep(.9)
@@ -192,7 +192,7 @@ def nuevas10():
     s("Tu día en 3D", 5); foto("202-ciudad"); revisar("Toca un edificio" in pantalla(), "arma la ciudad del día"); sh("input tap 540 760"); time.sleep(2); foto("202b-ciudad"); tocar("Día anterior"); time.sleep(3); foto("202c-ayer"); atras(); sh(f"run-as {APP} cp files/caja.antes files/caja.csv")
     chrome("http://example.com/?mundo"); chrome("http://info.cern.ch", "CERN", 12); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1)
     s("Tus datos por el mundo", 9); foto("203-mundo"); revisar("Hablando con" in pantalla(), "dice con qué países se está hablando"); bajar(); time.sleep(1); foto("203b-mundo"); atras()
-    s("Tu módem a tu gusto", 3); foto("204-gusto"); tocar("Cuerpo, color 7"); tocar("Luces y ondas, color 5"); bajar(); tocar("4"); time.sleep(.6); subir(); time.sleep(1); foto("204b-gusto"); atras(); inicio(); tocar("Dibujo en 3D"); time.sleep(4); foto("204c-inicio"); tocar("Dibujo plano")
+    s("Tu módem a tu gusto", 3); foto("204-gusto"); tocar("Cuerpo, color 3"); tocar("Luces y ondas, color 5"); bajar(); tocar("4"); time.sleep(.6); subir(); time.sleep(1); foto("204b-gusto"); atras(); inicio(); tocar("Dibujo en 3D"); time.sleep(4); foto("204c-inicio"); tocar("Dibujo plano")
     s("¿Mi red es la de siempre?", 3); revisar(ver("es la de siempre", 45), "conoce la red de siempre"); foto("205-segura"); sh("ping -c 1 -W 1 10.99.0.8"); inicio(); tocar("Canales"); time.sleep(7); s("¿Mi red es la de siempre?", 1); tocar("Revisar ahora"); revisar(ver("Hay una red falsa con tu nombre", 40), "descubre una red gemela"); time.sleep(.5); foto("205b-gemela"); atras()
     s("Ver la señal", 5); foto("206-camara"); atras(); s("Entrar con QR", 4); foto("206b-qr"); atras(); s("¿Hay metal estorbando?", 2); foto("206c-metal"); atras(); viva()
     sh(f"am start -n {APP}/.MainActivity --es herramienta '¿Dónde pongo el módem?' --ei falso 3"); time.sleep(2); foto("207-pisos"); tocar("Opciones del mapa"); time.sleep(.6); foto("207b-opciones"); tocar("Empezar otro mapa"); time.sleep(.8); tocar("Empezar a caminar"); time.sleep(14); foto("207c-pisos"); revisar(ver("Piso 1", 25), "nota solo que se subió un piso"); time.sleep(14); foto("207d-pisos"); tocar("Terminar"); time.sleep(3); foto("207e-pisos"); tocar("Planta baja"); time.sleep(2); foto("207f-abajo"); bajar(); tocar("Mis mapas"); time.sleep(1); foto("207g-mapas"); atras(); atras()
@@ -208,7 +208,7 @@ def nuevas10():
             except Exception: ok = True
             revisar(ok, f"no contesta {n}")
     except Exception as x: revisar(False, f"habla con el otro aparato: {x!r}")
-    time.sleep(1); foto("208c-enlazados"); atras(); s("Redes guardadas"); revisar("Red de la tablet" in pantalla(), "llegó la contraseña del otro"); atras(); viva()
+    time.sleep(1); revisar(ver("Adaptador en «Casa Lalo»", 25), "y esta app también sabe preguntarle al otro"); foto("208c-enlazados"); bajar_a("Sincronizar ahora"); revisar(ver("Ya están iguales", 40), "sincroniza con un toque"); foto("208d-iguales"); tocar("Entendido"); atras(); s("Redes guardadas"); revisar("Red de la tablet" in pantalla(), "llegó la contraseña del otro"); atras(); viva()
     # repetidor
     s("Repetidor", 3); foto("209-repetidor"); bajar(); p = pantalla(); m = re.search(r'text="Contraseña".*?text="([a-z0-9]{10})"', p, re.S); open("/tmp/clave_rep", "w").write(m.group(1) if m else ""); foto("209b-red"); subir(); tocar("Prender mi red"); revisar(ver("2 aparatos conectados", 40), "el repetidor recibe aparatos"); time.sleep(2); foto("209c-repartiendo"); bajar(); foto("209d-quien"); atras()
     s("Radar", 8); foto("210-radar"); time.sleep(6); foto("210b-radar"); tocar("Opciones del radar"); time.sleep(.8); foto("210c-opciones"); tocar("Listo"); atras(); inicio(); foto("210d-inicio"); viva()

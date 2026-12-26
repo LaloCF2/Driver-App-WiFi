@@ -89,7 +89,7 @@ class RadarPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Radar", 
     }
     private fun esRouter(p: Presente) = p.equipo != null && ip?.let { Ip.texto(it.puerta) } == p.equipo?.ip
     private fun poner() {
-        val on = Motor.estado.fase == Fase.EN_LINEA || Repetidor.encendido; gente = Presencia.juntar(context, if (on) equipos else emptyList()); val v = if (Motor.encendido && verVecinos) Motor.estado.antenas.filter { it.bssid != Motor.informacion()["bssid"] }.take(12) else emptyList()
+        val on = Motor.estado.fase == Fase.EN_LINEA || Repetidor.encendido; gente = Presencia.juntar(context, if (on) equipos else emptyList()); val mia = if (Motor.encendido) Motor.informacion()["bssid"] else null; val v = if (Motor.encendido && verVecinos) Motor.estado.antenas.filter { it.bssid != mia }.take(12) else emptyList()
         val se = gente.filter { it.enRed || verAjenos || it.azul?.suyo == true }.sortedByDescending { it.enRed }.take(34)
         radar.poner(se.map { p -> val m = p.equipo?.mac ?: p.visita?.mac; val raro = Presencia.sospecha(p).puntos >= 3
             if (raro && m != null && avisados.add(m) && Mem.b("radarAvisa", true)) { vibrarSuave(context); Toast.makeText(context, "${Presencia.nombre(p)} no lo conozco. Tócalo para ver quién es", Toast.LENGTH_LONG).show() }

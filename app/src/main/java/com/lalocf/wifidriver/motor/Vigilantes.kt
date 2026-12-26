@@ -88,7 +88,7 @@ object Vigilante {
         val e = Motor.estado; val ip = e.ip; val red = e.red; val t = SystemClock.elapsedRealtime()
         if (e.fase != Fase.EN_LINEA || ip == null || red.isEmpty() || revisando || !ya && (!activo || t < toca || Juego.jugando != null)) { fin(); return }
         revisando = true; toca = t + if (Perfil.ligero) 5_400_000 else 1_800_000; val app = c.applicationContext
-        thread(name = "vigilante") { try { runCatching { router(app, red, ip) }.onFailure { Motor.anotar("vigilante: $it") }; runCatching { gemelas(app, red) } } finally { revisando = false; ultima = System.currentTimeMillis(); Motor.enPrincipal { fin(); Motor.avisar() } } }
+        thread(name = "vigilante") { try { runCatching { router(app, red, ip) }.onFailure { Motor.anotar("vigilante: $it") }; runCatching { gemelas(app, red, ya) } } finally { revisando = false; ultima = System.currentTimeMillis(); Motor.enPrincipal { fin(); Motor.avisar() } } }
     }
     fun entro() { toca = SystemClock.elapsedRealtime() + 25_000 }
     /** La contraseña de siempre dejó de servir. */
@@ -111,9 +111,9 @@ object Vigilante {
     }
     fun nombre(s: String) = when (s) { "ABIERTA" -> "abierta, sin contraseña"; "WPA2" -> "WPA2"; "WPA3" -> "WPA3"; "EMPRESA" -> "de empresa"; else -> "de otro tipo" }
 
-    private fun gemelas(c: Context, red: String) {
+    private fun gemelas(c: Context, red: String, ya: Boolean) {
         val t = SystemClock.elapsedRealtime(); val e = Motor.estado
-        if (t - barrida > 1_500_000 && e.bajadaPs + e.subidaPs < 60_000) { barrida = t; Motor.buscar(); Thread.sleep(4500) }
+        if (ya || t - barrida > 1_500_000 && e.bajadaPs + e.subidaPs < 60_000) { barrida = t; Motor.buscar(); Thread.sleep(4500) }
         val v = e.antenas.filter { it.nombre == red }.map { Visto(it.bssid, it.seguridad == Seguridad.ABIERTA, it.senal, it.canal) } + delTelefono(c, red)
         for (x in raras(v, conocidos(red), Motor.informacion()["bssid"].orEmpty())) { val marca = Marcas.de(c, x.bssid)
             if (x.abierta) nuevo(red, Hallazgo("gemela_${x.bssid}", true, "Hay una red falsa con tu nombre", "Otra «$red» sin contraseña, en el canal ${x.canal} a ${x.senal} dBm${marca?.let { ", de $it" } ?: ""}. No te conectes a ella: es el truco para robar claves.", bssid = x.bssid))

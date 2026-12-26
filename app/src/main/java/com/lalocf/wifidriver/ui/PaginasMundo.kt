@@ -89,7 +89,7 @@ class GustoPagina(c: Context, private val red: String, casa: Anfitrion) : Pagina
     init {
         vista.estado.apply { soloModem = true; conectado = true; antenas = true; ondas = AdaptadorOndas.EN_LINEA; baja = .5f; sube = .25f; modelo = Modelo.de(red); gusto = g }; cuerpo.addView(vista, medidas(TODO, dp(290)))
         colores("Cuerpo", pintura, { g.cuerpo }) { g = Gusto(it, g.luces, g.puntas, g.antenas) }; colores("Antenas", pintura, { g.puntas }) { g = Gusto(g.cuerpo, g.luces, it, g.antenas) }; colores("Luces y ondas", foco, { g.luces }) { g = Gusto(g.cuerpo, it, g.puntas, g.antenas) }
-        val n = listOf(null, 0, 1, 2, 3, 4, 6); tarjeta(20) { addView(c.eleccion("Cuántas antenas", "", listOf("Las suyas", "0", "1", "2", "3", "4", "6"), n.indexOf(g.antenas).coerceAtLeast(0)) { g = Gusto(g.cuerpo, g.luces, g.puntas, n[it]); guarda() }) }
+        val n = listOf(null, 0, 1, 2, 3, 4, 6); tarjeta(20) { addView(c.eleccion("Cuántas antenas", "", listOf("Auto", "0", "1", "2", "3", "4", "6"), n.indexOf(g.antenas).coerceAtLeast(0)) { g = Gusto(g.cuerpo, g.luces, g.puntas, n[it]); guarda() }) }
         cuerpo.addView(c.boton("Dejarlo como viene") { g = Gusto(); guarda(); filas.forEach { it() } }, medidas(TODO, dp(50), arriba = dp(16))); parrafo("Así se verá en el inicio, el radar y los mapas cuando estés en «$red».", 10).textSize = 14f
     }
     private fun guarda() { Modelo.ponerGusto(red, g); vista.estado.gusto = Modelo.gusto(red) }

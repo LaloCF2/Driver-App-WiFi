@@ -73,6 +73,8 @@ class DriverService : VpnService() {
             Motor.intento?.let { (red, clave) -> if (clave.isNotEmpty() && guardado.sacar(red) == clave) Vigilante.claveMala(String(red.chunked(2).map { it.toInt(16).toByte() }.toByteArray())) }; guardado.ultima = null
         }
         if (f == Fase.LISTO && Motor.estado.codigo == 12) laQuito = true
+        // Terminó de repartir: regresa a la red de siempre
+        if (antes == Fase.REPARTE && f == Fase.LISTO) { laQuito = false; mano.postDelayed({ if (Motor.estado.fase == Fase.LISTO && !Repetidor.pedido) conectarGuardada() }, 800) }
     }
 
     private fun conectarGuardada() {

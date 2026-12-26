@@ -18,9 +18,9 @@ object Falso {
     var modo = 0; @Volatile var x = 0f; @Volatile var y = 0f; @Volatile var g = 0f; const val MX = 5.8f; const val MY = 1.6f; private const val LARGO = .64f
     @Volatile var arriba = 0f
     fun mover(sigue: () -> Boolean, gira: (Float) -> Unit, paso: () -> Unit) = thread(name = "falso") {
-        x = 0f; y = 0f; g = 0f; arriba = 0f; if (modo == 1) { while (sigue() && g < 8.6f) { g += .05f; gira(g); Thread.sleep(50) }; return@thread }
+        x = 0f; y = 0f; g = 0f; arriba = 0f; if (modo == 1) { while (sigue() && g < 20f) { g += .05f; gira(g); Thread.sleep(50) }; return@thread }
         // Ocho metros al frente, dos a la derecha, de regreso... como quien recorre cuartos
-        var k = 0; while (sigue()) { val lado = k % 2 == 1; g = if (lado) (Math.PI / 2).toFloat() else if (k / 2 % 2 == 0) 0f else Math.PI.toFloat(); repeat(if (lado) 3 else 13) { if (!sigue()) return@thread; gira(g); x += kotlin.math.sin(g) * LARGO; y += kotlin.math.cos(g) * LARGO; paso(); Thread.sleep(280) }; if (k == 3 && modo == 3) { while (sigue() && arriba < 2.9f) { arriba += .1f; Thread.sleep(60) }; Thread.sleep(5000) }; if (++k > 8) while (sigue()) { gira(g); Thread.sleep(300) } }
+        var k = 0; while (sigue()) { val lado = k % 2 == 1; g = if (lado) (Math.PI / 2).toFloat() else if (k / 2 % 2 == 0) 0f else Math.PI.toFloat(); repeat(if (lado) 3 else 13) { if (!sigue()) return@thread; gira(g); x += kotlin.math.sin(g) * LARGO; y += kotlin.math.cos(g) * LARGO; paso(); Thread.sleep(280) }; if (k == 7 && modo == 3) { while (sigue() && arriba < 2.9f) { arriba += .1f; Thread.sleep(60) }; Thread.sleep(5000) }; if (++k > 8) while (sigue()) { gira(g); Thread.sleep(300) } }
     }
     fun senal(): Int = if (modo == 1) (-58 + 5 * kotlin.math.cos(g - 1.2f) + Math.random() * 2 - 1).toInt() else (-38 - 28 * kotlin.math.log10(sqrt((x - MX) * (x - MX) + (y - MY) * (y - MY) + 1f)) - arriba * 3 + Math.random() * 3 - 1.5).toInt()
 }

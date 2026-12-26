@@ -35,13 +35,13 @@ import kotlin.concurrent.thread
  * primero un número al azar que entra en la cuenta, así nadie puede repetir un mensaje viejo.
  */
 class Tubo(private val s: Socket, private val llave: ByteArray, private val servidor: Boolean) : AutoCloseable {
-    private val e = DataInputStream(s.getInputStream().buffered()); private val o = DataOutputStream(s.getOutputStream().buffered()); private var reto = ByteArray(0); private var n = 0
+    private val e = DataInputStream(s.getInputStream().buffered()); private val o = DataOutputStream(s.getOutputStream().buffered()); private var reto = ByteArray(0)
     fun presenta() { reto = ByteArray(16).also { AZAR.nextBytes(it) }; o.write(reto); o.flush() }
     fun espera() { reto = ByteArray(16).also { e.readFully(it) } }
-    private fun atado(mio: Boolean) = "WFDP1".toByteArray() + reto + byteArrayOf(if (servidor == mio) 1 else 2, n.toByte())
+    private fun atado(mio: Boolean) = "WFDP1".toByteArray() + reto + byteArrayOf(if (servidor == mio) 1 else 2, 0)
     fun manda(j: JSONObject) { val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(llave, "AES")); updateAAD(atado(true)) }; val x = ByteArrayOutputStream().also { b -> DeflaterOutputStream(b, Deflater(6)).use { it.write(j.toString().toByteArray()) } }.toByteArray(); val b = c.iv + c.doFinal(x); o.writeInt(b.size); o.write(b); o.flush() }
     fun recibe(): JSONObject { val k = e.readInt(); if (k !in 28..TOPE) throw java.io.IOException("tamaño"); val b = ByteArray(k).also { e.readFully(it) }; val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(llave, "AES"), GCMParameterSpec(128, b, 0, 12)); updateAAD(atado(false)) }
-        val x = InflaterInputStream(c.doFinal(b, 12, k - 12).inputStream()).use { i -> val r = ByteArrayOutputStream(); val q = ByteArray(16384); while (true) { val m = i.read(q); if (m < 0) break; r.write(q, 0, m); if (r.size() > TOPE * 4) throw java.io.IOException("muy grande") }; r.toByteArray() }; n++; return JSONObject(String(x)) }
+        val x = InflaterInputStream(c.doFinal(b, 12, k - 12).inputStream()).use { i -> val r = ByteArrayOutputStream(); val q = ByteArray(16384); while (true) { val m = i.read(q); if (m < 0) break; r.write(q, 0, m); if (r.size() > TOPE * 4) throw java.io.IOException("muy grande") }; r.toByteArray() }; return JSONObject(String(x)) }
     override fun close() { runCatching { s.close() } }
     companion object { const val TOPE = 6_000_000; val AZAR = SecureRandom() }
 }

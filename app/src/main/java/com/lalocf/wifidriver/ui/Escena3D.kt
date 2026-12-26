@@ -296,7 +296,7 @@ class Escena3D(val estado: Estado3D = Estado3D()) : Escena() {
         fun antenas(c: Mat4, n: Int, ancho: Float, y: Float, z: Float, k: Float) { for (i in 0 until n) { val x = if (n == 1) 0f else (i / (n - 1f) - .5f); val p = c.mover(x * ancho, y, z).girarZ(-x * 26 * G); l += Pieza(BISAGRA, p.girarX(90 * G).escalar(k), gris, 0f, .4f); l += Pieza(ANTENA, p.escalar(k, k * .95f, k), g?.puntas ?: oscuro(blanco, .8f), 0f, .4f); if (i == 0 || i == n - 1) ondas(p.mover(0f, 92f * k, 0f), x * .4f) } }
         when (modelo) {
             ModeloModem.PORTATIL -> {
-                if ((g?.antenas ?: 0) > 0) antenas(b, g!!.antenas!!, 40f, 50f, 0f, .5f)
+                if ((g?.antenas ?: 0) > 0) antenas(b, g!!.antenas!!, 40f, 48f, 0f, .34f)
                 l += Pieza(MODEM, b, g?.cuerpo ?: 0x20262A, 0f, .30f); l += Pieza(PANTALLA, b.mover(0f, 24f, 6.4f), HUECO, 0f, .12f)
                 // En la pantallita, las barras de señal y una luz que corre cuando hay datos
                 val barras = (1 + senal * 3.99f).toInt().coerceIn(1, 4); for (k in 0..3) l += Pieza(BARRITA, b.mover(-12f + k * 8f, 17f + k * 1.6f, 7.3f).escalar(1f, 3.4f + k * 3.2f, 1f), if (k < barras) VERDE else FILO, 0f, .4f, luz = if (k < barras) .9f else 0f)
@@ -310,7 +310,7 @@ class Escena3D(val estado: Estado3D = Estado3D()) : Escena() {
                 if (g?.antenas != null) antenas(c, g.antenas, 80f, 4f, -24f, .92f) else for (s in intArrayOf(-1, 1)) { val p = c.mover(s * 40f, 4f, -24f).girarZ(-s * 7 * G); l += Pieza(BISAGRA, p.girarX(90 * G), gris, 0f, .4f); l += Pieza(ANTENA, p.escalar(1f, .92f, 1f), g?.puntas ?: 0xC9D1CC, 0f, .38f); ondas(p.mover(0f, 90f, 0f), s * .2f) }
             }
             ModeloModem.REPETIDOR -> {
-                if ((g?.antenas ?: 0) > 0) antenas(b, g!!.antenas!!, 56f, 40f, 0f, .55f)
+                if ((g?.antenas ?: 0) > 0) antenas(b, g!!.antenas!!, 50f, 40f, 0f, .4f)
                 val c = b.mover(0f, -4f, 0f); l += Pieza(PLACA, c.mover(0f, -14f, -19f), 0x59635E, 0f, .55f); for (s in intArrayOf(-1, 1)) l += Pieza(PATA, c.mover(s * 6f, -14f, -13f), METAL, 1f, .3f)
                 l += Pieza(REPE, c.girarX(-.05f), blanco, 0f, .30f); val f = c.girarX(-.05f).mover(0f, -24f, 10.2f); val s = sin((fb + fs) * 6f) * .5f + .5f
                 l += Pieza(ANILLO, f.girarX(90 * G), VERDE, 0f, .3f, luz = .8f + 1.2f * s * hay + .6f * vuela); l += Pieza(CUADRO, f.mover(0f, 0f, 2f).escalar(27f), VERDE, alfa = (.18f + .3f * s * hay) * a, tipo = 2)
@@ -319,7 +319,7 @@ class Escena3D(val estado: Estado3D = Estado3D()) : Escena() {
                 ondas(c.mover(0f, 46f, 0f), 0f)
             }
             ModeloModem.TORRE -> {
-                if ((g?.antenas ?: 0) > 0) antenas(b, g!!.antenas!!, 30f, 58f, -10f, .5f)
+                if ((g?.antenas ?: 0) > 0) antenas(b, g!!.antenas!!, 26f, 56f, -10f, .34f)
                 val c = b.mover(0f, 4f, 0f); l += Pieza(TORRE, c, g?.cuerpo ?: 0xD9DFDB, 0f, .34f); l += Pieza(LOSA, c.mover(0f, -56f, 0f).escalar(.56f, .5f, 1.1f), gris, 0f, .4f)
                 for (k in 0..4) luz(c.mover(0f, 36f - k * 11f, 35.2f), k, 1.6f); for (k in 0..6) for (s in intArrayOf(-1, 1)) l += Pieza(CUBO, c.mover(s * 15f, 30f - k * 8f, -4f).escalar(.8f, 2f, 40f), g?.cuerpo?.let { oscuro(it, .6f) } ?: 0x8D9791, 0f, .6f); ondas(c.mover(0f, 50f, 0f), 0f)
             }
