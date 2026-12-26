@@ -95,11 +95,11 @@ class SeguridadPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Mi
 }
 
 // ------------------------------------------------------------------ Entrar a la red de una plaza o un hotel
-@SuppressLint("ViewConstructor", "SetJavaScriptEnabled")
-class PortalPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Entrar a esta red", casa::cerrar, ancha = true, tope = 4000) {
+@SuppressLint("ViewConstructor", "SetJavaScriptEnabled", "ClickableViewAccessibility")
+class PortalPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Entrar a esta red", casa::cerrar, tope = 4000) {
     private val web = WebView(c); private val aviso = c.texto("Abriendo la página de la red…", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER; setPadding(dp(16), dp(6), dp(16), dp(10)) }; private var viva = false; private var revisando = false
     init {
-        cuerpo.setPadding(0, 0, 0, 0); cuerpo.addView(aviso, medidas(TODO, JUSTO)); cuerpo.addView(web, medidas(TODO, 0, 1f)); web.setBackgroundColor(-1); web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; useWideViewPort = true; loadWithOverviewMode = true; builtInZoomControls = true; displayZoomControls = false; allowFileAccess = false; allowContentAccess = false }
+        cuerpo.setPadding(0, 0, 0, 0); cuerpo.addView(aviso, medidas(TODO, JUSTO)); val marco = android.widget.FrameLayout(c); marco.addView(web, android.widget.FrameLayout.LayoutParams(TODO, TODO)); cuerpo.addView(marco, medidas(TODO, c.resources.displayMetrics.heightPixels - dp(150))); web.setBackgroundColor(-1); web.setOnTouchListener { v, _ -> v.parent.requestDisallowInterceptTouchEvent(true); false }; web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; useWideViewPort = true; loadWithOverviewMode = true; builtInZoomControls = true; displayZoomControls = false; allowFileAccess = false; allowContentAccess = false }
         web.webViewClient = object : WebViewClient() {
             // Solo páginas: nada de abrir otras apps desde una red que no es tuya
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = r.url.scheme != "http" && r.url.scheme != "https"

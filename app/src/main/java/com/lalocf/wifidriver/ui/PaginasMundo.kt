@@ -38,8 +38,9 @@ class MundoPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Tus dato
     private val sigue = Runnable { lee() }
     private fun lee() { if (!viva) return; removeCallbacks(sigue); thread { val v = runCatching { Paises.ahora() }.getOrDefault(emptyList()); post { if (viva) { tratos = v; pinta(); postDelayed(sigue, 2000) } } } }
     private fun escoger(id: String?) { elegido = if (id == elegido) null else id; escena?.elegido = elegido; pinta() }
+    private var dicho = false
     private fun pinta() {
-        val v = tratos.take(24); val mas = v.firstOrNull()?.let { it.baja + it.sube }?.coerceAtLeast(1) ?: 1; if (elegido != null && v.none { it.pais.codigo == elegido }) { elegido = null; escena?.elegido = null }
+        val v = tratos.take(24); if (v.isNotEmpty() && !dicho) { dicho = true; Motor.anotar("datos por el mundo: ${v.joinToString { it.pais.codigo }}") }; val mas = v.firstOrNull()?.let { it.baja + it.sube }?.coerceAtLeast(1) ?: 1; if (elegido != null && v.none { it.pais.codigo == elegido }) { elegido = null; escena?.elegido = null }
         escena?.poner(v.map { t -> val x = t.baja + t.sube; val sube = x > (antes[t.pais.codigo] ?: 0L); antes[t.pais.codigo] = x; Pais3D(t.pais.codigo, t.pais.nombre, t.pais.lat, t.pais.lon, Math.pow(x.toDouble() / mas, .35).toFloat(), sube || t.hace < 4, if (t.sube > t.baja) Acento.otro else Acento.color) })
         nota.text = when { v.isEmpty() -> if (Motor.estado.fase == Fase.EN_LINEA) "Todavía no hay nada. Abre una página o un juego." else "Conecta el adaptador para ver a dónde van tus datos."; else -> if (v.size == 1) "Hablando con 1 país" else "Hablando con ${v.size} países" }
         lista.vaciar(); if (v.isEmpty()) return

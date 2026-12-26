@@ -231,6 +231,7 @@ def on_ip(p):
         if dst == bytes([10, 99, 0, 7]): CASA["ancho"] = 5; print("el router ofrece 40 MHz", flush=True)
         if dst == bytes([10, 99, 0, 8]): CASA["gemela"] = True; print("aparece una red gemela sin contraseña", flush=True)
         if dst == bytes([10, 99, 0, 9]): NET.portal = True; print("la red pide entrar en una pagina", flush=True)
+        if dst == bytes([10, 99, 0, 10]): NET.portal = False
         if dst == bytes([10, 99, 0, 1]): threading.Thread(target=flood).start(); return
         if dst == bytes([10, 99, 0, 2]): gtk[2] = os.urandom(16); state["step"] = 5; eapol(0x1382, bytes(32), gtk_kde(2), True); return
         if dst == bytes([10, 99, 0, 3]): disc(4); return
