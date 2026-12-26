@@ -229,6 +229,8 @@ def on_ip(p):
         if dst[:3] == bytes([10, 99, 1]): CASA["temp"] = dst[3]; print("temperatura", dst[3], flush=True)       # 10.99.1.N: el chip dice N grados
         if dst == bytes([10, 99, 0, 6]): CASA["ancho"] = 0; print("el router se baja a 20 MHz", flush=True)
         if dst == bytes([10, 99, 0, 7]): CASA["ancho"] = 5; print("el router ofrece 40 MHz", flush=True)
+        if dst == bytes([10, 99, 0, 8]): CASA["gemela"] = True; print("aparece una red gemela sin contraseña", flush=True)
+        if dst == bytes([10, 99, 0, 9]): NET.portal = True; print("la red pide entrar en una pagina", flush=True)
         if dst == bytes([10, 99, 0, 1]): threading.Thread(target=flood).start(); return
         if dst == bytes([10, 99, 0, 2]): gtk[2] = os.urandom(16); state["step"] = 5; eapol(0x1382, bytes(32), gtk_kde(2), True); return
         if dst == bytes([10, 99, 0, 3]): disc(4); return
@@ -275,7 +277,7 @@ def on_data_ap(b):
 def visitas():
     import cliente; m = {"mac": MAC, "ssid": red["ssid"], "abiertos": red["abiertos"]}
     def nuevo(i, clave, nombre, senal): c = cliente.Cliente(aire, need, m, bytes([0x5a, 0x11, 0x22, 0x33, 0x44, i]), clave, nombre, senal); c.dormido = c.mas = False; red["cli"].append(c); return c
-    time.sleep(.3); clave = os.environ.get("CLAVE", "clave del repetidor"); x = nuevo(9, "no es la clave", "malo", -80); need(not x.entra() and x.fuera, "echa a quien no sabe la clave")
+    time.sleep(.3); clave = open("/tmp/clave_rep").read().strip() if os.path.exists("/tmp/clave_rep") else "clave del repetidor"; x = nuevo(9, "no es la clave", "malo", -80); need(not x.entra() and x.fuera, "echa a quien no sabe la clave")
     a, b = nuevo(1, clave, "Tablet de Lalo", -45), nuevo(2, clave, "tele", -67)
     for c in (a, b): need(c.entra() and c.dhcp(), "entra " + c.nombre)
     need(a.ip != b.ip and a.ip[:3] == a.gw[:3], "direcciones distintas"); need(a.mac_de(a.gw) == MAC and a.ping(a.gw, MAC), "ping al repetidor"); need(a.mac_de(b.ip) == b.mac and a.ping(b.ip, b.mac), "los aparatos se ven entre ellos")
@@ -354,6 +356,7 @@ def do_scan():
         ie = bytes([0, len(nombre)]) + nombre + bytes([45, 26, 0, 0, 0, 255, 255]) + bytes(21) + bytes([61, 22, canal, {0: 0, 1: 5, 3: 7}[ancho]]) + bytes(20) + bytes([11, 5, 4, 0, carga, 0, 0]) + beacon(b"Casa Lalo")[1]
         f = b"\x80\0\0\0" + b"\xff" * 6 + bytes([0x9c, 0x9d, 0x7e, 0, 0, k]) * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, 0x11) + ie
         e2a("SCANU_RESULT_IND", struct.pack("<HHHBBBb", len(f), 0x80, 2407 + 5 * canal, 0, 0xff, 0, senal) + b"\0\0" + f)
+    if CASA.get("gemela"): f = b"\x80\0\0\0" + b"\xff" * 6 + bytes.fromhex("deadbe000001") * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, 1) + b"\0\x09Casa Lalo\1\4\x82\x84\x8b\x96"; e2a("SCANU_RESULT_IND", struct.pack("<HHHBBBb", len(f), 0x80, 2462, 0, 0xff, 0, -70) + b"\0\0" + f)
     e2a("SCANU_START_CFM", b"\0\0\3")
 def do_assoc():
     time.sleep(.05); open_ = state["pass"] is None

@@ -127,7 +127,7 @@ object Vigilante {
         val mia = v.firstOrNull { it.bssid == punto }; if (mia?.abierta == true) return emptyList()
         return v.distinctBy { it.bssid }.filter { x -> x.bssid != punto && x.bssid.isNotEmpty() && (x.abierta && x.bssid !in mios || x.bssid !in mios && !hermano(x.bssid, punto) && mios.none { hermano(it, x.bssid) }) }
     }
-    @Suppress("DEPRECATION") private fun delTelefono(c: Context, red: String): List<Visto> = runCatching { c.getSystemService(WifiManager::class.java).scanResults.filter { it.SSID == red }.map { Visto(it.BSSID, !Regex("WPA|RSN|SAE|WEP|EAP").containsMatchIn(it.capabilities), it.level, canalDe(it.frequency)) } }.getOrDefault(emptyList())
+    @Suppress("DEPRECATION") private fun delTelefono(c: Context, red: String): List<Visto> = if (c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) emptyList() else runCatching { c.getSystemService(WifiManager::class.java).scanResults.filter { it.SSID == red }.map { Visto(it.BSSID, !Regex("WPA|RSN|SAE|WEP|EAP").containsMatchIn(it.capabilities), it.level, canalDe(it.frequency)) } }.getOrDefault(emptyList())
     private val FIJOS = listOf("one.one.one.one" to setOf("1.1.1.1", "1.0.0.1"), "dns.google" to setOf("8.8.8.8", "8.8.4.4"), "dns.quad9.net" to setOf("9.9.9.9", "149.112.112.112"))
 }
 

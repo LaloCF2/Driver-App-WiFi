@@ -176,6 +176,47 @@ def nuevas9():
     s("Que agarre lo mejor", 2.5); foto("146-auto"); bajar(); foto("146b-auto"); atras()
     s("Batería y señal del módem", 6); foto("147-datos-modem"); tocar("Abrir su página aquí"); time.sleep(5); foto("147b-pagina"); atras()
     s("Reposo", 6); foto("148-reposo"); atras(); s("Tráfico por app"); foto("149-trafico"); revisar(ver("Casa Lalo, con el adaptador", 8), "el tráfico dice de qué internet es lo que se pone"); inicio(); viva()
+def nuevas10():
+    """Lo de la 1.0.0. Con el adaptador en Casa Lalo"""
+    s = lambda t, n=1.5: (directo(t), time.sleep(n))
+    inicio(); tocar("Herramientas"); time.sleep(1); subir(); foto("200-herramientas"); bajar_a("Señal y lugar, 8 opciones"); time.sleep(.8); foto("200b-grupo"); revisar("Frío o caliente" in pantalla(), "los grupos de Herramientas se abren"); bajar_a("Señal y lugar, 8 opciones")
+    # un día completo para la calificación y la ciudad
+    z = int(time.time()); hoy = z - z % 86400; random.seed(4); l = []
+    for d in range(6, -1, -1):
+        for m in range(0, 1440, 2):
+            t = hoy - d * 86400 + m * 60; h = m / 60
+            if t > z - 60 or random.random() < (.75 if h < 7 else .15): continue
+            v = random.uniform(1, 9) * (1.6 if h > 17 else 1); l.append(f"{t * 1000},{v:.2f},{v / 3:.2f},0.60,{random.choice([28, 35, 44, 60, 95 if h > 19 else 40])},{-58 - (d % 3) * 8},6,20,72,48,{int(h * 3600) + 60},0,Casa Lalo")
+    sh(f"run-as {APP} cp files/caja.csv files/caja.antes"); open("/tmp/caja.csv", "w").write("\n".join(l) + "\n"); adb("push", "/tmp/caja.csv", "/data/local/tmp/caja.csv"); sh("chmod 644 /data/local/tmp/caja.csv"); sh(f"run-as {APP} cp /data/local/tmp/caja.csv files/caja.csv")
+    s("Calificación del día", 3); foto("201-nota"); revisar(re.search(r'(Hoy|Ayer): [\d.]+ de 10', pantalla()) is not None, "califica el día"); atras()
+    s("Tu día en 3D", 5); foto("202-ciudad"); revisar("Toca un edificio" in pantalla(), "arma la ciudad del día"); sh("input tap 540 760"); time.sleep(2); foto("202b-ciudad"); tocar("Día anterior"); time.sleep(3); foto("202c-ayer"); atras(); sh(f"run-as {APP} cp files/caja.antes files/caja.csv")
+    chrome("http://example.com/?mundo"); chrome("http://info.cern.ch", "CERN", 12); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1)
+    s("Tus datos por el mundo", 9); foto("203-mundo"); revisar("Hablando con" in pantalla(), "dice con qué países se está hablando"); bajar(); time.sleep(1); foto("203b-mundo"); atras()
+    s("Tu módem a tu gusto", 3); foto("204-gusto"); tocar("Cuerpo, color 7"); tocar("Luces y ondas, color 5"); bajar(); tocar("4"); time.sleep(.6); subir(); time.sleep(1); foto("204b-gusto"); atras(); inicio(); tocar("Dibujo en 3D"); time.sleep(4); foto("204c-inicio"); tocar("Dibujo plano")
+    s("¿Mi red es la de siempre?", 3); revisar(ver("es la de siempre", 45), "conoce la red de siempre"); foto("205-segura"); sh("ping -c 1 -W 1 10.99.0.8"); inicio(); tocar("Canales"); time.sleep(7); s("¿Mi red es la de siempre?", 1); tocar("Revisar ahora"); revisar(ver("Hay una red falsa con tu nombre", 40), "descubre una red gemela"); time.sleep(.5); foto("205b-gemela"); atras()
+    s("Ver la señal", 5); foto("206-camara"); atras(); s("Entrar con QR", 4); foto("206b-qr"); atras(); s("¿Hay metal estorbando?", 2); foto("206c-metal"); atras(); viva()
+    sh(f"am start -n {APP}/.MainActivity --es herramienta '¿Dónde pongo el módem?' --ei falso 3"); time.sleep(2); foto("207-pisos"); tocar("Opciones del mapa"); time.sleep(.6); foto("207b-opciones"); tocar("Empezar otro mapa"); time.sleep(.8); tocar("Empezar a caminar"); time.sleep(14); foto("207c-pisos"); revisar(ver("Piso 1", 25), "nota solo que se subió un piso"); time.sleep(14); foto("207d-pisos"); tocar("Terminar"); time.sleep(3); foto("207e-pisos"); tocar("Planta baja"); time.sleep(2); foto("207f-abajo"); bajar(); tocar("Mis mapas"); time.sleep(1); foto("207g-mapas"); atras(); atras()
+    # el otro aparato
+    import pareja; adb("forward", "tcp:47815", "tcp:47815"); s("Mi otro aparato", 1.5); foto("208-pareja"); tocar("Mostrar mi código"); time.sleep(2.5); foto("208b-codigo"); m = re.search(r'content-desc="Código ([a-z0-9 ]+)"', pantalla()); r = {}
+    try:
+        k = pareja.llave(m.group(1).replace(" ", "")); r = pareja.pide(k, {"q": "enlace", "n": "Tablet de prueba"}, 2); import base64; k = base64.b64decode(r["l"])
+        revisar(len(k) == 32, "enlaza otro aparato con el código"); e = pareja.pide(k, {"q": "estado"}); di(f"  estado: {e}"); revisar(e["red"] == "Casa Lalo" and e["fase"] == "EN_LINEA", "el otro ve cómo va este")
+        pareja.pide(k, {"q": "orden", "h": "perfil", "x": 1}); time.sleep(1); revisar(pareja.pide(k, {"q": "estado"})["perfil"] == 1, "y lo maneja"); pareja.pide(k, {"q": "orden", "h": "perfil", "x": 0})
+        d = pareja.pide(k, {"q": "junta", "d": {"claves": [{"r": "Red de la tablet".encode().hex(), "c": "clave de allá", "t": 5}], "conocidos": {"n_0a0b0c0d0e78": "Impresora"}, "ordenes": "[]", "ajustes": {}, "mapas": []}}); revisar("1 contraseña" in d["r"] and any(bytes.fromhex(x["r"]) == b"Casa Lalo" and x["c"] == "secreto123" for x in d["d"]["claves"]) and d["d"]["mapas"], f"los dos quedan iguales ({d['r']})")
+        for q, n in ((lambda: pareja.pide(os.urandom(32), {"q": "estado"}), "sin la llave"), (lambda: pareja.pide(k, {"q": "estado"}, reto_falso=True), "con un mensaje repetido")):
+            try: q(); ok = False
+            except Exception: ok = True
+            revisar(ok, f"no contesta {n}")
+    except Exception as x: revisar(False, f"habla con el otro aparato: {x!r}")
+    time.sleep(1); foto("208c-enlazados"); atras(); s("Redes guardadas"); revisar("Red de la tablet" in pantalla(), "llegó la contraseña del otro"); atras(); viva()
+    # repetidor
+    s("Repetidor", 3); foto("209-repetidor"); bajar(); p = pantalla(); m = re.search(r'text="Contraseña".*?text="([a-z0-9]{10})"', p, re.S); open("/tmp/clave_rep", "w").write(m.group(1) if m else ""); foto("209b-red"); subir(); tocar("Prender mi red"); revisar(ver("2 aparatos conectados", 40), "el repetidor recibe aparatos"); time.sleep(2); foto("209c-repartiendo"); bajar(); foto("209d-quien"); atras()
+    s("Radar", 8); foto("210-radar"); time.sleep(6); foto("210b-radar"); tocar("Opciones del radar"); time.sleep(.8); foto("210c-opciones"); tocar("Listo"); atras(); inicio(); foto("210d-inicio"); viva()
+    t = open("capturas/simulador.txt").read(); revisar("visita: pagina de" in t and "una pagina completa" not in t, "una visita navega por el repetidor"); s("Repetidor", 1); tocar("Apagar mi red"); time.sleep(2); inicio()
+    if not ver("Conectado a Casa Lalo", 25): bajar_a("Casa Lalo"); time.sleep(.8); tocar("Conectar"); revisar(ver("Conectado a Casa Lalo", 25), "y al apagarlo regresa a su red")
+    s("¿Qué internet uso?", 1.5); foto("211-fuente"); tocar("Datos móviles"); revisar(ver("Lo escogiste tú", 25), "cambia a los datos móviles"); foto("211b-datos"); r = sh("echo | nc -w 6 example.com 80; echo $?"); revisar(r.strip().endswith("0"), "y navega por ellos"); tocar("Wi-Fi del adaptador"); time.sleep(2); atras()
+    # red de plaza
+    sh("ping -c 1 -W 1 10.99.0.9"); inicio(); tocar("Desconectar"); ver("Adaptador listo", 15); bajar_a("Casa Lalo"); time.sleep(.8); tocar("Conectar"); subir(); revisar(ver("Entrar a esta red", 40), "nota que la red pide entrar en una página"); foto("212-portal"); tocar("Entrar a esta red"); time.sleep(6); foto("212b-portal"); sh("input tap 540 620"); revisar(ver("Internet funcionando", 40), "entra por su página y ya hay internet"); foto("212c-listo"); viva()
 def nuevas8():
     """Lo de la 0.8.0"""
     tocar("Dibujo en 3D"); time.sleep(5); foto("110-duo"); sh("input swipe 300 560 520 580 300"); time.sleep(.3); foto("110b-duo")
@@ -220,7 +261,7 @@ def nuevas():
     r = sh("ip addr show tun0"); revisar("inet6 2001:db8:50" in r or "IPv6" in sh(f"run-as {APP} cat shared_prefs/cerebro.xml"), "toma la IPv6 del router")
     r = sh("ping -c 1 -W 4 example.com"); revisar("bytes from" in r, "resuelve nombres por el adaptador")
     tocar("Perfil Jugar"); revisar(ver("Tus juegos van primero", 5), "cambia de perfil"); time.sleep(.5); foto("90-perfil"); tocar("Perfil Normal")
-    herramienta("Radar"); revisar(ver("equipos en tu red ·", 40), "el radar encuentra equipos y vecinos"); time.sleep(12); foto("91-radar"); sh("input swipe 300 700 620 760 350"); time.sleep(.6); foto("91b-radar"); atras()
+    herramienta("Radar"); revisar(ver("en tu red ·", 40), "el radar encuentra equipos y vecinos"); time.sleep(12); foto("91-radar"); sh("input swipe 300 700 620 760 350"); time.sleep(.6); foto("91b-radar"); atras()
     ancho()
     herramienta("Mapa de señal"); punto("Plano de tu casa", .3, .4); tocar("Sala"); time.sleep(2); foto("94-midiendo"); revisar(ver("Sala: -48 dBm", 15), "mide un cuarto"); punto("Plano de tu casa", .75, .75); tocar("Cocina"); ver("Cocina: -48 dBm", 15); time.sleep(.5); foto("94b-mapa"); atras()
     herramienta("Modo juego"); time.sleep(1.5); foto("95-juego"); atras()
@@ -282,13 +323,13 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    ancho(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); sim.kill(); time.sleep(8)
+    ancho(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); solo_adaptador()
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas10(); solo_adaptador()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")

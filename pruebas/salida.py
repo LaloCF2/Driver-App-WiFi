@@ -12,7 +12,7 @@ def suma(b):
     return ~s & 0xffff
 
 class Salida:
-    def __init__(self, mandar): self.mandar = mandar; self.udp = {}; self.tcp = {}; self.l = threading.Lock()
+    def __init__(self, mandar): self.mandar = mandar; self.udp = {}; self.tcp = {}; self.l = threading.Lock(); self.portal = False
     def entra(self, src, dst, proto, b):
         if proto == 17: self.en_udp(src, dst, b)
         elif proto == 6: self.en_tcp(src, dst, b)
@@ -64,7 +64,11 @@ class Tcp:
                 self.manda(self.sig, 0x10)
             self.cv.notify_all()
     def corre(self):
-        try: self.sk = socket.create_connection(("127.0.0.1" if self.k[1] == bytes([10, 99, 2, 2]) else socket.inet_ntoa(self.k[1]), self.k[2]), 8)        # 10.99.2.2 es esta computadora
+        d = (self.k[1], self.k[2])
+        if self.s.portal:      # como en una plaza: lo de http lleva a su pagina y lo demas no pasa
+            if d[1] != 80: self.manda(0, 0x14); self.s.tcp.pop(self.k, None); return
+            d = (bytes([10, 99, 2, 2]), puerta(self.s))
+        try: self.sk = socket.create_connection(("127.0.0.1" if d[0] == bytes([10, 99, 2, 2]) else socket.inet_ntoa(d[0]), d[1]), 8)        # 10.99.2.2 es esta computadora
         except OSError: self.manda(0, 0x14); self.s.tcp.pop(self.k, None); return
         for _ in range(6):
             self.manda(0, 0x12, op=struct.pack(">BBHBBBB", 2, 4, PASO, 1, 3, 3, 0)); 
@@ -106,3 +110,17 @@ class Tcp:
                 with self.cv: self.buf += d; self.cv.notify_all()
         except (OSError, ValueError): pass
         with self.cv: self.fin = True; self.cv.notify_all()
+
+PUERTA = []
+def puerta(s):
+    """La pagina de una red publica: hasta tocar Entrar, todo lleva ahi"""
+    if PUERTA: return PUERTA[0]
+    import http.server
+    class P(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            if self.path == "/entrar": s.portal = False; b = b"<h1>Listo</h1>"; self.send_response(200)
+            elif self.path == "/hola": b = b"<meta name=viewport content='width=device-width'><h1>Plaza de prueba</h1><a href=/entrar style='display:block;padding:80px;font-size:40px;background:#cde'>Entrar</a>"; self.send_response(200)
+            else: b = b""; self.send_response(302); self.send_header("Location", "http://192.168.50.1/hola")
+            self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(b))); self.send_header("Connection", "close"); self.end_headers(); self.wfile.write(b)
+    h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), P); threading.Thread(target=h.serve_forever, daemon=True).start(); PUERTA.append(h.server_port); return h.server_port
