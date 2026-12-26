@@ -140,7 +140,7 @@ def chrome(u, espera="Example Domain", s=20):
 def reglas_sin_adaptador():
     """Una app frenada o sin internet con el Wi-Fi del propio teléfono, y que al cambiar de red cambie lo que tiene puesto"""
     for _ in range(20):      # que arranque con Wi-Fi, no con datos
-        if "wlan0" in sh("ip route get 8.8.8.8"): break
+        if "wlan0" in sh("ip route get 8.8.8.8") and re.search(r"NetworkAgentInfo[^\n]*WIFI[^\n]*IS_VALIDATED", sh("dumpsys connectivity")): break
         time.sleep(3)
     revisar(chrome("http://example.com/?a"), "Chrome navega antes de ponerle nada"); sh(f"am start -n {APP}/.MainActivity"); time.sleep(1); directo("Tráfico por app"); time.sleep(1); foto("131-reglas"); red = re.search(r'text="([^"]+), sin el adaptador"', pantalla()); di(f"  red: {red and red.group(1)}"); revisar(bool(red), "reconoce el internet del teléfono")
     bajar_a("Escoger otra app"); time.sleep(3); bajar_a("Chrome"); time.sleep(.8); tocar("Sin internet"); time.sleep(1)
@@ -339,7 +339,7 @@ r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también 
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")
-herramienta("Bloqueo de anuncios"); revisar(ver("pagead2.googlesyndication.com", 12), "la página de anuncios dice qué bloqueó"); time.sleep(1); foto("70-anuncios"); tocar("pagead2.googlesyndication.com"); time.sleep(.8); foto("71-permitir"); tocar("Permitir"); time.sleep(.6); bajar(); foto("72-anuncios-abajo"); atras(); time.sleep(31)
+herramienta("Bloqueo de anuncios"); time.sleep(1); foto("70a-anuncios"); bajar(); revisar(ver("pagead2.googlesyndication.com", 12), "la página de anuncios dice qué bloqueó"); time.sleep(1); foto("70-anuncios"); tocar("pagead2.googlesyndication.com"); time.sleep(.8); foto("71-permitir"); tocar("Permitir"); time.sleep(.6); bajar(); foto("72-anuncios-abajo"); atras(); time.sleep(31)
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); revisar("0.0.0.0" not in r, "y al permitirlo ya no lo bloquea")
 subprocess.Popen(["adb", "shell", "for i in 1 2 3 4 5 6; do nc -w 3 93.184.216.34 80 </dev/null; done"]); herramienta("Tráfico por app"); revisar(ver("Quién lo está usando", 8) and ver("WiFi Driver", 12), "el tráfico dice de quién es"); time.sleep(1); foto("73-trafico"); tocar("Cortar descargas pesadas"); time.sleep(.5); bajar(); tocar("Escoger otra app"); time.sleep(2.5); foto("74-escoger-app"); tocar("Chrome"); time.sleep(.8); tocar("Sin internet"); time.sleep(.8); foto("75-regla"); tocar("Listo"); revisar(ver("Sin internet", 5), "deja una app sin internet"); atras(); atras()
 herramienta("Ping en vivo"); time.sleep(3); time.sleep(12); foto("30-ping"); revisar("Perdido" not in pantalla() or "0 de" in pantalla(), "el ping al router no pierde paquetes"); atras()

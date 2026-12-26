@@ -210,7 +210,11 @@ object Motor {
     @Suppress("unused") private fun onOwner(proto: Int, ip: ByteArray, puerto: Int, otraIp: ByteArray, otroPuerto: Int) = Filtro.dueno(proto, ip, puerto, otraIp, otroPuerto)
     /** Lo pone [Suma]: saca el socket de la VPN y lo amarra al internet del teléfono. */
     @Volatile var preparaSocket: ((Int) -> Boolean)? = null
-    @Suppress("unused") private fun onSocket(fd: Int) = preparaSocket?.invoke(fd) ?: RedTelefono.prepara(fd)
+    @Suppress("unused") private fun onSocket(fd: Int): Boolean {
+        // El repetidor y el respaldo escogen su internet; si no están, manda la suma
+        if (Repetidor.pedido || Relevo.encendido) return RedTelefono.prepara(fd)
+        return preparaSocket?.invoke(fd) ?: RedTelefono.prepara(fd)
+    }
     @Suppress("unused") private fun onIp6(ip: ByteArray, prefijo: Int, dns: ByteArray, mtu: Int) {
         val n = if (prefijo == 0) null else Ip6(java.net.InetAddress.getByAddress(ip), prefijo, (0 until dns.size / 16).map { java.net.InetAddress.getByAddress(dns.copyOfRange(it * 16, it * 16 + 16)) }, mtu)
         enPrincipal { if (n?.igual(estado.ip6) != true && !(n == null && estado.ip6 == null)) { estado.ip6 = n; alCambiarRed6?.invoke(); avisar() } }
