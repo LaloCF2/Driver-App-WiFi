@@ -31,7 +31,7 @@ static int64_t *app(int uid) { static int64_t v[256 * FILTRO_CAMPOS]; int k = fi
 static char *archivo(const char *n, size_t *l) { FILE *f = fopen(n, "rb"); if (!f) return NULL; fseek(f, 0, SEEK_END); *l = (size_t)ftell(f); rewind(f); char *b = malloc(*l + 1); *l = fread(b, 1, *l, f); b[*l] = 0; fclose(f); return b; }
 
 int main(int argc, char **argv) {
-    struct filtro_opts o = {true, true, false, 2000, 40000}; filtro_iniciar(dueno); filtro_opciones(&o);
+    struct filtro_opts o = {true, true, false, false, 2000, 40000}; filtro_iniciar(dueno); filtro_opciones(&o);
     static const char l[] = "# nota\n0.0.0.0 0.0.0.0\n127.0.0.1 localhost\n0.0.0.0 ads.ejemplo.com # x\r\n||rastreo.net^\n||otra.net^$third-party\n/regla[0-9]/\nDoble.Com\ndoble.com\n0.0.0.0 a..b\n\nsinpunto\nfinal.mx";
     CHECK(filtro_lista(0, l, sizeof l - 1) == 5, "lee la lista en sus tres formatos");
     CHECK(bloquea("ads.ejemplo.com") && ipv4_ok() && r16(r + 20) == 53 && r16(r + 22) == 5353 && r[28] == 0x12 && r[30] == 0x81 && r[31] == 0x80 && r[35] == 1 && !r[39], "contesta el anuncio con una direccion vacia");
@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
     CHECK(!sale(pregunta("rastreo.net", 28)) && ipv4_ok() && r[35] == 1 && r16(r + rn - 18) == 16, "contesta IPv6 vacio"); CHECK(!sale(pregunta("rastreo.net", 65)) && ipv4_ok() && !r[35], "y a los demas tipos, sin datos");
     CHECK(bloquea("use-application-dns.net") && (r[31] & 15) == 3 && bloquea("chrome.cloudflare-dns.com"), "Firefox y Chrome regresan al DNS normal");
     filtro_excepciones("ads.ejemplo.com\n", "molesto.com\n"); CHECK(!bloquea("ads.ejemplo.com") && !bloquea("z.ads.ejemplo.com") && bloquea("www.molesto.com"), "lo que permite o bloquea la persona gana");
-    { int64_t v[4]; filtro_cuentas(v); char b[4000]; filtro_bloqueados(b, sizeof b); CHECK(v[1] == 7 && v[2] == 5 && !strncmp(b, "www.molesto.com|1|0|4\n", 22) && strstr(b, "rastreo.net|2|") && !strstr(b, "cloudflare"), "lleva la cuenta y los nombres"); filtro_bloqueados(b, 30); CHECK(strlen(b) == 22, "no se pasa del espacio"); }
+    { int64_t v[4]; filtro_cuentas(v); char b[4000]; filtro_bloqueados(b, sizeof b); CHECK(v[1] == 7 && v[2] == 5 && !strncmp(b, "www.molesto.com|1|0|5\n", 22) && strstr(b, "rastreo.net|2|") && !strstr(b, "cloudflare"), "lleva la cuenta y los nombres"); filtro_bloqueados(b, 30); CHECK(strlen(b) == 22, "no se pasa del espacio"); }
     o.anuncios = false; filtro_opciones(&o); CHECK(sale(pregunta("doble.com", 1)), "apagado no toca nada"); CHECK(sale(ip(6, "192.168.50.23", "1.1.1.1", 41000, 853, 0)), "ni el DNS cifrado"); o.anuncios = true; filtro_opciones(&o);
 
     size_t n = ip(6, "192.168.50.23", "1.1.1.1", 41000, 853, 0); CHECK(!sale(n) && rn == 40 && ipv4_ok() && r[33] == 0x14 && r[27] == 200 && r[31] == 100 && suma(6 + 20, r + 12, 28) == 0xffff, "cierra el DNS cifrado con un RST valido");
@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
     /* A donde se conecta cada app */
     { size_t k = pregunta("www.pagina.mx", 1); uint8_t d[600]; memcpy(d, p, k); uint8_t *q = d + 28; memcpy(d + 12, p + 16, 4); memcpy(d + 16, p + 12, 4); w16(d + 20, 53); w16(d + 22, 5353); q[2] = 0x81; q[3] = 0x80; q[7] = 2; q[11] = 0; size_t f = 28 + 12 + 15 + 4;
       static const uint8_t rr[] = {0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 9, 0, 6, 3, 'c', 'd', 'n', 0xc0, 16, 0xc0, 43, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 20, 0, 0, 44}; memcpy(d + f, rr, sizeof rr); f += sizeof rr; w16(d + 2, (unsigned)f); w16(d + 24, (unsigned)(f - 20)); filtro_entra(d, f);
-      n = ip(6, "192.168.50.23", "20.0.0.44", 46000, 443, 100); sale(n); n = ip(6, "20.0.0.44", "192.168.50.23", 443, 46000, 1000); filtro_entra(p, n); char b[2000]; filtro_destinos(46000, b, sizeof b); printf("  %s", b); CHECK(!strcmp(b, "www.pagina.mx|140|1040|0|0\n"), "dice a donde se conecta cada app, por su nombre"); }
+      n = ip(6, "192.168.50.23", "20.0.0.44", 46000, 443, 100); sale(n); n = ip(6, "20.0.0.44", "192.168.50.23", 443, 46000, 1000); filtro_entra(p, n); char b[2000]; filtro_destinos(46000, b, sizeof b); printf("  %s", b); { char q[4000]; filtro_mundo(q, sizeof q); CHECK(strstr(q, "20.0.0.44|46000|140|1040|0|www.pagina.mx\n") != NULL, "y en que direccion esta cada uno"); } CHECK(!strcmp(b, "www.pagina.mx|140|1040|0|0\n"), "dice a donde se conecta cada app, por su nombre"); }
     /* Mientras se juega, lo demas comparte un tope */
     { int j[] = {47000}; filtro_juego(j, 1, 2000); int64_t otros = 0, juego = 0; ip(17, "192.168.50.23", "20.0.0.7", 47000, 9000, 100); sale(128); ip(6, "192.168.50.23", "20.0.0.8", 48000, 443, 0); sale(40); ip(6, "192.168.50.23", "20.0.0.8", 49000, 443, 0); sale(40);
       for (int i = 0; i < 700; i++) { n = ip(17, "20.0.0.7", "192.168.50.23", 9000, 47000, 1000); if (filtro_entra(p, n)) juego++; for (int k = 0; k < 2; k++) { n = ip(6, "20.0.0.8", "192.168.50.23", 443, k ? 48000 : 49000, 1400); if (filtro_entra(p, n)) otros += (int64_t)n; } usleep(1900); }

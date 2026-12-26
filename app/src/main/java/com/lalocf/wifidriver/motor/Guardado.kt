@@ -29,6 +29,11 @@ class Guardado(c: Context) {
         get() = p.getBoolean("consejo", false)
         set(v) = p.edit().putBoolean("consejo", v).apply()
 
+    /** Otras claves de la app, con el mismo cifrado. */
+    fun secreto(k: String, v: String) { runCatching { val c = Cipher.getInstance(MODO).apply { init(Cipher.ENCRYPT_MODE, llave()) }; p.edit().putString("x_$k", Base64.encodeToString(c.iv + c.doFinal(v.toByteArray()), Base64.NO_WRAP)).commit() } }
+    fun secreto(k: String): String? = p.getString("x_$k", null)?.let { s -> runCatching { val b = Base64.decode(s, Base64.NO_WRAP); String(Cipher.getInstance(MODO).apply { init(Cipher.DECRYPT_MODE, llave(), GCMParameterSpec(128, b, 0, 12)) }.doFinal(b, 12, b.size - 12)) }.getOrNull() }
+    fun borraSecreto(k: String) = p.edit().remove("x_$k").apply()
+
     private fun llave(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
@@ -38,8 +43,11 @@ class Guardado(c: Context) {
         }.generateKey()
     }
 
-    fun poner(clave: String, contrasena: String) {
-        runCatching {
+    /** Cuándo se guardó y cuándo se borró, para que el otro aparato no reviva una vieja. */
+    fun cuando(clave: String) = p.getLong("t_$clave", 0); fun borrada(clave: String) = p.getLong("b_$clave", 0)
+    fun poner(clave: String, contrasena: String, t: Long = System.currentTimeMillis()) {
+        if (sacar(clave) == contrasena) return
+        p.edit().putLong("t_$clave", t).remove("b_$clave").apply(); runCatching {
             val c = Cipher.getInstance(MODO).apply { init(Cipher.ENCRYPT_MODE, llave()) }
             val todo = c.iv + c.doFinal(contrasena.toByteArray())
             p.edit().putString("r_$clave", Base64.encodeToString(todo, Base64.NO_WRAP)).apply()
@@ -59,7 +67,7 @@ class Guardado(c: Context) {
     fun todas(): List<Pair<String, String>> = p.all.keys.filter { it.startsWith("r_") }.map { it.substring(2) }.sorted().mapNotNull { k -> sacar(k)?.let { k to it } }
 
     fun olvidar(clave: String) {
-        p.edit().remove("r_$clave").apply()
+        p.edit().remove("r_$clave").remove("t_$clave").putLong("b_$clave", System.currentTimeMillis()).apply()
         if (ultima == clave) ultima = null
     }
 

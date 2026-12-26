@@ -25,6 +25,14 @@ int suma_ventana(void);
 void suma_todo(bool si);
 /* Paquete de una app. escogida: la persona dejo que esta app use los dos. uid: de quien es, SUMA_NADIE si no se acelera. true: ya se atendio aqui.
  * tomada: es una conexion nueva que se acelero */
+/* Aparatos conectados al repetidor: todo lo suyo sale por el telefono y regresa por f. Lo que le preguntan de nombres a la direccion "de" va al DNS de suma_dns */
+void suma_reparte(void (*f)(const uint8_t *p, size_t n), uint32_t de);
+bool suma_ajeno(const uint8_t *p, size_t n);
+void suma_dns(uint32_t a);
+/* El adaptador sigue conectado pero su red no tiene internet: lo de afuera sale por el telefono; la red de la casa sigue por el adaptador.
+ * A SUMA_EXENTA siempre se va por el adaptador, para notar cuando regresa */
+#define SUMA_EXENTA "149.112.112.11"
+void suma_respaldo(bool si);
 enum { SUMA_NADIE = -2 };
 bool suma_sale(const uint8_t *p, size_t n, bool escogida, int uid, bool *tomada);
 bool suma_udp(const uint8_t *p, size_t n);              /* solo con suma_todo */

@@ -31,7 +31,7 @@ class Red(val ssid: ByteArray, val senal: Int, val frecuencia: Int, val segurida
 fun canalDe(mhz: Int) = when { mhz == 2484 -> 14; mhz in 2400..2483 -> (mhz - 2407) / 5; mhz >= 5000 -> (mhz - 5000) / 5; else -> 0 }
 
 /** Mismos números que `drv_state` en drv.h, más los que solo existen en la app. */
-enum class Fase { APAGADO, CARGANDO, LISTO, BUSCANDO, CONECTANDO, VERIFICANDO, PIDIENDO_IP, EN_LINEA, PERDIDO, SIN_ADAPTADOR, CAMBIANDO_MODO, SIN_PERMISO, RECUPERANDO }
+enum class Fase { APAGADO, CARGANDO, LISTO, BUSCANDO, CONECTANDO, VERIFICANDO, PIDIENDO_IP, EN_LINEA, PERDIDO, REPARTE, SIN_ADAPTADOR, CAMBIANDO_MODO, SIN_PERMISO, RECUPERANDO }
 
 class Ip(val direccion: Int, val prefijo: Int, val puerta: Int, val dns1: Int, val dns2: Int, val mtu: Int) {
     fun igual(o: Ip?) = o != null && direccion == o.direccion && prefijo == o.prefijo && puerta == o.puerta && dns1 == o.dns1 && mtu == o.mtu
@@ -170,8 +170,8 @@ object Motor {
 
     @Suppress("unused") private fun onState(st: Int, codigo: Int, detalle: String) = enPrincipal {
         val f = Fase.entries.getOrElse(st) { Fase.APAGADO }
-        estado.fase = f; estado.codigo = codigo; estado.detalle = detalle
-        if (f == Fase.LISTO || f == Fase.APAGADO) { estado.ip = null; estado.ip6 = null; estado.internet = null; alCambiarRed?.invoke(null) }
+        estado.fase = f; estado.codigo = codigo; estado.detalle = detalle; Repetidor.fase(f)
+        if (f == Fase.LISTO || f == Fase.APAGADO || f == Fase.REPARTE) { estado.ip = null; estado.ip6 = null; estado.internet = null; alCambiarRed?.invoke(null) }
         if (f == Fase.APAGADO) { estado.redes = emptyList(); alApagarse?.invoke() }
         avisar()
     }
@@ -210,14 +210,14 @@ object Motor {
     @Suppress("unused") private fun onOwner(proto: Int, ip: ByteArray, puerto: Int, otraIp: ByteArray, otroPuerto: Int) = Filtro.dueno(proto, ip, puerto, otraIp, otroPuerto)
     /** Lo pone [Suma]: saca el socket de la VPN y lo amarra al internet del teléfono. */
     @Volatile var preparaSocket: ((Int) -> Boolean)? = null
-    @Suppress("unused") private fun onSocket(fd: Int) = preparaSocket?.invoke(fd) ?: false
+    @Suppress("unused") private fun onSocket(fd: Int) = preparaSocket?.invoke(fd) ?: RedTelefono.prepara(fd)
     @Suppress("unused") private fun onIp6(ip: ByteArray, prefijo: Int, dns: ByteArray, mtu: Int) {
         val n = if (prefijo == 0) null else Ip6(java.net.InetAddress.getByAddress(ip), prefijo, (0 until dns.size / 16).map { java.net.InetAddress.getByAddress(dns.copyOfRange(it * 16, it * 16 + 16)) }, mtu)
         enPrincipal { if (n?.igual(estado.ip6) != true && !(n == null && estado.ip6 == null)) { estado.ip6 = n; alCambiarRed6?.invoke(); avisar() } }
     }
 
     // ---- filtro ----
-    fun filtro(anuncios: Boolean, dnsVisible: Boolean, sinQuic: Boolean, topeKbps: Int, uid: Int) = nativeFilter(anuncios, dnsVisible, sinQuic, topeKbps, uid)
+    fun filtro(anuncios: Boolean, dnsVisible: Boolean, sinQuic: Boolean, sinBasura: Boolean, topeKbps: Int, uid: Int) = nativeFilter(anuncios, dnsVisible, sinQuic, sinBasura, topeKbps, uid)
     /** Regresa cuántos nombres quedaron. */
     fun lista(cual: Int, b: ByteArray) = nativeList(cual, b)
     fun excepciones(si: String, no: String) = nativeExceptions(si.toByteArray(), no.toByteArray())
@@ -233,6 +233,8 @@ object Motor {
     class Destino(val sitio: String, val subida: Long, val bajada: Long, val hace: Long, val enLista: Boolean)
     fun destinos(uid: Int): List<Destino> = nativeDests(uid).lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size == 5 }?.let { Destino(it[0], it[1].toLong(), it[2].toLong(), it[3].toLong(), it[4] == "1") } }.toList()
     /** Mientras se juega, todo lo que no sea de [uid] comparte [kbps]. 0: sin tope. */
+    /** Con quién habla cada app en este rato: ip, app, bytes y nombre. */
+    fun mundo(): String = nativeWorld()
     fun juego(uid: IntArray, kbps: Int) = nativeGame(uid, kbps)
     fun fila(baja: Int, sube: Int) = nativeShape(baja, sube)
     /** Qué apps usan también el internet del teléfono y cuánto pesa cada lado. */
@@ -240,6 +242,29 @@ object Motor {
     /** Bajada, subida, abiertas, atendidas y regresadas al adaptador. */
     fun cuentasSuma(): LongArray = nativeShareStats()
     fun mirarRouter() = nativePeek()
+    // ---- repetidor, respaldo y oído ----
+    /** Crea una red propia con el adaptador y reparte ahí el internet del teléfono. */
+    fun repartir(ssid: ByteArray, clave: String, mhz: Int, ip: Int) = nativeShareNet(ssid, clave.toByteArray(), mhz, ip)
+    fun dejarDeRepartir() = nativeShareEnd()
+    fun sacar(mac: String) = nativeShareKick(mac.split(':').map { it.toInt(16).toByte() }.toByteArray())
+    fun vetados(macs: String) = nativeShareBlock(macs.toByteArray())
+    /** mac|ip|señal|adentro|bajada|subida|segundos|ms quieto|nombre en hex */
+    fun visitas(): String = nativeShareList()
+    fun dnsDelTelefono(ip: Int) = nativeDns(ip)
+    fun respaldar(si: Boolean) = nativeBackup(si)
+    /** 0 no, 1 abre el filtro, 2 además pone la interfaz de escucha. */
+    fun oir(nivel: Int) = nativeHear(nivel)
+    /** mac|señal|ms|cuántas */
+    fun oidos(): String = nativeHeard()
+    private external fun nativeShareNet(ssid: ByteArray, pass: ByteArray, freq: Int, ip: Int)
+    private external fun nativeShareEnd()
+    private external fun nativeShareKick(mac: ByteArray)
+    private external fun nativeShareBlock(b: ByteArray)
+    private external fun nativeShareList(): String
+    private external fun nativeDns(ip: Int)
+    private external fun nativeBackup(on: Boolean)
+    private external fun nativeHear(level: Int)
+    private external fun nativeHeard(): String
     fun reentrar() = nativeRejoin()
     fun enfriar(db: Int) = nativeCool(db)
     /** Las conexiones de las apps se atienden aquí y salen con una ventana grande. Solo hace falta si el adaptador es el único internet. */
@@ -257,6 +282,7 @@ object Motor {
     fun revisarPaquete(p: ByteArray, n: Int): ByteArray? = nativeCheck(p, n)
     fun respuestaDns(pregunta: ByteArray, n: Int, d: ByteArray, dn: Int): ByteArray? = nativeAnswer(pregunta, n, d, dn)
     private external fun nativeDests(uid: Int): String
+    private external fun nativeWorld(): String
     private external fun nativeGame(uid: IntArray, kbps: Int)
     private external fun nativeShape(down: Int, up: Int)
     private external fun nativeShare(uid: IntArray, adapter: Int, phone: Int)
@@ -266,7 +292,7 @@ object Motor {
     private external fun nativeCool(db: Int)
     private external fun nativeCheck(p: ByteArray, n: Int): ByteArray?
     private external fun nativeAnswer(q: ByteArray, qn: Int, d: ByteArray, dn: Int): ByteArray?
-    private external fun nativeFilter(ads: Boolean, plainDns: Boolean, noQuic: Boolean, slowKbps: Int, uid: Int)
+    private external fun nativeFilter(ads: Boolean, plainDns: Boolean, noQuic: Boolean, noJunk: Boolean, slowKbps: Int, uid: Int)
     private external fun nativeList(which: Int, b: ByteArray): Int
     private external fun nativeExceptions(ok: ByteArray, bad: ByteArray)
     private external fun nativeRules(uid: IntArray, mode: IntArray)

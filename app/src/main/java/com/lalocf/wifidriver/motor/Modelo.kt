@@ -14,6 +14,9 @@ object Modelo {
     fun poner(red: String, m: ModeloModem?) = Mem.pon("modelo_$red", m?.name)
     fun visto(red: String): ModeloModem? = Mem.s("modeloVisto_$red")?.let { s -> ModeloModem.entries.firstOrNull { it.name == s } }
     fun de(red: String) = aMano(red) ?: visto(red) ?: ModeloModem.PORTATIL
+    /** Los colores y antenas que la persona le puso. Null si lo dejó como viene. */
+    fun gusto(red: String): com.lalocf.wifidriver.ui.Gusto? = Mem.s("gusto_$red")?.split(',')?.map { it.toIntOrNull() }?.takeIf { it.size == 4 && it.any { x -> x != null } }?.let { com.lalocf.wifidriver.ui.Gusto(it[0], it[1], it[2], it[3]) }
+    fun ponerGusto(red: String, g: com.lalocf.wifidriver.ui.Gusto) = Mem.pon("gusto_$red", listOf(g.cuerpo, g.luces, g.puntas, g.antenas).let { v -> if (v.all { it == null }) null else v.joinToString(",") { it?.toString() ?: "" } })
     fun porque(red: String) = Mem.s("modeloPorque_$red")
     @Volatile private var buscando = ""
 

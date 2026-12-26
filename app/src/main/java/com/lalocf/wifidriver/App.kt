@@ -19,7 +19,7 @@ class App : Application() {
         val antes = Thread.getDefaultUncaughtExceptionHandler(); val f = File(filesDir, CAIDA)
         Thread.setDefaultUncaughtExceptionHandler { h, e -> runCatching { f.writeText("${SimpleDateFormat("d MMM, HH:mm:ss", Locale("es", "MX")).format(Date())}, ${BuildConfig.VERSION_NAME}, hilo ${h.name}\n${e.stackTraceToString().take(6000)}") }; antes?.uncaughtException(h, e) }
         runCatching { if (f.exists()) { Motor.anotar("LA ÚLTIMA VEZ SE CERRÓ SOLA\n${f.readText()}"); f.renameTo(File(filesDir, "$CAIDA.vista")) } }
-        Ajustes.iniciar(this); Tema.aplicar(); Conocidos.iniciar(this); Guardian.iniciar(this); Cortes.iniciar(this); Consumo.iniciar(this); Caja.iniciar(this); Descargas.iniciar(this); Adaptador.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this); Donde.iniciar(this)
+        Ajustes.iniciar(this); Tema.aplicar(); Conocidos.iniciar(this); Guardian.iniciar(this); Cortes.iniciar(this); Consumo.iniciar(this); Caja.iniciar(this); Descargas.iniciar(this); Adaptador.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this); Repetidor.iniciar(this); com.lalocf.wifidriver.red.Pareja.iniciar(this); Donde.iniciar(this)
     }
     private companion object { const val CAIDA = "caida.txt" }
 }

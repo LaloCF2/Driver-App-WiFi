@@ -31,7 +31,7 @@ private val MX = java.util.Locale("es", "MX")
 fun Estado3D.deMotor() {
     val e = Motor.estado; val on = e.fase == Fase.EN_LINEA; fun nivel(x: Long) = (kotlin.math.log10(1f + x / 4000f) / 3.4f).coerceIn(0f, 1f)
     baja = if (on) nivel(e.bajadaPs) else 0f; sube = if (on) nivel(e.subidaPs) else 0f; senal = if (e.senal < 0) ((e.senal + 85) / 30f).coerceIn(0f, 1f) else 1f; grados = Calor.grados; jugando = Juego.jugando != null; volando = Caja.volando
-    modem = Mem.b("modem3d", true); modelo = Modelo.de(e.red); cielo = if (Mem.b("cielo3d", true)) java.time.LocalTime.now().let { it.hour + it.minute / 60f } else -1f
+    modem = Mem.b("modem3d", true); modelo = Modelo.de(e.red); gusto = Modelo.gusto(e.red); Clima.hoy.let { nubes = it?.nubes ?: 0f; lluvia = it?.lluvia ?: 0f; nieve = if (it?.nieve == true) 1f else if (it?.rayos == true) -1f else 0f }; cielo = if (Mem.b("cielo3d", true)) java.time.LocalTime.now().let { it.hour + it.minute / 60f } else -1f
 }
 
 // ------------------------------------------------------------------ Qué módem es
@@ -43,9 +43,11 @@ class ModeloPagina(c: Context, casa: Anfitrion) : Pagina(c, "¿Qué módem es?",
         cuerpo.addView(c.texto(red, 20f, Color.TEXTO, true).apply { gravity = Gravity.CENTER }, medidas(TODO, JUSTO, arriba = dp(4))); cuerpo.addView(vista, medidas(TODO, dp(300))); cuerpo.addView(nota, medidas(TODO, JUSTO, abajo = dp(14)))
         tarjeta { ModeloModem.entries.forEach { m -> val v = c.texto("", 15f, Color.VERDE, true); filas += m to v; addView(c.fila { setPadding(dp(18), dp(10), dp(18), dp(10)); minimumHeight = dp(58); addView(c.columna { addView(c.texto(m.nombre, 16f)); addView(c.texto(m.nota, 13f, Color.SUAVE)) }, medidas(0, JUSTO, 1f)); addView(v); tocable(0, 14) { Modelo.poner(red, m); pintar() } }) } }
         cuerpo.addView(c.boton("Que lo detecte la app", true) { Modelo.poner(red, null); if (Motor.estado.fase != Fase.EN_LINEA) { Toast.makeText(c, "Conéctate con el adaptador para que lo busque", Toast.LENGTH_SHORT).show(); pintar(); return@boton }; nota.text = "Buscando…"; Modelo.detectar(c) { m -> if (m == null) Toast.makeText(c, "No dijo qué es. Escógelo tú", Toast.LENGTH_SHORT).show(); pintar() } }, medidas(TODO, dp(52), arriba = dp(14)))
+        cuerpo.addView(c.boton("Cambiarle colores y antenas") { casa.abrir(GustoPagina(c, red, casa)) }, medidas(TODO, dp(50), arriba = dp(8)))
         parrafo("Se guarda para esta red: en la próxima sale solo.", 10).textSize = 14f; pintar()
     }
-    private fun pintar() { val m = Modelo.de(red); if (listo) vista.vuelta(); listo = true; vista.estado.modelo = m; nota.text = if (Modelo.aMano(red) != null) "Lo escogiste tú." else Modelo.visto(red)?.let { "Lo detecté: ${Modelo.porque(red)}." } ?: "Todavía no sé cuál es. Escógelo abajo."; filas.forEach { (k, v) -> v.text = if (k == m) "Este" else "" } }
+    override fun alMostrar() { vista.estado.gusto = Modelo.gusto(red) }
+    private fun pintar() { val m = Modelo.de(red); if (listo) vista.vuelta(); listo = true; vista.estado.modelo = m; vista.estado.gusto = Modelo.gusto(red); nota.text = if (Modelo.aMano(red) != null) "Lo escogiste tú." else Modelo.visto(red)?.let { "Lo detecté: ${Modelo.porque(red)}." } ?: "Todavía no sé cuál es. Escógelo abajo."; filas.forEach { (k, v) -> v.text = if (k == m) "Este" else "" } }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); vista.cerrar() }
 }
 
@@ -177,8 +179,12 @@ class ReposoView(c: Context) : FrameLayout(c) {
         // Se mueve poquito cada minuto para que no se marque la pantalla
         if (t++ % 60 == 0) letras.animate().translationX(dp(((n.minute * 7) % 21) - 10).toFloat()).translationY(dp(((n.minute * 5) % 17) - 8).toFloat()).setDuration(4000).start()
     }
-    fun empezar() { if (viva) return; viva = true; post(r); thread(name = "reposo") { while (viva) { ping = if (Motor.estado.fase == Fase.EN_LINEA) Medir.ping("1.1.1.1", 3, 200) { viva }.mediana else null; repeat(20) { if (viva) Thread.sleep(500) } } } }
-    fun parar() { viva = false; removeCallbacks(r) }
+    // De noche, con el cuarto oscuro, baja solo para no molestar
+    private val sm = c.getSystemService(android.hardware.SensorManager::class.java); private var tenue = 1f
+    private val foco = object : android.hardware.SensorEventListener { override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+        override fun onSensorChanged(e: android.hardware.SensorEvent) { val k = if (e.values[0] < 4f) .38f else if (e.values[0] < 18f) .7f else 1f; if (k != tenue) { tenue = k; letras.animate().alpha(k).setDuration(1500).start(); vista.animate().alpha(k).setDuration(1500).start() } } }
+    fun empezar() { if (viva) return; viva = true; sm.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT)?.let { sm.registerListener(foco, it, android.hardware.SensorManager.SENSOR_DELAY_NORMAL) }; post(r); thread(name = "reposo") { while (viva) { ping = if (Motor.estado.fase == Fase.EN_LINEA) Medir.ping("1.1.1.1", 3, 200) { viva }.mediana else null; repeat(20) { if (viva) Thread.sleep(500) } } } }
+    fun parar() { viva = false; sm.unregisterListener(foco); removeCallbacks(r) }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); parar(); vista.cerrar() }
 }
 class ReposoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Reposo", casa::cerrar, tope = 4000) {
@@ -196,65 +202,6 @@ class Reposo : android.service.dreams.DreamService() {
     override fun onDreamingStopped() { v?.parar(); super.onDreamingStopped() }
 }
 
-// ------------------------------------------------------------------ Dónde pongo el módem
-/** Caminas por la casa y se arma el mapa: el giroscopio dice hacia dónde vas y el acelerómetro cuenta los pasos. */
-class MapaCasaPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Dónde pongo el módem?", casa::cerrar, ancha = true) {
-    private val escena = EscenaMapa(); private val vista = Vista3D(c, escena) { nota.text = "Este dispositivo no pudo mostrar el 3D." }; private val nombres = Rotulos(c); private val marco = FrameLayout(c); private val nota = c.texto("", 16f, Color.TEXTO).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f); minLines = 2 }; private val sub = c.texto("", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum" }; private val boton: TextView; private val datos = c.columna()
-    private val aire = Aire(c); private val rumbo: Rumbo = Rumbo(c, { gira() }, { paso() }); private var base = 0f; private fun gira() { escena.rumbo = giro(); escena.acostado = rumbo.acostado }; private fun giro(): Float = Ubica.giro(rumbo.rumbo - base)
-    private class Prueba(val n: String, val x: Float, val y: Float, val mbps: Float, val ping: Float)
-    private val marcas = CopyOnWriteArrayList<Marca>(); private val camino = CopyOnWriteArrayList<FloatArray>(); private var pruebas = ArrayList<Prueba>(); private var x = 0f; private var y = 0f; private var caminando = false; private var pasos = 0; private var est: Ubica.Estimado? = null; private var mejor: Ubica.Lugar? = null; private var cual = 0L; private var red = ""; private var lat = 0.0; private var lon = 0.0; private var viva = false; private var cuenta = false; private var viejo = false
-    init {
-        marco.addView(vista, FrameLayout.LayoutParams(TODO, TODO)); marco.addView(nombres, FrameLayout.LayoutParams(TODO, TODO)); vista.alRotular = { nombres.puntos = it; nombres.postInvalidateOnAnimation() }; marco.contentDescription = "Mapa de tu casa en 3D pintado según la señal"
-        cuerpo.addView(marco, medidas(TODO, dp(440))); cuerpo.addView(nota, medidas(TODO, JUSTO, arriba = dp(6))); cuerpo.addView(sub, medidas(TODO, JUSTO, arriba = dp(4)))
-        boton = c.boton("Empezar a caminar", true) { if (caminando) alto() else { if (viejo && aire.senal() != 0) { marcas.clear(); camino.clear(); est = null; mejor = null; pasos = 0; viejo = false }; empieza() } }; cuerpo.addView(boton, medidas(TODO, dp(54), arriba = dp(14))); cuerpo.addView(c.fila { addView(c.boton("Probar aquí") { probar() }, medidas(0, dp(50), 1f, der = dp(5))); addView(c.boton("Empezar de cero") { nuevo() }, medidas(0, dp(50), 1f, izq = dp(5))) }, medidas(TODO, JUSTO, arriba = dp(8)))
-        cuerpo.addView(datos, medidas(TODO, JUSTO, arriba = dp(14)))
-        seccion("Ajustes"); tarjeta { addView(c.eleccion("Largo de tu paso", "Si el mapa sale más grande o más chico que tu casa, cámbialo.", listOf("Corto", "Normal", "Largo"), Mem.n("paso", 1)) { Mem.pon("paso", it) }); addView(c.interruptor("Girar con el teléfono", "Lo de arriba es lo que tienes enfrente. Apágalo para verlo quieto y moverlo con el dedo.", Mem.b("mapaSigue", true)) { Mem.pon("mapaSigue", it); escena.seguir = it }) }
-        seccion("Cómo se usa"); parrafo("1. Ponte en un cuarto con el teléfono al frente, como si leyeras, y toca «Empezar a caminar».\n2. Recorre toda la casa despacio, también las orillas. El piso se va pintando: verde llega bien, rojo llega mal.\n3. Te digo dónde parece estar el módem y dónde convendría ponerlo.\n4. Si es portátil, llévalo a ese lugar y a otros, y en cada uno toca «Probar aquí»: así se ve dónde agarra más internet de la compañía.")
-        parrafo("Adentro de la casa el GPS falla por varios metros, así que el mapa se arma con tus pasos y el giroscopio. La ubicación solo se usa para reconocer en qué casa estás. Es un cálculo, no una medida exacta.", 12).textSize = 14f
-    }
-    private fun largo() = floatArrayOf(.52f, .64f, .76f)[Mem.n("paso", 1).coerceIn(0, 2)]
-    override fun alMostrar() { viva = true; escena.seguir = Mem.b("mapaSigue", true); escena.modelo = Modelo.de(aire.red() ?: ""); red = aire.red() ?: ""; if (cual == 0L) cargar(); if (!rumbo.hay) nota.text = "Este dispositivo no tiene los sensores para saber hacia dónde caminas. Usa «Mapa de señal», donde marcas los cuartos con el dedo."; rumbo.empezar(); aire.empezar(); lee(); pintar() }
-    override fun alOcultar() { viva = false; if (caminando) alto(); rumbo.parar(); aire.parar(); keepScreenOn = false }
-    /** Cuatro lecturas por segundo, cada una en el lugar donde se está. */
-    private fun lee() { if (!viva) return; val d = aire.senal(); if (caminando && d < 0 && marcas.size < 6000) marcas += Marca(x, y, d.toFloat()); val s = if (d == 0) "Sin señal que medir. Conecta el adaptador o el Wi-Fi" else "$d dBm en ${red.ifEmpty { "tu red" }}" + if (pasos > 0) " · $pasos pasos" else ""
-        if (sub.text.toString() != s && (caminando || !rumbo.falso || sub.text.isEmpty())) sub.text = s
-        sub.setTextColor(if (d == 0) Color.AMBAR else colorSenal(d)); if (caminando && !cuenta) { cuenta = true; postDelayed({ cuenta = false; piensa() }, 1500) }; postDelayed({ lee() }, 250) }
-    private fun paso() { post { if (!caminando) return@post; val g = giro(); x += sin(g) * largo(); y += cos(g) * largo(); pasos++; camino += floatArrayOf(x, y); escena.yoX = x; escena.yoY = y } }
-    private fun empieza() { if (aire.senal() == 0) { Toast.makeText(context, "Conecta el adaptador o el Wi-Fi para poder medir", Toast.LENGTH_SHORT).show(); return }; if (marcas.isEmpty()) { base = rumbo.rumbo; x = 0f; y = 0f; cual = System.currentTimeMillis(); ubicar() }; caminando = true; keepScreenOn = true; boton.text = "Terminar"; nota.text = "Camina despacio por toda la casa. No apuntes el teléfono a otro lado al caminar." }
-    private fun alto() { caminando = false; keepScreenOn = false; boton.text = "Seguir caminando"; piensa(); guardar() }
-    private fun nuevo() { Hoja(context, "¿Empezar otro mapa?") { h -> addView(context.texto("Se borra el de esta casa, con sus pruebas.", 15f, Color.SUAVE), medidas(TODO, JUSTO, arriba = dp(6))); addView(context.boton("Empezar de cero", true) { h.dismiss(); caminando = false; keepScreenOn = false; quitar(); marcas.clear(); camino.clear(); pruebas.clear(); est = null; mejor = null; x = 0f; y = 0f; pasos = 0; escena.yoX = 0f; escena.yoY = 0f; cual = 0; viejo = false; boton.text = "Empezar a caminar"; pintar() }, medidas(TODO, dp(52), arriba = dp(16))) } }
-    /** Las cuentas van aparte para no trabar el dibujo. */
-    private fun piensa() { val v = marcas.toList(); thread { val e = Ubica.modem(v); val l = if (e?.seguro == true) Ubica.mejorLugar(v, e) else null; post { est = e; mejor = l; pintar() } } }
-    private fun pintar() {
-        val v = Ubica.cuadros(marcas.toList(), .8f); val c = ArrayList<Clavo>(); val e = est
-        if (v.isNotEmpty()) { val an = maxOf(v.maxOf { it.x } - v.minOf { it.x }, v.maxOf { it.y } - v.minOf { it.y }); val lado = maxOf(.8f, an / 17); val l = ArrayList<Loseta>(); val x0 = Math.floor((v.minOf { it.x } / lado).toDouble()).toInt() - 1; val x1 = Math.ceil((v.maxOf { it.x } / lado).toDouble()).toInt() + 1; val y0 = Math.floor((v.minOf { it.y } / lado).toDouble()).toInt() - 1; val y1 = Math.ceil((v.maxOf { it.y } / lado).toDouble()).toInt() + 1
-            for (i in x0..x1) for (j in y0..y1) { val d = Ubica.en(v, i * lado, j * lado, maxOf(1.2f, lado * 1.1f)); if (!d.isNaN() && l.size < 320) l += Loseta(i * lado, j * lado, lado, d) }
-            if (e?.seguro == true) c += Clavo("modem", "Tu módem", e.x, e.y, Clavo.Clase.MODEM); mejor?.takeIf { it.gana > 2.5f }?.let { c += Clavo("mejor", "Ponlo aquí", it.x, it.y, Clavo.Clase.MEJOR) }; pruebas.forEachIndexed { i, p -> c += Clavo("p$i", "${p.n} ${mbps(p.mbps)}", p.x, p.y, Clavo.Clase.LUGAR) }; escena.poner(l, c, camino.toList()) } else escena.poner(emptyList(), emptyList(), emptyList())
-        val m = mejor; if (rumbo.hay) nota.text = when { marcas.isEmpty() -> "Todavía no hay mapa de esta casa."; e == null -> "Sigue caminando, todavía es muy poco para saber."; !e.seguro -> "Ya se ve tu casa. Para saber dónde está el módem falta recorrer más, sobre todo donde la señal cambia."; m != null && m.gana > 2.5f -> "Si lo pones donde está la flecha verde, la zona más débil sube como ${m.gana.toInt()} dB. ${haciaDonde(m.x, m.y)}"; else -> "Tu módem ya está en buen lugar: moverlo casi no cambia nada." }
-        datos.vaciar(); if (pruebas.isEmpty()) return; val g = pruebas.maxBy { it.mbps }
-        datos.addView(context.tarjeta { addView(context.renglon("Pruebas de velocidad", "")); pruebas.sortedByDescending { it.mbps }.forEach { p -> addView(context.renglon(p.n, "${mbps(p.mbps)} Mbps, ${mseg(p.ping.takeIf { it > 0 })}", if (p === g) Color.VERDE else Color.TEXTO)) }; if (pruebas.size > 1) addView(context.texto("Con el módem en ${g.n} dio más.", 14f, Color.SUAVE).apply { setPadding(dp(18), dp(2), dp(18), dp(10)) }) })
-    }
-    private fun haciaDonde(a: Float, b: Float): String { val d = hypot(a - x, b - y); return if (d < 1.2f) "Estás parado justo ahí." else "Está a ${"%.0f".format(d)} m, ${Ubica.lado(kotlin.math.atan2(a - x, b - y) - giro())}." }
-    private fun probar() {
-        if (Motor.estado.fase != Fase.EN_LINEA && Donde.clave.isEmpty()) { Toast.makeText(context, "Conéctate a tu módem primero", Toast.LENGTH_SHORT).show(); return }
-        val esta = this      // dentro de la hoja, post sería el de la hoja: al cerrarse ya no entrega nada
-        Hoja(context, "¿En qué lugar está el módem?", true) { h -> val n = context.campo("Sala, ventana, recámara…"); addView(context.texto("Pon el módem donde lo quieras probar, espera como un minuto a que agarre señal y quédate junto a él.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(6))); addView(n, medidas(TODO, JUSTO, arriba = dp(12)))
-            addView(context.boton("Medir", true) { val s = n.text.toString().trim().take(16).ifEmpty { "Lugar ${pruebas.size + 1}" }; h.dismiss(); nota.text = "Midiendo en $s…"; if (cual == 0L) { cual = System.currentTimeMillis(); ubicar() }; val a = x; val b = y; thread { val v = (1..3).mapNotNull { k -> esta.post { nota.text = "Midiendo en $s… $k de 3" }; Medir.bajadaCorta(4_000_000) }.sorted(); val p = Medir.ping("1.1.1.1", 8, 120).mediana ?: -1f; esta.post { if (v.isEmpty()) nota.text = "No llegaron datos. Revisa que tenga internet." else { pruebas.removeAll { it.n == s }; pruebas += Prueba(s, a, b, v[v.size / 2], p); guardar(); pintar(); nota.text = "$s: ${mbps(v[v.size / 2])} Mbps" } } } }, medidas(TODO, dp(52), arriba = dp(14))) }
-    }
-    // ---- guardar ----
-    @SuppressLint("MissingPermission") private fun ubicar() { val c = context; if (c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return; val m = c.getSystemService(LocationManager::class.java); val l = runCatching { m.getProviders(true).mapNotNull { m.getLastKnownLocation(it) }.maxByOrNull { it.time } }.getOrNull() ?: return; lat = Math.round(l.latitude * 1000) / 1000.0; lon = Math.round(l.longitude * 1000) / 1000.0 }
-    private fun todos() = runCatching { JSONArray(Mem.s("mapas3d") ?: "[]").let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrDefault(emptyList())
-    private fun quitar() = Mem.pon("mapas3d", JSONArray().apply { todos().filter { it.getLong("i") != cual }.forEach { put(it) } }.toString())
-    private fun guardar() { if (cual == 0L) return; val v = Ubica.cuadros(marcas.toList(), .5f); quitar(); Mem.pon("mapas3d", JSONArray().apply { put(JSONObject().put("i", cual).put("r", red).put("la", lat).put("lo", lon).put("v", JSONArray().apply { v.take(1500).forEach { put(JSONArray().put((it.x * 100).toInt()).put((it.y * 100).toInt()).put(it.dbm.toInt())) } }).put("p", JSONArray().apply { pruebas.forEach { put(JSONObject().put("n", it.n).put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("m", it.mbps.toDouble()).put("g", it.ping.toDouble())) } })); todos().take(5).forEach { put(it) } }.toString()) }
-    /** El mapa de esta red; si hay de varias casas, el más cercano. */
-    private fun cargar() {
-        ubicar(); val o = todos().filter { it.getString("r") == red }.minByOrNull { if (lat == 0.0 || it.getDouble("la") == 0.0) 0.0 else hypot(it.getDouble("la") - lat, it.getDouble("lo") - lon) } ?: return; if (lat != 0.0 && o.getDouble("la") != 0.0 && hypot(o.getDouble("la") - lat, o.getDouble("lo") - lon) > .004) return
-        cual = o.getLong("i"); o.getJSONArray("v").let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { marcas += Marca(it.getInt(0) / 100f, it.getInt(1) / 100f, it.getInt(2).toFloat()) } }; o.getJSONArray("p").let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { pruebas += Prueba(it.getString("n"), it.getDouble("x").toFloat(), it.getDouble("y").toFloat(), it.getDouble("m").toFloat(), it.getDouble("g").toFloat()) } }
-        // Al volver a abrirlo no se sabe en qué parte de la casa se está: solo se mira
-        viejo = marcas.isNotEmpty(); if (viejo) boton.text = "Hacer otro recorrido"; piensa()
-    }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); vista.alRotular = null; vista.cerrar() }
-}
 /** Los nombres que flotan sobre una escena. */
 class Rotulos(c: Context) : View(c) {
     @Volatile var puntos: List<Vista3D.Punto> = emptyList(); private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); textSize = c.resources.displayMetrics.scaledDensity * 13f }; private val f = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.FONDO and 0xFFFFFF or 0xC0000000.toInt() }; private val r = RectF()

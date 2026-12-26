@@ -1,5 +1,6 @@
 package com.lalocf.wifidriver.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -23,6 +24,8 @@ interface Anfitrion {
     fun registro()
     /** Pide el permiso con el que Android deja leer el nombre del Wi-Fi. */
     fun pedirNombre()
+    /** Pide permisos y dice si la persona los dio todos. */
+    fun permisos(vararg p: String, f: (Boolean) -> Unit)
     fun compartirCopia()
     fun traerCopia()
     /** Pide el permiso de VPN si falta y dice si se tiene. */
@@ -197,8 +200,20 @@ fun reporte(c: Context) {
 // ------------------------------------------------------------------ Herramientas
 /** Una herramienta. [palabras] son otras formas de buscarla. */
 private class Util(val icono: Int, val titulo: String, val nota: String, val palabras: String, val abre: () -> Unit)
+/** Un grupo que se abre y se cierra. Solo uno abierto a la vez, para que la lista nunca se haga eterna. */
+@SuppressLint("ViewConstructor")
+private class Grupo(c: Context, icono: Int, val titulo: String, resumen: String, private val v: List<Util>, private val usa: (Util) -> Unit, private val alTocar: (Grupo) -> Unit) : LinearLayout(c) {
+    private val dentro = c.columna { visibility = GONE; setPadding(0, 0, 0, dp(8)) }; private val punta = c.icono(R.drawable.ic_sigue, Color.SUAVE, 20); var abierto = false; private set
+    init {
+        orientation = VERTICAL; background = placa(Color.PIEZA, dp(20).toFloat()); clipToOutline = true
+        addView(c.fila { minimumHeight = dp(76); setPadding(dp(16), dp(12), dp(16), dp(12)); addView(android.widget.ImageView(c).apply { setImageResource(icono); imageTintList = android.content.res.ColorStateList.valueOf(Color.VERDE); background = placa(Color.PIEZA_ALTA, dp(14).toFloat()); setPadding(dp(11), dp(11), dp(11), dp(11)) }, medidas(dp(46), dp(46), der = dp(14)))
+            addView(c.columna { addView(c.texto(titulo, 17f, Color.TEXTO, true)); addView(c.texto(resumen, 14f, Color.SUAVE).apply { maxLines = 2; setLineSpacing(0f, 1.08f) }) }, medidas(0, JUSTO, 1f, der = dp(10))); addView(punta, medidas(dp(20), dp(20))); contentDescription = "$titulo, ${v.size} opciones"; tocable(0, 20) { alTocar(this@Grupo) } })
+        addView(dentro, medidas(TODO, JUSTO))
+    }
+    fun poner(si: Boolean, anima: Boolean) { if (si == abierto) return; abierto = si; if (si && dentro.childCount == 0) v.forEach { u -> dentro.addView(context.opcion(u.icono, u.titulo, u.nota) { usa(u) }) }; dentro.visibility = if (si) VISIBLE else GONE; if (anima) { punta.animate().rotation(if (si) 90f else 0f).setDuration(220).start(); if (si) for (i in 0 until dentro.childCount) dentro.getChildAt(i).entrar(i * 26L) } else punta.rotation = if (si) 90f else 0f }
+}
 class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Herramientas", ancha = true) {
-    private val todas = ArrayList<Util>(); private val dos = Columnas(c); private val hallado = c.columna { visibility = GONE }; private val campo = c.campo("Buscar: ping, QR, anuncios…")
+    private val todas = ArrayList<Util>(); private val dos = Columnas(c, true, c.dp(10)); private val hallado = c.columna { visibility = GONE }; private val mano = c.columna(); private val campo = c.campo("Buscar: ping, QR, anuncios…"); private val grupos = ArrayList<Grupo>()
     private val cruz = c.icono(R.drawable.ic_cruz, Color.SUAVE).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); contentDescription = "Borrar la búsqueda"; visibility = INVISIBLE; tocable(0, 23) { limpiar() } }
     /** Regresa a la lista completa. Falso si no había nada escrito. */
     fun limpiar(): Boolean { if (campo.text.isEmpty()) return false; campo.setText(""); campo.clearFocus(); return true }
@@ -206,72 +221,97 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
     fun abrir(titulo: String) { val x = todas.firstOrNull { it.titulo == titulo }; if (x == null) Motor.anotar("no hay herramienta «$titulo»") else x.abre() }
     fun titulos() = todas.map { it.titulo }
     private fun sin(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
-    private fun grupo(t: String, vararg u: Util) { todas += u; dos.grupo { seccion(t); tarjeta { u.forEach { addView(context.opcion(it.icono, it.titulo, it.nota, it.abre)) } } } }
+    private fun usa(u: Util) { Mem.pon("uso_${u.titulo}", Mem.n("uso_${u.titulo}", 0) + 1); u.abre() }
+    private fun grupo(icono: Int, t: String, resumen: String, vararg u: Util) { todas += u; val g = Grupo(context, icono, t, resumen, u.toList(), ::usa) { x -> val si = !x.abierto; grupos.forEach { if (it !== x) it.poner(false, true) }; x.poner(si, true); Mem.pon("herrAbierto", if (si) x.titulo else "") }; grupos += g; dos.addView(g) }
     init {
         fun u(i: Int, t: String, n: String, w: String, p: () -> Pagina) = Util(i, t, n, w) { casa.abrir(p()) }
         cuerpo.addView(c.fila { background = placa(Color.PIEZA, dp(26).toFloat()); setPadding(dp(18), 0, dp(6), 0); addView(c.icono(R.drawable.ic_lupa, Color.SUAVE, 22), medidas(dp(22), dp(22))); campo.background = null; campo.setPadding(dp(12), 0, dp(8), 0); campo.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH; addView(campo, medidas(0, dp(52), 1f)); addView(cruz, medidas(dp(46), dp(46))) }, medidas(TODO, JUSTO, arriba = dp(2)))
         cuerpo.isFocusableInTouchMode = true        // si no, el buscador agarra el foco y sale el teclado solo
-        cuerpo.addView(hallado, medidas(TODO, JUSTO, arriba = dp(14))); cuerpo.addView(dos, medidas(TODO, JUSTO))
-        grupo("Módem portátil",
+        cuerpo.addView(hallado, medidas(TODO, JUSTO, arriba = dp(14))); cuerpo.addView(mano, medidas(TODO, JUSTO, arriba = dp(16), abajo = dp(14))); cuerpo.addView(dos, medidas(TODO, JUSTO))
+        grupo(R.drawable.ic_pulso, "Mi conexión", "Cómo anda y qué le pasa",
+            u(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", "diagnostico problema no sirve internet") { DiagnosticoPagina(c, casa) },
+            u(R.drawable.ic_nota, "Calificación del día", "Del 0 al 10, y qué le bajó puntos", "nota puntos diario hoy") { NotaPagina(c, casa) },
+            u(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", "latencia lag") { PingPagina(c, casa) },
+            u(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", "mac direccion temperatura firmware") { InfoPagina(c, casa) },
+            u(R.drawable.ic_casa, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", "caidas se va") { CortesPagina(c, casa) },
+            u(R.drawable.ic_reloj, "Horas buenas y malas", "A qué horas se pone lento tu internet", "lento horario mapa") { HorasPagina(c, casa) },
+            u(R.drawable.ic_mundo, "DNS más rápido", "Compara y usa el que abra antes las páginas", "cloudflare google adguard") { DnsPagina(c, casa) },
+            u(R.drawable.ic_ruta, "Ruta", "Por dónde pasan tus datos y dónde se atoran", "traceroute saltos") { RutaPagina(c, casa) })
+        grupo(R.drawable.ic_radar, "Señal y lugar", "Radar, cámara y mapas de tu casa",
+            u(R.drawable.ic_radar, "Radar", "Apunta hacia tu internet con el giroscopio", "vecinos cerca direccion donde") { RadarPagina(c, casa) },
+            u(R.drawable.ic_camara, "Ver la señal", "Con la cámara, pintada en tu cuarto", "realidad aumentada ar camara") { SenalCamaraPagina(c, casa) },
+            u(R.drawable.ic_mapa, "¿Dónde pongo el módem?", "Camina por tu casa y sale el mapa en 3D", "lugar mapa casa giroscopio router colocar") { MapaCasaPagina(c, casa) },
+            u(R.drawable.ic_antena, "Frío o caliente", "Camina y vibra más mientras más cerca estés", "buscar encontrar modem perdido vibrar") { RastreoPagina(c, "tu internet", casa) { if (Motor.estado.fase == Fase.EN_LINEA) { Motor.medir(); Motor.estado.senal } else Enlaces.leer(c).senal } },
+            u(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", "dbm antena") { SenalPagina(c, casa) },
+            u(R.drawable.ic_mapa, "Mapa de señal", "Marca cada cuarto y ve dónde llega mejor", "casa plano cuartos") { MapaPagina(c, casa) },
+            u(R.drawable.ic_antes, "Antes y después", "Mide, mueve el adaptador y ve si ganaste", "comparar mover lugar") { AntesPagina(c, casa) },
+            u(R.drawable.ic_antena, "¿Hay metal estorbando?", "Refrigeradores, tubos y bocinas tapan la señal", "iman magnetometro brujula campo") { MetalPagina(c, casa) })
+        grupo(R.drawable.ic_cohete, "Más velocidad", "Afinar, sumar internet y descargas",
+            u(R.drawable.ic_cohete, "Que agarre lo mejor", "Lo que la app acomoda sola para ir más rápido", "acelerador lento automatico repetidor") { AutoPagina(c, casa) },
+            u(R.drawable.ic_velocidad, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa", "optimizar mejorar rapido") { AfinarPagina(c, casa) },
+            u(R.drawable.ic_suma, "Sumar dos internet", "El adaptador y el del teléfono a la vez", "juntar dos wifi datos") { SumaPagina(c, casa) },
+            u(R.drawable.ic_canales, "20 o 40 MHz", "Por qué va en ese ancho y cómo subirlo", "canal ancho banda") { AnchoPagina(c, casa) },
+            u(R.drawable.ic_bajar, "Descargas", "Con varias conexiones, pausa y a buena hora", "bajar archivo enlace gestor noche") { DescargasPagina(c, casa) })
+        grupo(R.drawable.ic_modem, "Mi módem", "Velocidad, paquete, batería y cómo se ve",
             u(R.drawable.ic_modem, "Tu módem", "Cómo va, cuánto lleva encendido y cuándo ha volado", "caja negra candado velocidad rapido bait mifi portatil") { ModemPagina(c, casa) },
             u(R.drawable.ic_lupa, "¿Por qué cambió la velocidad?", "Busca la causa, un lugar a la vez", "bug lento rapido investigar detective limite tope") { DetectivePagina(c, casa) },
-            u(R.drawable.ic_mapa, "¿Dónde pongo el módem?", "Camina por tu casa y sale el mapa en 3D", "lugar mapa casa giroscopio router colocar") { MapaCasaPagina(c, casa) },
+            u(R.drawable.ic_consumo, "Tu paquete", "Cuántos GB quedan y si te dan lo que pagas", "datos gigas plan recarga reporte pdf reclamo") { PaquetePagina(c, casa) },
             u(R.drawable.ic_info, "Batería y señal del módem", "Lo que el módem dice de sí mismo", "4g rsrp cargando hs4") { DatosModemPagina(c, casa) },
             u(R.drawable.ic_semana, "Calendario de velocidad", "Cada día con su color", "mes dias historial") { CalendarioPagina(c, casa) },
             u(R.drawable.ic_modem, "¿Qué módem es?", "Escoge el dibujo 3D del tuyo", "modelo router repetidor fibra tp-link") { ModeloPagina(c, casa) },
-            u(R.drawable.ic_consumo, "Tu paquete", "Cuántos GB quedan y si te dan lo que pagas", "datos gigas plan recarga reporte pdf reclamo") { PaquetePagina(c, casa) },
-            u(R.drawable.ic_canales, "20 o 40 MHz", "Por qué va en ese ancho y cómo subirlo", "canal ancho banda") { AnchoPagina(c, casa) })
-        grupo("Bajar archivos",
-            u(R.drawable.ic_bajar, "Descargas", "Con varias conexiones, pausa y a buena hora", "bajar archivo enlace gestor noche") { DescargasPagina(c, casa) },
-            u(R.drawable.ic_suma, "Sumar dos internet", "El adaptador y el del teléfono a la vez", "juntar dos wifi datos") { SumaPagina(c, casa) })
-        grupo("Tu conexión",
-            u(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", "diagnostico problema no sirve internet") { DiagnosticoPagina(c, casa) },
-            u(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", "mac direccion temperatura firmware") { InfoPagina(c, casa) },
-            u(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", "dbm antena") { SenalPagina(c, casa) },
-            u(R.drawable.ic_antes, "Antes y después", "Mide, mueve el adaptador y ve si ganaste", "comparar mover lugar") { AntesPagina(c, casa) },
-            u(R.drawable.ic_mapa, "Mapa de señal", "Marca cada cuarto y ve dónde llega mejor", "casa plano cuartos") { MapaPagina(c, casa) },
-            u(R.drawable.ic_reloj, "Reposo", "Reloj, adaptador en 3D y velocidad", "protector pantalla tablet descanso") { ReposoPagina(c, casa) },
-            u(R.drawable.ic_tablero, "Tablero", "Velocidad y ping en grande, para la tablet", "pantalla completa monitor dex") { TableroPagina(c, casa) })
-        grupo("Control",
+            u(R.drawable.ic_paleta, "Tu módem a tu gusto", "Color, luces y cuántas antenas", "personalizar pintar dibujo") { GustoPagina(c, Motor.estado.red.ifEmpty { Donde.nombre() }, casa) })
+        grupo(R.drawable.ic_reparte, "Conectar y compartir", "Repetidor, códigos QR y tu otro aparato",
+            u(R.drawable.ic_reparte, "Repetidor", "El adaptador crea tu propia red", "compartir hotspot zona wifi extender ampliar visitas") { RepetidorPagina(c, casa) },
+            u(R.drawable.ic_senal, "¿Qué internet uso?", "Adaptador, datos móviles, Bluetooth y respaldo", "respaldo relevo movil 4g bluetooth cambiar") { FuentePagina(c, casa) },
+            u(R.drawable.ic_camara, "Entrar con QR", "Apunta la cámara y el adaptador se conecta", "escanear codigo contrasena leer") { LectorQrPagina(c, casa) },
+            u(R.drawable.ic_qr, "QR de tu red", "Para conectar a alguien sin dictar la clave", "contrasena compartir codigo clave wifi") { QrPagina(c, casa) },
+            u(R.drawable.ic_dos, "Mi otro aparato", "Teléfono y tablet iguales, y uno maneja al otro", "sincronizar tablet s24 control remoto pareja") { ParejaPagina(c, casa) },
+            u(R.drawable.ic_puerta, "Entrar a una red pública", "Plazas, hoteles y cafés que piden aceptar", "portal cautivo iniciar sesion hotel plaza") { PortalPagina(c, casa) },
+            u(R.drawable.ic_llave, "Redes guardadas", "Contraseñas y copia para otro equipo", "contrasena clave respaldo") { ContrasenasPagina(c, casa) })
+        grupo(R.drawable.ic_escudo, "Seguridad", "Colados, red falsa y anuncios",
+            u(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado: nombre, tipo y qué ofrece", "intruso dispositivos conectados vigilar") { EquiposPagina(c, casa) },
+            u(R.drawable.ic_escudo, "¿Mi red es la de siempre?", "Avisa de redes falsas y cambios en el router", "gemela falsa robo dns router vigilar") { SeguridadPagina(c, casa) },
             u(R.drawable.ic_escudo, "Bloqueo de anuncios", "Cuántos lleva, qué bloqueó y qué dejar pasar", "publicidad rastreadores apuestas adultos virus lista") { AnunciosPagina(c, casa) },
+            u(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", "prender computadora wol") { DespertarPagina(c, casa) })
+        grupo(R.drawable.ic_embudo, "Apps y automático", "Quién gasta, límites, reglas y horarios",
             u(R.drawable.ic_embudo, "Tráfico por app", "Frénalas o córtalas; cada internet guarda lo suyo", "gasta bloquear app limite") { TraficoPagina(c, casa) },
+            u(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", "consumo gasto mb") { ConsumoPagina(c, casa) },
+            u(R.drawable.ic_apps, "Apps que no usan el adaptador", "Las que salen por el internet del teléfono", "excluir fuera vpn") { AppsPagina(c, casa) },
             u(R.drawable.ic_rayo, "Reglas", "Si pasa esto, haz esto", "automatico automatizar condicion") { OrdenesPagina(c, casa) },
             u(R.drawable.ic_reloj, "Horarios", "Apps sin internet a ciertas horas", "tiktok noche programar") { HorariosPagina(c, casa) },
-            u(R.drawable.ic_senal, "Perfil según la red", "Ahorrar con el módem, Jugar en casa", "automatico cambiar") { PerfilRedPagina(c, casa) },
-            u(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", "consumo gasto mb") { ConsumoPagina(c, casa) })
-        grupo("Juegos",
+            u(R.drawable.ic_senal, "Perfil según la red", "Ahorrar con el módem, Jugar en casa", "automatico cambiar") { PerfilRedPagina(c, casa) })
+        grupo(R.drawable.ic_juego, "Juegos", "Menos lag y qué servidor te conviene",
             u(R.drawable.ic_juego, "Modo juego", "Lo demás cede solo mientras juegas", "lag gamer fila") { JuegoPagina(c, casa) },
             u(R.drawable.ic_ruta, "¿Por dónde juego mejor?", "Compara adaptador, Wi-Fi y datos", "lag comparar") { CompararPagina(c, casa) },
             u(R.drawable.ic_mundo, "Ping para juegos", "Qué zona del mundo te queda más rápida", "region servidor lag") { JuegosPagina(c, casa) })
-        grupo("Velocidad",
-            u(R.drawable.ic_cohete, "Que agarre lo mejor", "Lo que la app acomoda sola para ir más rápido", "acelerador lento automatico repetidor") { AutoPagina(c, casa) },
-            u(R.drawable.ic_velocidad, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa", "optimizar mejorar rapido") { AfinarPagina(c, casa) },
-            u(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", "latencia lag") { PingPagina(c, casa) },
-            u(R.drawable.ic_mundo, "DNS más rápido", "Compara y usa el que abra antes las páginas", "cloudflare google adguard") { DnsPagina(c, casa) },
-            u(R.drawable.ic_ruta, "Ruta", "Por dónde pasan tus datos y dónde se atoran", "traceroute saltos") { RutaPagina(c, casa) })
-        grupo("Tu red",
-            u(R.drawable.ic_qr, "QR de tu red", "Para conectar a alguien sin dictar la clave", "contrasena compartir codigo clave wifi") { QrPagina(c, casa) },
-            u(R.drawable.ic_radar, "Radar", "Apunta hacia tu internet con el giroscopio", "vecinos cerca direccion donde") { RadarPagina(c, casa) },
-            u(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado: nombre, tipo y qué ofrece", "intruso dispositivos conectados vigilar") { EquiposPagina(c, casa) },
-            u(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", "prender computadora wol") { DespertarPagina(c, casa) },
-            u(R.drawable.ic_casa, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", "caidas se va") { CortesPagina(c, casa) })
-        grupo("Tu historial",
+        grupo(R.drawable.ic_mundo, "Para ver", "El mundo, tu día en 3D, tablero y colores",
+            u(R.drawable.ic_mundo, "Tus datos por el mundo", "Un globo 3D con rayos a cada país", "globo paises mapa servidores donde") { MundoPagina(c, casa) },
+            u(R.drawable.ic_ciudad, "Tu día en 3D", "Una ciudad donde cada edificio es una hora", "ciudad horas edificios uso") { CiudadPagina(c, casa) },
+            u(R.drawable.ic_tablero, "Tablero", "Velocidad y ping en grande, para la tablet", "pantalla completa monitor dex") { TableroPagina(c, casa) },
+            u(R.drawable.ic_reloj, "Reposo", "Reloj, adaptador en 3D y velocidad", "protector pantalla tablet descanso") { ReposoPagina(c, casa) },
             u(R.drawable.ic_semana, "Tu semana", "Una tarjeta para presumir", "resumen imagen") { SemanaPagina(c, casa) },
-            u(R.drawable.ic_reloj, "Horas buenas y malas", "A qué horas se pone lento tu internet", "lento horario mapa") { HorasPagina(c, casa) },
-            u(R.drawable.ic_diario, "Lo que hizo la app", "Lo que notó y arregló sola", "diario calor arregla") { DiarioPagina(c, casa) })
-        grupo("Por si algo falla", Util(R.drawable.ic_compartir, "Compartir un reporte", "Un resumen de tu red para guardar o mandar", "texto ayuda") { reporte(c) }, Util(R.drawable.ic_registro, "Registro", "Lo que hace la app por dentro", "log error") { casa.registro() })
-        todas += u(R.drawable.ic_paleta, "Apariencia", "Colores, fondo, animación y sonidos", "tema negro color vibrar sonido") { AparienciaPagina(c, casa) }
-        todas += u(R.drawable.ic_llave, "Redes guardadas", "Contraseñas y copia para otro equipo", "contrasena clave respaldo") { ContrasenasPagina(c, casa) }
-        todas += u(R.drawable.ic_apps, "Apps que no usan el adaptador", "Las que salen por el internet del teléfono", "excluir fuera vpn") { AppsPagina(c, casa) }
+            u(R.drawable.ic_paleta, "Apariencia", "Colores, fondo, animación y sonidos", "tema negro color vibrar sonido") { AparienciaPagina(c, casa) })
+        grupo(R.drawable.ic_registro, "Ayuda", "Lo que hizo la app y reportes",
+            u(R.drawable.ic_diario, "Lo que hizo la app", "Lo que notó y arregló sola", "diario calor arregla") { DiarioPagina(c, casa) },
+            Util(R.drawable.ic_compartir, "Compartir un reporte", "Un resumen de tu red para guardar o mandar", "texto ayuda") { reporte(c) },
+            Util(R.drawable.ic_registro, "Registro", "Lo que hace la app por dentro", "log error") { casa.registro() })
         campo.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: android.text.Editable?) = buscar(s?.toString() ?: "") })
+        Mem.s("herrAbierto").let { a -> grupos.firstOrNull { it.titulo == a }?.poner(true, false) }
+    }
+    override fun alMostrar() = aLaMano()
+    /** Las cuatro que más se usan, a un toque. */
+    private fun aLaMano() {
+        val v = (todas.map { it to Mem.n("uso_${it.titulo}", 0) }.filter { it.second > 1 }.sortedByDescending { it.second }.map { it.first } + DE_INICIO.mapNotNull { t -> todas.firstOrNull { it.titulo == t } }).distinct().take(4); mano.vaciar()
+        v.chunked(if (resources.configuration.screenWidthDp >= 700) 4 else 2).forEachIndexed { k, f -> mano.addView(context.fila { f.forEachIndexed { i, x -> addView(context.columna { background = placa(Color.PIEZA, dp(20).toFloat()); setPadding(dp(16), dp(14), dp(14), dp(14)); minimumHeight = dp(98); addView(context.icono(x.icono, Color.VERDE, 26), medidas(dp(26), dp(26))); addView(context.texto(x.titulo, 15f, Color.TEXTO, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.05f) }, medidas(TODO, JUSTO, arriba = dp(10))); tocable(Color.PIEZA, 20) { usa(x) } }, LayoutParams(0, TODO, 1f).apply { if (i > 0) marginStart = dp(10) }) } }, medidas(TODO, JUSTO, arriba = if (k > 0) dp(10) else 0)) }
     }
     private fun buscar(t: String) {
-        val q = sin(t).split(' ').filter { it.isNotEmpty() }; dos.visibility = if (q.isEmpty()) VISIBLE else GONE; hallado.visibility = if (q.isEmpty()) GONE else VISIBLE; hallado.vaciar(); cruz.visibility = if (t.isEmpty()) INVISIBLE else VISIBLE; if (q.isEmpty()) return
+        val q = sin(t).split(' ').filter { it.isNotEmpty() }; dos.visibility = if (q.isEmpty()) VISIBLE else GONE; mano.visibility = dos.visibility; hallado.visibility = if (q.isEmpty()) GONE else VISIBLE; hallado.vaciar(); cruz.visibility = if (t.isEmpty()) INVISIBLE else VISIBLE; if (q.isEmpty()) return
         // Primero las que lo llevan en el nombre
         val r = todas.mapNotNull { x -> val n = sin(x.titulo); val o = sin("${x.nota} ${x.palabras}"); if (q.all { it in n || it in o }) x to (if (n.startsWith(q[0])) 0 else if (q.all { it in n }) 1 else 2) else null }.sortedBy { it.second }.map { it.first }
         if (r.isEmpty()) hallado.addView(context.texto("No hay ninguna herramienta con «${t.trim()}». Prueba con otra palabra.", 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, izq = dp(4)))
-        else hallado.addView(context.tarjeta { r.forEach { x -> addView(context.opcion(x.icono, x.titulo, x.nota) { context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0); x.abre() }) } })
+        else hallado.addView(context.tarjeta { r.forEach { x -> addView(context.opcion(x.icono, x.titulo, x.nota) { context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0); usa(x) }) } })
     }
+    private companion object { val DE_INICIO = listOf("Revisar mi conexión", "Radar", "Repetidor", "Calificación del día") }
 }
 
 // ------------------------------------------------------------------ Ajustes

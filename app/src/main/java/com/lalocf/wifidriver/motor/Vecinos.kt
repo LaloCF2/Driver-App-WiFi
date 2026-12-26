@@ -27,6 +27,9 @@ object Conocidos {
     /** Direcciones físicas de los equipos marcados como míos, para despertarlos. */
     fun mios(): List<String> = p.all.keys.filter { it.startsWith("mio_") && p.getBoolean(it, false) }.map { it.substring(4).chunked(2).joinToString(":") }
 
+    /** Nombres y cuáles son míos, para el otro aparato. */
+    fun lleva() = org.json.JSONObject().apply { p.all.forEach { (k, v) -> if (k.startsWith("n_") && v is String) put(k, v) else if (k.startsWith("mio_") && v == true) put(k, true) } }
+    fun trae(o: org.json.JSONObject): Int { var n = 0; val e = p.edit(); for (k in o.keys()) { if (p.contains(k)) continue; if (k.startsWith("n_")) { e.putString(k, o.getString(k).take(40)); n++ } else if (k.startsWith("mio_")) e.putBoolean(k, true) }; e.apply(); return n }
     fun olvidar(mac: String) { val x = k(mac); p.edit().remove("n_$x").remove("mio_$x").remove("v_$x").apply() }
 }
 

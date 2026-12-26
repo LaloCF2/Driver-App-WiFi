@@ -41,6 +41,12 @@ import com.lalocf.wifidriver.motor.Perfil
 import com.lalocf.wifidriver.motor.Modo
 import com.lalocf.wifidriver.motor.Motor
 import com.lalocf.wifidriver.motor.Red
+import com.lalocf.wifidriver.motor.Clima
+import com.lalocf.wifidriver.motor.Nota
+import com.lalocf.wifidriver.motor.Portal
+import com.lalocf.wifidriver.motor.RedTelefono
+import com.lalocf.wifidriver.motor.Relevo
+import com.lalocf.wifidriver.motor.Repetidor
 import com.lalocf.wifidriver.motor.Seguridad
 import com.lalocf.wifidriver.motor.Usb
 import com.lalocf.wifidriver.ui.*
@@ -101,8 +107,8 @@ class MainActivity : Activity(), Anfitrion {
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (!Adaptador.alConectar(i) && !simulador(i) && !encender(i) && !descargas(i)) mano.postDelayed({ Adaptador.revisar(false) }, 300) }
-    override fun onStart() { super.onStart(); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); aLaVista()?.alMostrar(); telClave = null; pintar(); vigilarRed(true); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
-    override fun onStop() { Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); vigilarRed(false); super.onStop() }
+    override fun onStart() { super.onStart(); Clima.revisar(this); com.lalocf.wifidriver.red.Pareja.atender("app", true); mano.postDelayed({ com.lalocf.wifidriver.red.Pareja.solo() }, 9000); Adaptador.pantalla = { hasWindowFocus() }; mano.post(reloj); aLaVista()?.alMostrar(); telClave = null; pintar(); vigilarRed(true); mano.postDelayed({ Adaptador.revisar(false) }, 400) }
+    override fun onStop() { com.lalocf.wifidriver.red.Pareja.atender("app", false); Adaptador.pantalla = null; aLaVista()?.alOcultar(); mano.removeCallbacks(reloj); vigilarRed(false); super.onStop() }
 
     private var vigilando = false
     private val redCambios = object : android.net.ConnectivityManager.NetworkCallback() {
@@ -382,14 +388,18 @@ class MainActivity : Activity(), Anfitrion {
         if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(p, Manifest.permission.ACCESS_COARSE_LOCATION), 2) else pintar()
     }
 
+    private var alPermitir: ((Boolean) -> Unit)? = null
+    override fun permisos(vararg p: String, f: (Boolean) -> Unit) { if (p.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) f(true) else { alPermitir = f; requestPermissions(arrayOf(*p), 3) } }
     override fun onRequestPermissionsResult(codigo: Int, permisos: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(codigo, permisos, r)
+        if (codigo == 3) { val f = alPermitir; alPermitir = null; f?.invoke(r.isNotEmpty() && r.all { it == PackageManager.PERMISSION_GRANTED }) }
         if (codigo == 2) { telClave = null; Donde.pronto(0); pintar() }
     }
 
     private fun textos(): Pair<String, String> {
         val e = Motor.estado
         return when (e.fase) {
+            Fase.REPARTE -> "Repartiendo internet" to "Tu red «${Repetidor.nombre}» está prendida."
             Fase.SIN_ADAPTADOR -> "Conecta tu adaptador" to "Enchúfalo al USB-C del teléfono o la tablet."
             Fase.SIN_PERMISO -> "Falta tu permiso" to "Marca la casilla de abrir siempre: así Android no vuelve a preguntar ni avisa de la memoria."
             Fase.CAMBIANDO_MODO -> "Pasando a modo Wi-Fi" to "Lo saco del modo memoria. Tarda unos segundos, no lo quites."
@@ -399,7 +409,7 @@ class MainActivity : Activity(), Anfitrion {
             Fase.CONECTANDO -> "Conectando a ${e.red}" to "Buscando al router"
             Fase.VERIFICANDO -> "Conectando a ${e.red}" to "Comprobando la contraseña"
             Fase.PIDIENDO_IP -> "Conectando a ${e.red}" to "Pidiendo una dirección"
-            Fase.EN_LINEA -> "Conectado a ${e.red}" to if (Caja.volando) "¡Va volando! Hasta ${Caja.topeVuelo.toInt()} Mbps, no le muevas" else (e.internet ?: "Abriendo el paso a las demás apps")
+            Fase.EN_LINEA -> "Conectado a ${e.red}" to if (Caja.volando) "¡Va volando! Hasta ${Caja.topeVuelo.toInt()} Mbps, no le muevas" else if (Relevo.encendido) "Usando ${if (RedTelefono.conDatos) "tus datos móviles" else "el Wi-Fi del teléfono"}" + (if (Relevo.aMano) "" else " mientras regresa tu módem") else (e.internet ?: "Abriendo el paso a las demás apps")
             Fase.PERDIDO -> "Se cortó la conexión" to "Volviendo a conectar a ${e.red}"
             Fase.LISTO -> when (e.codigo) {
                 5 -> if (e.detalle == "banda") "${e.red} no está en esa banda" to "En Ajustes escogiste ${Ajustes.banda.let { if (it == 2) "2.4" else "5" }} GHz. Ponla en Automática." else "No encontré ${e.red}" to "Acércate al router y vuelve a buscar."
@@ -432,8 +442,9 @@ class MainActivity : Activity(), Anfitrion {
             Fase.APAGADO -> listOfNotNull("Encender" to true, if (e.codigo != 0) "Ver registro" to false else null)
             Fase.CONECTANDO, Fase.VERIFICANDO, Fase.PIDIENDO_IP, Fase.PERDIDO -> listOf("Cancelar" to false)
             Fase.RECUPERANDO -> listOf("Apagar adaptador" to false)
-            Fase.EN_LINEA -> listOf("Desconectar" to false)
-            Fase.LISTO -> listOf("Apagar adaptador" to false)
+            Fase.EN_LINEA -> if (Portal.pagina != null) listOf("Entrar a esta red" to true, "Desconectar" to false) else listOf("Desconectar" to false)
+            Fase.REPARTE -> listOf("Ver quién está" to true, "Dejar de repartir" to false)
+            Fase.LISTO -> listOf("Entrar con QR" to false, "Apagar adaptador" to false)
             else -> emptyList()
         }
         val k = b.joinToString { it.first }; if (k == clavesBotones) return
@@ -453,6 +464,7 @@ class MainActivity : Activity(), Anfitrion {
             "Cancelar" -> Motor.desconectar()
             "Desconectar" -> conCandado(this) { Motor.desconectar() }
             "Apagar adaptador" -> DriverService.apagar(this)
+            "Entrar a esta red" -> abrir(PortalPagina(this, this)); "Entrar con QR" -> abrir(LectorQrPagina(this, this)); "Ver quién está" -> abrir(RepetidorPagina(this, this)); "Dejar de repartir" -> Repetidor.apagar()
             "Ver registro" -> abrirRegistro()
         }
     }
@@ -485,6 +497,7 @@ class MainActivity : Activity(), Anfitrion {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(5), 0, dp(5))
             addView(renglon("Señal", "").also { vSenal = it.findViewWithTag("v") }); addView(renglon("Enlace", "").also { vEnlace = it.findViewWithTag("v") }); addView(renglon("Usado", "").also { vTotal = it.findViewWithTag("v") })
             addView(renglon("Tu módem", "Cómo va").also { r -> vModem = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(ModemPagina(context, this@MainActivity)) } })
+            addView(renglon("Calificación de hoy", "…").also { r -> r.minimumHeight = dp(48); val v = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.tocable(0, 12) { abrir(NotaPagina(context, this@MainActivity)) }; kotlin.concurrent.thread { val n = runCatching { Nota.dias(8).last().second }.getOrNull(); mano.post { v.text = n?.let { "%.1f".format(it.nota) + ", " + Nota.palabra(it.nota).lowercase() } ?: "Falta un rato"; v.setTextColor(if (n == null) Color.SUAVE else if (n.nota >= 8) Color.BIEN else if (n.nota >= 6) Color.AMBAR else Color.ROJO) } } })
             addView(renglon("Tu dirección", Ip.texto(ip.direccion)))
             addView(renglon("Anuncios bloqueados hoy", "").also { r -> vAnuncios = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(AnunciosPagina(context, this@MainActivity)) } })
             addView(enlace("Ver toda la información") { abrir(InfoPagina(context, this@MainActivity)) }, medidas(TODO, dp(48)))
@@ -499,7 +512,7 @@ class MainActivity : Activity(), Anfitrion {
     private fun medirYPintar() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) return
         val b = e.bajadaPs; val u = e.subidaPs
-        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.deMotor() }
+        vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.deMotor() }; Clima.revisar(this)
         vModem?.let { it.text = if (Caja.volando) "¡Va volando!" else Caja.normal().let { n -> if (n > 0) "Normal: ${mbps(n)} Mbps" else "Aprendiendo" }; it.setTextColor(if (Caja.volando) Color.VERDE else Color.TEXTO) }
         vAnuncios?.text = if (Filtro.anuncios) "%,d".format(java.util.Locale("es", "MX"), Filtro.bloqueadosEn(1)) else "Apagado"
         vivo?.poner(LineaView.Trazo(Historial.subida.ultimos(60), PALETA[0], false), LineaView.Trazo(Historial.bajada.ultimos(60), Color.VERDE))

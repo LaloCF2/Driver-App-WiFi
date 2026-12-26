@@ -152,7 +152,7 @@ static bool filtra(void) { bool f = op.anuncios; for (int i = 1; i < LISTAS; i++
 struct cubo { double s, b; int64_t t; };        /* fichas de subida y bajada */
 struct app { int uid, modo, kbps; bool juega; int64_t sube, baja, tirados, urg_t; int urg_n, urg_ps; struct cubo q; };
 struct flujo { uint8_t ip[16]; uint16_t aqui, alla; uint8_t proto; bool corte, interna; int16_t app, dest; int64_t visto, corte_t, vent; uint32_t en_vent, bps; };
-struct destino { int uid; char s[64]; int64_t sube, baja, t; };
+struct destino { int uid; char s[64]; uint8_t ip[16]; int64_t sube, baja, t; };
 enum { CUBETAS = 512, VIAS = 4, APPS = 256, DESTINOS = 1024, PESADO = 60000 };       /* bytes por segundo */
 static struct flujo fl[CUBETAS][VIAS]; static struct app ap[APPS]; static int n_ap; static struct destino de[DESTINOS]; static int n_de;
 static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static int64_t cortadas;
@@ -174,7 +174,7 @@ static int destino_de(int uid, const uint8_t ip[16], int64_t t) {      /* con mx
     if (!hay) { memset(s, 0, sizeof s); if (ip[10] == 0xff && !ip[0]) inet_ntop(AF_INET, ip + 12, s, sizeof s); else inet_ntop(AF_INET6, ip, s, sizeof s); }
     int o = 0; for (int i = 0; i < n_de; i++) { if (de[i].uid == uid && !strcmp(de[i].s, s)) return i; if (de[i].t < de[o].t) o = i; }
     if (n_de < DESTINOS) o = n_de++; else for (int i = 0; i < CUBETAS; i++) for (int j = 0; j < VIAS; j++) if (fl[i][j].dest == o) fl[i][j].dest = -1;
-    de[o] = (struct destino){.uid = uid, .t = t}; memcpy(de[o].s, s, 64); return o;
+    de[o] = (struct destino){.uid = uid, .t = t}; memcpy(de[o].s, s, 64); memcpy(de[o].ip, ip, 16); return o;
 }
 static struct flujo *buscar(int proto, const uint8_t ip[16], unsigned aqui, unsigned alla, bool nuevo, int64_t t, bool *es_nuevo) {
     uint32_t a, b4; memcpy(&a, ip + 12, 4); memcpy(&b4, ip + 4, 4); uint32_t h = (a ^ b4 * 31 ^ (aqui << 16 | alla) ^ (uint32_t)proto) * 2654435761u; struct flujo *b = fl[h >> 23], *o = b;
@@ -223,6 +223,7 @@ static size_t rechaza(const uint8_t *p, size_t n, const struct abierto *o, uint8
 
 bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn) {
     struct abierto o; *rn = 0; if (!abre(p, n, &o)) return true;
+    if (op.sin_basura && o.proto == 17 && (o.dp == 137 || o.dp == 138 || o.dp == 5355) && (o.v6 || p[16] >= 224 || p[19] == 255)) return false;
     if (o.proto == 17 && o.dp == 53) return !(filtra() && dns(p, n, &o, r, rn));
     int64_t t = ahora(); bool nuevo = false, tapa = op.dns_visible && filtra(), saludo = o.proto == 6 && (p[o.h + 13] & 0x12) == 2;
     pthread_mutex_lock(&mx);
@@ -310,6 +311,17 @@ void filtro_destinos(int uid, char *o, size_t cap) {
     for (int i = 0; i < k && i < 100; i++) {
         pthread_mutex_lock(&lx); bool malo = false; for (int j = 0; j < LISTAS; j++) malo |= esta(&listas[j], v[i].s); pthread_mutex_unlock(&lx);
         int x = snprintf(o + w, cap - w, "%s|%lld|%lld|%lld|%d\n", v[i].s, (long long)v[i].sube, (long long)v[i].baja, (long long)((t - v[i].t) / 1000), malo); if (x < 0 || (size_t)x >= cap - w) { o[w] = 0; break; } w += (size_t)x;
+    }
+    free(v);
+}
+/* Con quien se habla ahora, de cualquier app: "ip|uid|sube|baja|segundos|nombre". Solo IPv4 y lo de los ultimos minutos */
+void filtro_mundo(char *o, size_t cap) {
+    if (cap) *o = 0;
+    struct destino *v = malloc(sizeof de); if (!v) return;
+    int k = 0; size_t w = 0; int64_t t = ahora(); pthread_mutex_lock(&mx); for (int i = 0; i < n_de; i++) if (de[i].ip[10] == 0xff && !de[i].ip[0] && t - de[i].t < 300000 && de[i].sube + de[i].baja) v[k++] = de[i]; pthread_mutex_unlock(&mx);
+    qsort(v, (size_t)k, sizeof *v, mas);
+    for (int i = 0; i < k && i < 120; i++) {
+        int x = snprintf(o + w, cap - w, "%u.%u.%u.%u|%d|%lld|%lld|%lld|%s\n", v[i].ip[12], v[i].ip[13], v[i].ip[14], v[i].ip[15], v[i].uid, (long long)v[i].sube, (long long)v[i].baja, (long long)((t - v[i].t) / 1000), v[i].s); if (x < 0 || (size_t)x >= cap - w) { o[w] = 0; break; } w += (size_t)x;
     }
     free(v);
 }

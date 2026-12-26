@@ -15,8 +15,8 @@ android {
         applicationId = "com.lalocf.wifidriver"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.9.0"
+        versionCode = 10
+        versionName = "1.0.0"
         externalNativeBuild { cmake { cFlags += "-std=gnu11" } }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -40,4 +40,9 @@ android {
     buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    // Lee los códigos QR. Es Java puro (Apache 2.0) y no usa internet
+    implementation("com.google.zxing:core:3.5.3")
 }

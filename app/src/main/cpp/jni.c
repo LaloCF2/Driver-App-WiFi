@@ -1,5 +1,6 @@
 /* Puente entre la app (Motor.kt) y el driver.
  * SPDX-License-Identifier: GPL-2.0-only */
+#include "ap.h"
 #include "drv.h"
 #include "filtro.h"
 #include "log.h"
@@ -94,7 +95,7 @@ static void *tun_loop(void *x) {
             for (int turn = first ? 0 : 1; turn < 2; turn++) for (int i = 0; i < k; i++) {      /* con prioridad, los juegos salen antes del lote */
                 if (v[i].skip || (!turn && !is_urgent(v[i].p, v[i].n))) continue;
                 uint8_t resp[FILTRO_RESP]; size_t rn;
-                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) { bool t = false; if (!suma_sale(v[i].p, v[i].n, filtro_escogida(v[i].p, v[i].n), quien(v[i].p, v[i].n), &t)) drv_send_ip(v[i].p, v[i].n); else if (t) filtro_interna(v[i].p, v[i].n); } else if (rn) to_apps(resp, rn);
+                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) { bool t = false; if (!suma_sale(v[i].p, v[i].n, filtro_escogida(v[i].p, v[i].n), quien(v[i].p, v[i].n), &t)) { if (!suma_udp(v[i].p, v[i].n)) drv_send_ip(v[i].p, v[i].n); } else if (t) filtro_interna(v[i].p, v[i].n); } else if (rn) to_apps(resp, rn);
                 v[i].skip = true;
             }
             if (!k && (n == 0 || (err != EAGAIN && err != EINTR))) break;
@@ -102,15 +103,27 @@ static void *tun_loop(void *x) {
     }
     return NULL;
 }
+static void to_phone(const uint8_t *p, size_t n) { if (!filtro_entra(p, n)) return; pthread_mutex_lock(&tun_mx); if (phone >= 0) { ssize_t r = write(phone, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
+static void nowhere(const uint8_t *p, size_t n) { (void)p; (void)n; }
+/* El relevo sirve a tres: a la VPN del adaptador, al control de apps sin adaptador y a los aparatos del repetidor */
+static bool reparte;
+static void suma_revisa(void) {     /* con life */
+    static const struct suma_ops con_tun = {shared, drv_send_ip, prepare, to_apps, filtro_prestado}, con_tel = {to_phone, nowhere, prepare, to_phone, filtro_prestado};
+    suma_parar(); if (tun >= 0) { suma_todo(false); suma_iniciar(&con_tun); } else if (phone >= 0 || reparte) { suma_todo(phone >= 0); suma_iniciar(&con_tel); } else suma_todo(false);
+}
+/* Un aparato del repetidor manda algo hacia afuera. Sus preguntas de nombres pasan por la misma lista de anuncios */
+static void visita(const uint8_t *p, size_t n) {
+    size_t h = (size_t)(p[0] & 15) * 4; if (n >= h + 8 && p[9] == 17 && !p[h + 2] && p[h + 3] == 53) { uint8_t r[FILTRO_RESP]; size_t rn; if (!filtro_sale(p, n, r, &rn)) { if (rn) ap_entrega(r, rn); return; } }
+    suma_ajeno(p, n);
+}
 static void set_tun(int f) {       /* con life */
     if (tun >= 0) {
         uint64_t one = 1; ssize_t r = write(wake, &one, 8); (void)r; pthread_join(tun_th, NULL);
         pthread_mutex_lock(&tun_mx); close(tun); tun = -1; pthread_mutex_unlock(&tun_mx); close(wake); wake = -1;
     }
-    if (f < 0) { if (phone < 0) suma_parar(); return; }
-    static const struct suma_ops so = {shared, drv_send_ip, prepare, to_apps, filtro_prestado}; suma_parar(); suma_todo(false); suma_iniciar(&so);
+    if (f < 0) { suma_revisa(); return; }
     fcntl(f, F_SETFL, fcntl(f, F_GETFL) | O_NONBLOCK); wake = eventfd(0, EFD_CLOEXEC);
-    pthread_mutex_lock(&tun_mx); tun = f; pthread_mutex_unlock(&tun_mx);
+    pthread_mutex_lock(&tun_mx); tun = f; pthread_mutex_unlock(&tun_mx); suma_revisa();
     if (pthread_create(&tun_th, NULL, tun_loop, (void *)(intptr_t)f)) { close(f); tun = -1; close(wake); wake = -1; }
 }
 
@@ -178,8 +191,8 @@ JNIEXPORT jint F(nativeClearHalt)(JNIEnv *e, jobject self, jint fd, jint ep) { (
 
 /* ---- filtro ---- */
 static char *text(JNIEnv *e, jbyteArray a, size_t *n) { *n = (size_t)(*e)->GetArrayLength(e, a); char *b = malloc(*n + 1); if (b) { (*e)->GetByteArrayRegion(e, a, 0, (jsize)*n, (jbyte *)b); b[*n] = 0; } return b; }
-JNIEXPORT void F(nativeFilter)(JNIEnv *e, jobject self, jboolean ads, jboolean plain_dns, jboolean no_quic, jint slow_kbps, jint uid) {
-    (void)e; (void)self; struct filtro_opts o = {ads, plain_dns, no_quic, slow_kbps, uid}; filtro_opciones(&o);
+JNIEXPORT void F(nativeFilter)(JNIEnv *e, jobject self, jboolean ads, jboolean plain_dns, jboolean no_quic, jboolean no_junk, jint slow_kbps, jint uid) {
+    (void)e; (void)self; struct filtro_opts o = {ads, plain_dns, no_quic, no_junk, slow_kbps, uid}; filtro_opciones(&o);
 }
 JNIEXPORT jint F(nativeList)(JNIEnv *e, jobject self, jint which, jbyteArray a) { (void)self; size_t n; char *b = text(e, a, &n); if (!b) return 0; int k = filtro_lista(which, b, n); free(b); return k; }
 JNIEXPORT void F(nativeExceptions)(JNIEnv *e, jobject self, jbyteArray ok, jbyteArray bad) { (void)self; size_t n; char *a = text(e, ok, &n), *b = text(e, bad, &n); if (a && b) filtro_excepciones(a, b); free(a); free(b); }
@@ -191,6 +204,7 @@ JNIEXPORT jint F(nativeCut)(JNIEnv *e, jobject self, jint uid) { (void)e; (void)
 JNIEXPORT jlongArray F(nativeApps)(JNIEnv *e, jobject self) { (void)self; int64_t v[256 * FILTRO_CAMPOS]; int k = filtro_apps(v, 256) * FILTRO_CAMPOS; jlongArray a = (*e)->NewLongArray(e, k); if (a) (*e)->SetLongArrayRegion(e, a, 0, k, (const jlong *)v); return a; }
 JNIEXPORT jlongArray F(nativeFilterStats)(JNIEnv *e, jobject self) { (void)self; int64_t v[4]; filtro_cuentas(v); jlongArray a = (*e)->NewLongArray(e, 4); if (a) (*e)->SetLongArrayRegion(e, a, 0, 4, (const jlong *)v); return a; }
 JNIEXPORT jstring F(nativeBlocked)(JNIEnv *e, jobject self) { (void)self; char b[12000]; filtro_bloqueados(b, sizeof b); return str(e, b); }
+JNIEXPORT jstring F(nativeWorld)(JNIEnv *e, jobject self) { (void)self; char b[16000]; filtro_mundo(b, sizeof b); return str(e, b); }
 JNIEXPORT jstring F(nativeDests)(JNIEnv *e, jobject self, jint uid) { (void)self; char b[12000]; filtro_destinos(uid, b, sizeof b); return str(e, b); }
 static int ints(JNIEnv *e, jintArray a, int v[64]) { jsize n = (*e)->GetArrayLength(e, a); if (n > 64) n = 64; (*e)->GetIntArrayRegion(e, a, 0, n, v); return n; }
 JNIEXPORT void F(nativeGame)(JNIEnv *e, jobject self, jintArray uid, jint kbps) { (void)self; int v[64], n = ints(e, uid, v); filtro_juego(v, n, kbps); }
@@ -207,15 +221,28 @@ JNIEXPORT jbyteArray F(nativeCheck)(JNIEnv *e, jobject self, jbyteArray p, jint 
 }
 JNIEXPORT void F(nativeFast)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; fast = on; suma_acelera(on); }
 JNIEXPORT jint F(nativeWindow)(JNIEnv *e, jobject self) { (void)e; (void)self; return suma_ventana(); }
+/* ---- repetidor, respaldo y oido ---- */
+JNIEXPORT void F(nativeShareNet)(JNIEnv *e, jobject self, jbyteArray ssid, jbyteArray pass, jint freq, jint ip) {
+    (void)self; jsize n = (*e)->GetArrayLength(e, ssid), m = (*e)->GetArrayLength(e, pass); jbyte s[32]; char p[65] = {0}; if (n < 1 || n > 32 || m < 8 || m > 63) return;
+    (*e)->GetByteArrayRegion(e, ssid, 0, n, s); (*e)->GetByteArrayRegion(e, pass, 0, m, (jbyte *)p); pthread_mutex_lock(&life);
+    if (viva) { reparte = true; suma_reparte(ap_entrega, (uint32_t)ip); if (tun < 0) suma_revisa(); drv_ap((uint8_t *)s, (size_t)n, p, freq, (uint32_t)ip, visita); }
+    pthread_mutex_unlock(&life); memset(p, 0, sizeof p);
+}
+JNIEXPORT void F(nativeShareEnd)(JNIEnv *e, jobject self) { (void)e; (void)self; pthread_mutex_lock(&life); if (reparte) { reparte = false; if (tun < 0) suma_revisa(); } pthread_mutex_unlock(&life); }
+JNIEXPORT void F(nativeShareKick)(JNIEnv *e, jobject self, jbyteArray mac) { (void)self; uint8_t m[6] = {0}; if ((*e)->GetArrayLength(e, mac) != 6) return; (*e)->GetByteArrayRegion(e, mac, 0, 6, (jbyte *)m); drv_ap_saca(m); }
+JNIEXPORT void F(nativeShareBlock)(JNIEnv *e, jobject self, jbyteArray a) { (void)self; size_t n; char *b = text(e, a, &n); if (b) ap_bloqueados(b); free(b); }
+JNIEXPORT jstring F(nativeShareList)(JNIEnv *e, jobject self) { (void)self; char b[4000]; ap_lista(b, sizeof b); return str(e, b); }
+JNIEXPORT void F(nativeDns)(JNIEnv *e, jobject self, jint ip) { (void)e; (void)self; suma_dns((uint32_t)ip); }
+JNIEXPORT void F(nativeBackup)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; suma_respaldo(on); }
+JNIEXPORT void F(nativeHear)(JNIEnv *e, jobject self, jint level) { (void)e; (void)self; drv_oye(level); }
+JNIEXPORT jstring F(nativeHeard)(JNIEnv *e, jobject self) { (void)self; char b[5000]; drv_oidos(b, sizeof b); return str(e, b); }
 /* ---- sin adaptador: las apps con freno salen por el internet del telefono, pero pasando por aqui ---- */
-static void to_phone(const uint8_t *p, size_t n) { if (!filtro_entra(p, n)) return; pthread_mutex_lock(&tun_mx); if (phone >= 0) { ssize_t r = write(phone, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
-static void nowhere(const uint8_t *p, size_t n) { (void)p; (void)n; }
 JNIEXPORT void F(nativePhone)(JNIEnv *e, jobject self, jint fd) {
     pthread_mutex_lock(&life); know(e, self);
     if (fd >= 0) {
-        static const struct suma_ops so = {to_phone, nowhere, prepare, to_phone, filtro_prestado}; suma_parar(); if (!viva) filtro_iniciar(owner);
-        pthread_mutex_lock(&tun_mx); phone = fd; pthread_mutex_unlock(&tun_mx); suma_todo(true); suma_iniciar(&so);
-    } else if (phone >= 0) { suma_parar(); suma_todo(false); pthread_mutex_lock(&tun_mx); phone = -1; pthread_mutex_unlock(&tun_mx); }
+        if (!viva) filtro_iniciar(owner);
+        pthread_mutex_lock(&tun_mx); phone = fd; pthread_mutex_unlock(&tun_mx); suma_revisa();
+    } else if (phone >= 0) { pthread_mutex_lock(&tun_mx); phone = -1; pthread_mutex_unlock(&tun_mx); suma_revisa(); }
     pthread_mutex_unlock(&life);
 }
 JNIEXPORT void F(nativePhoneOut)(JNIEnv *e, jobject self, jbyteArray p, jint n) {

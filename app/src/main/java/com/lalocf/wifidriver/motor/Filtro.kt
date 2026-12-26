@@ -36,8 +36,9 @@ object Filtro {
     val temas = listOf(
         Tema(1, "Sitios peligrosos", "Virus, estafas y páginas que se hacen pasar por otras.", listOf("https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt", "https://raw.githubusercontent.com/durablenapkin/scamblocklist/master/hosts.txt")),
         Tema(2, "Apuestas", "Casinos y casas de apuestas.", listOf(SB + "gambling-only/hosts")),
-        Tema(3, "Contenido adulto", "Páginas para mayores de edad.", listOf(SB + "porn-only/hosts")))
-    val nombresListas = listOf("Anuncio o rastreador", "Peligroso", "Apuestas", "Adulto", "Bloqueado por ti")
+        Tema(3, "Contenido adulto", "Páginas para mayores de edad.", listOf(SB + "porn-only/hosts")),
+        Tema(4, "Rastreo de tus aparatos", "Lo que Samsung, Windows y otras marcas de Android mandan sobre cómo los usas. Gasta internet y no te sirve.", listOf("hagezi/dns-blocklists/main/adblock/native.samsung.txt", "crazy-max/WindowsSpyBlocker/master/data/hosts/spy.txt", "Perflyst/PiHoleBlocklist/master/android-tracking.txt").map { "https://raw.githubusercontent.com/$it" }))
+    val nombresListas = listOf("Anuncio o rastreador", "Peligroso", "Apuestas", "Adulto", "Rastreo", "Bloqueado por ti")
     private fun archivo(t: Tema) = File(app.filesDir, "lista-${t.id}.txt")
     fun conTema(t: Tema) = p.getBoolean("tema_${t.id}", false) && archivo(t).exists()
     fun hayListas() = anuncios || temas.any(::conTema)
@@ -48,7 +49,7 @@ object Filtro {
     }
     private fun bajarTema(t: Tema) {
         val s = StringBuilder(); t.origen.forEach { u -> Web.texto(u, 20_000).lineSequence().forEach { l -> if (l.isNotEmpty() && l[0] != '#' && l[0] != '!') s.append(l).append('\n') } }
-        val b = s.toString().toByteArray(); if (Motor.lista(t.id, b) < 500) throw java.io.IOException("la lista llegó incompleta")
+        val b = s.toString().toByteArray(); if (Motor.lista(t.id, b) < 300) throw java.io.IOException("la lista llegó incompleta")
         archivo(t).writeBytes(b)
     }
     /** El bloqueo sigue con el Wi-Fi o los datos del teléfono. */
@@ -56,6 +57,8 @@ object Filtro {
 
     var anuncios get() = p.getBoolean("anuncios", true); set(v) { p.edit().putBoolean("anuncios", v).apply(); aplicar() }
     var sinQuic get() = p.getBoolean("sinQuic", false); set(v) { p.edit().putBoolean("sinQuic", v).apply(); aplicar() }
+    /** No manda por el aire los avisos viejos de Windows ni las búsquedas a toda la red. */
+    var sinBasura get() = p.getBoolean("sinBasura", true); set(v) { p.edit().putBoolean("sinBasura", v).apply(); aplicar() }
     /** Tope de cada app frenada, en kbps. */
     var tope get() = p.getInt("tope", 3000); set(v) { p.edit().putInt("tope", v).apply(); aplicar() }
     var permitidos: Set<String> get() = p.getStringSet("si", emptySet())!!.toSet(); set(v) { p.edit().putStringSet("si", v).apply(); aplicar() }
@@ -96,7 +99,7 @@ object Filtro {
     }
 
     fun aplicar() {
-        Motor.filtro(anuncios && dnsPrivado == null, true, sinQuic, tope, Process.myUid())
+        Motor.filtro(anuncios && dnsPrivado == null, true, sinQuic, sinBasura, tope, Process.myUid())
         Motor.excepciones(permitidos.joinToString("\n"), bloqueados.joinToString("\n"))
         val r = controladas().mapNotNull { (k, m) -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid to m }.getOrNull() }
         Motor.reglas(r.map { it.first }.toIntArray(), r.map { it.second }.toIntArray())

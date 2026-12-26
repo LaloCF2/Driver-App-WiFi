@@ -43,14 +43,35 @@ class Sectores(val n: Int = 24) {
     }
 }
 
-class Marca(val x: Float, val y: Float, val dbm: Float)
+class Marca(val x: Float, val y: Float, val dbm: Float, val piso: Int = 0)
+
+/**
+ * Con el barómetro nota cuando se sube o se baja una escalera: cada 0.36 hPa menos son como tres metros más arriba. El clima
+ * también mueve la presión, pero despacio, así que mientras no se sube la referencia lo va siguiendo.
+ */
+class Pisos(private val alto: Float = 2.8f) {
+    var piso = 0; private set
+    private var base = Float.NaN; private var suave = Float.NaN; private var desde = 0L; private var va = 0
+    /** Metros sobre el piso donde se empezó. */
+    val altura get() = if (base.isNaN()) 0f else (base - suave) * 8.43f
+    fun reiniciar(en: Int = 0) { piso = en; base = Float.NaN; suave = Float.NaN; va = 0 }
+    /** true cuando cambia de piso. */
+    fun mide(hpa: Float, ms: Long): Boolean {
+        if (base.isNaN()) { base = hpa + piso * alto / 8.43f; suave = hpa; return false }
+        suave += (hpa - suave) * .12f; val d = altura - piso * alto; val s = if (d > alto * .62f) 1 else if (d < -alto * .62f) -1 else 0
+        if (s == 0) { va = 0; if (abs(d) < .8f) base += (suave + piso * alto / 8.43f - base) * .002f; return false }
+        if (s != va) { va = s; desde = ms; return false }
+        if (ms - desde < 2500) return false
+        piso += s; va = 0; base = suave + piso * alto / 8.43f; return true
+    }
+}
 object Ubica {
     class Estimado(val x: Float, val y: Float, val n: Float, val p0: Float, val error: Float, val seguro: Boolean)
     private fun pierde(d: Float, n: Float) = 10 * n * log10(d)
     private fun lejos(ax: Float, ay: Float, bx: Float, by: Float) = sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by) + 1f)      // un metro de diferencia de altura
 
     /** Junta lo medido en cuadros, para que donde se estuvo más rato no pese de más. */
-    fun cuadros(v: List<Marca>, lado: Float = .8f): List<Marca> = v.groupBy { Math.floor((it.x / lado).toDouble()).toInt() to Math.floor((it.y / lado).toDouble()).toInt() }.values.map { g -> Marca(g.map { it.x }.average().toFloat(), g.map { it.y }.average().toFloat(), g.map { it.dbm }.sorted()[g.size / 2]) }
+    fun cuadros(v: List<Marca>, lado: Float = .8f): List<Marca> = v.groupBy { Math.floor((it.x / lado).toDouble()).toInt() to Math.floor((it.y / lado).toDouble()).toInt() * 64 + it.piso }.values.map { g -> Marca(g.map { it.x }.average().toFloat(), g.map { it.y }.average().toFloat(), g.map { it.dbm }.sorted()[g.size / 2], g[0].piso) }
 
     /** Dónde parece estar el módem según cómo baja la señal al caminar. Null si se ha caminado muy poco. */
     fun modem(todo: List<Marca>): Estimado? {

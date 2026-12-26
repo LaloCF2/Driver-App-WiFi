@@ -10,6 +10,7 @@ struct filtro_opts {
     bool anuncios;          /* contesta "no existe" a los nombres de la lista */
     bool dns_visible;       /* cierra el DNS cifrado, que se saltaria la lista. No usar si la persona puso un DNS privado fijo */
     bool sin_quic;          /* las descargas van por TCP: menos acuses de subida */
+    bool sin_basura;        /* no gasta radio en avisos viejos de Windows y busquedas a toda la red */
     int freno_kbps;         /* tope de cada app frenada */
     int uid_propio;         /* esta app nunca se bloquea */
 };
@@ -19,7 +20,7 @@ typedef int (*filtro_dueno)(int proto, int largo, const uint8_t *sip, int sport,
 void filtro_iniciar(filtro_dueno f);
 void filtro_opciones(const struct filtro_opts *o);
 /* Un nombre por renglon; acepta formato hosts y ||nombre^. Devuelve cuantos quedaron */
-enum { LISTA_ANUNCIOS = 0, LISTA_PELIGRO, LISTA_APUESTAS, LISTA_ADULTO, LISTAS, LISTA_PROPIA = LISTAS };
+enum { LISTA_ANUNCIOS = 0, LISTA_PELIGRO, LISTA_APUESTAS, LISTA_ADULTO, LISTA_RASTREO, LISTAS, LISTA_PROPIA = LISTAS };
 int filtro_lista(int cual, const char *texto, size_t n);       /* n = 0: la quita */
 /* Lo que la persona permitio o bloqueo a mano: gana sobre la lista */
 void filtro_excepciones(const char *permitidos, const char *bloqueados);
@@ -50,6 +51,7 @@ void filtro_anota(const uint8_t *p, size_t n);
 void filtro_fila(int baja_kbps, int sube_kbps);
 /* Con quien habla una app: lineas nombre|subida|bajada|hace cuantos segundos|1 si esta en alguna lista, de mas a menos */
 void filtro_destinos(int uid, char *out, size_t cap);
+void filtro_mundo(char *o, size_t cap);
 void filtro_cuentas(int64_t v[4]);              /* preguntas, bloqueadas, nombres en la lista, conexiones cortadas */
 void filtro_bloqueados(char *out, size_t cap);  /* lineas nombre|veces|hace cuantos segundos|lista, lo mas nuevo primero */
 /* Arma en o la respuesta a la pregunta q. Los dn bytes del DNS ya estan en o + 48. Devuelve el tamano del paquete */

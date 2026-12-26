@@ -75,6 +75,8 @@ class Vista3D(c: Context, private val escena: Escena = Escena3D(), private val a
     private val visto = Rect()
     fun cerrar() { mano.post { gl.cerrar() }; hilo.quitSafely() }
 
+    /** Dónde cae en la pantalla un punto de la escena. */
+    fun donde(r: Rotulo) = gl.donde(r)
     private var pedido = false; private var antes = 0L; private var salta = 0
     private fun seguir() { if (!pedido && visible && gl.lista) { pedido = true; Choreographer.getInstance().postFrameCallback(cuadro) } }
     private val cuadro = Choreographer.FrameCallback { t ->

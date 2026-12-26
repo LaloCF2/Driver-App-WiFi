@@ -34,10 +34,10 @@ class Centrado(c: Context, hijo: View, private val maximo: Int = 620) : FrameLay
 }
 
 /** Acomoda grupos en una columna, o en dos si la pantalla es ancha, siempre en la más corta. */
-class Columnas(c: Context) : ViewGroup(c) {
+class Columnas(c: Context, private val parejo: Boolean = false, private val entre: Int = 0) : ViewGroup(c) {
     override fun onMeasure(w: Int, h: Int) {
         val an = MeasureSpec.getSize(w); val dos = an >= dp(760); val hueco = dp(24); val cada = if (dos) (an - hueco) / 2 else an; val alto = IntArray(2)
-        for (i in 0 until childCount) getChildAt(i).let { v -> v.measure(MeasureSpec.makeMeasureSpec(cada, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)); val k = if (dos && alto[1] < alto[0]) 1 else 0; v.tag = k * (cada + hueco) to alto[k]; alto[k] += v.measuredHeight }
+        for (i in 0 until childCount) getChildAt(i).let { v -> v.measure(MeasureSpec.makeMeasureSpec(cada, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)); val k = if (dos && (if (parejo) i % 2 == 1 else alto[1] < alto[0])) 1 else 0; v.tag = k * (cada + hueco) to alto[k]; alto[k] += v.measuredHeight + entre }
         setMeasuredDimension(an, maxOf(alto[0], alto[1]))
     }
     override fun onLayout(cambio: Boolean, l: Int, t: Int, r: Int, b: Int) { for (i in 0 until childCount) getChildAt(i).let { v -> val (x, y) = v.tag as Pair<*, *>; v.layout(x as Int, y as Int, x + v.measuredWidth, y + v.measuredHeight) } }

@@ -62,12 +62,16 @@ class DriverService : VpnService() {
         if (f == Fase.LISTO && antes == Fase.CARGANDO) conectarGuardada()
         if (f == Fase.EN_LINEA) { estuvoEnLinea = true; Motor.intento?.let { (red, clave) -> guardado.poner(red, clave); guardado.ultima = red } }
         if (f == Fase.EN_LINEA) { PerfilRed.alConectar(); Punto.alConectar(Motor.estado.red); mano.postDelayed({ if (Motor.estado.fase == Fase.EN_LINEA) Modelo.alConectar(this) }, 6000) }
+        if (f == Fase.EN_LINEA) Vigilante.entro() else if (antes == Fase.EN_LINEA) Portal.olvidar()
         if (antes == Fase.EN_LINEA) Ordenes.olvidar()
         if (f == Fase.EN_LINEA || antes == Fase.EN_LINEA) Donde.pronto(if (f == Fase.EN_LINEA) 0 else 1200)
         if (antes == Fase.EN_LINEA) Caja.corte()
         if (!Afinador.corriendo && !recuperando) { if (f == Fase.EN_LINEA) com.lalocf.wifidriver.ui.Sonido.tocar(this, com.lalocf.wifidriver.ui.Sonido.CONECTAR) else if (antes == Fase.EN_LINEA) com.lalocf.wifidriver.ui.Sonido.tocar(this, com.lalocf.wifidriver.ui.Sonido.DESCONECTAR) }
         if (f == Fase.CONECTANDO) laQuito = false
-        if (f == Fase.LISTO && Motor.estado.codigo == 8) guardado.ultima = null
+        if (f == Fase.LISTO && Motor.estado.codigo == 8) {
+            // Entraba con esta misma contraseña y hoy ya no: la cambiaron
+            Motor.intento?.let { (red, clave) -> if (clave.isNotEmpty() && guardado.sacar(red) == clave) Vigilante.claveMala(String(red.chunked(2).map { it.toInt(16).toByte() }.toByteArray())) }; guardado.ultima = null
+        }
         if (f == Fase.LISTO && Motor.estado.codigo == 12) laQuito = true
     }
 
@@ -97,6 +101,7 @@ class DriverService : VpnService() {
             createNotificationChannel(NotificationChannel(VUELO, "Tu internet va volando", NotificationManager.IMPORTANCE_DEFAULT))
             createNotificationChannel(NotificationChannel(INTRUSOS, "Equipos nuevos en la red", NotificationManager.IMPORTANCE_DEFAULT))
         }
+        com.lalocf.wifidriver.red.Pareja.atender("servicio", true)
         Motor.escuchar(alCambiar)
         Motor.alCambiarRed = { tunel(it) }
         Motor.alCambiarRed6 = { if (activa != null) { Medico.nueva(); rehacerTunel() } }
@@ -168,19 +173,19 @@ class DriverService : VpnService() {
         activa = ip
         if (ip == null) {
             despierto?.let { if (it.isHeld) it.release() }; despierto = null
-            Motor.trabajo.execute { Motor.tunel(-1) }; Suma.parar(); Fila.parar()
+            Motor.trabajo.execute { Motor.tunel(-1) }; Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar()
             mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 1500)
             return
         }
         if (!misma) Medico.nueva()
-        FiltroService.soltar(); ventana(); val seis = Motor.estado.ip6?.takeIf { Ajustes.ipv6 && !Medico.sin6 && !Motor.acelerado }
+        FiltroService.soltar(); ventana(); val seis = Motor.estado.ip6?.takeIf { Ajustes.ipv6 && !Medico.sin6 && !Motor.acelerado && !Relevo.encendido }
         val fd = runCatching {
             Builder().setSession("WiFi Driver").setMtu((if (Ajustes.mtu > 0) minOf(Ajustes.mtu, 1500) else ip.mtu).let { m -> if (seis != null) minOf(m, seis.mtu).coerceAtLeast(1280) else m })
                 .addAddress(direccion(ip.direccion), ip.prefijo)
                 .addRoute("0.0.0.0", 0)
                 .apply {
                     if (seis != null) { addAddress(seis.direccion, seis.prefijo); addRoute("::", 0) }
-                    val propios = Medico.dnsPrestado?.let { listOf(it) } ?: Ajustes.dnsElegidos(); val dns = listOf(ip.dns1, ip.dns2).filter { it != 0 }
+                    val propios = if (Portal.pagina != null) emptyList() else Medico.dnsPrestado?.let { listOf(it) } ?: Ajustes.dnsElegidos(); val dns = listOf(ip.dns1, ip.dns2).filter { it != 0 }
                     if (propios.isNotEmpty()) propios.forEach { addDnsServer(it) } else if (dns.isEmpty()) addDnsServer("1.1.1.1") else dns.forEach { addDnsServer(direccion(it)) }
                     if (propios.isEmpty() && seis != null) seis.dns.take(1).forEach { d -> runCatching { addDnsServer(d) } }
                     Ajustes.fuera.forEach { runCatching { addDisallowedApplication(it) } }
@@ -228,7 +233,7 @@ class DriverService : VpnService() {
             mb = e.bajada; ms = e.subida; mt = t; latidos++
             Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); Suma.segundo(); if (latidos % 20 == 0) { Ordenes.revisar(this@DriverService, ::avisarVigilado); Tragona.revisar(this@DriverService, ::avisarVigilado) }
             if (latidos % 5 == 0) alCambiarVentana()
-            if (latidos % 10 == 0) { Calor.revisar(); Horarios.revisar(); Fila.revisar() }
+            if (latidos % 10 == 0) { Relevo.revisar(e.bajadaPs < 2000); Calor.revisar(); Horarios.revisar(); Fila.revisar() }
             if (Ajustes.velocidadEnAviso && ++vuelta % 2 == 0 && getSystemService(PowerManager::class.java).isInteractive) notificar()
             mano.postDelayed(this, 1000)
         }
@@ -258,7 +263,7 @@ class DriverService : VpnService() {
         val para = activa ?: return
         Motor.estado.internet = "Probando el internet…"; Motor.avisar()
         thread(name = "prueba") {
-            var texto = "Conectado, pero sin salida a internet"
+            var texto = "Conectado, pero sin salida a internet"; var adonde: String? = null
             for (vuelta in 1..4) {
                 if (activa !== para) return@thread
                 val t = SystemClock.elapsedRealtime()
@@ -267,16 +272,20 @@ class DriverService : VpnService() {
                     val u = URL("https://connectivitycheck.gstatic.com/generate_204")
                     ((red?.openConnection(u) ?: u.openConnection()) as HttpURLConnection).run {
                         connectTimeout = 5000; readTimeout = 5000; useCaches = false; instanceFollowRedirects = false
-                        try { responseCode } finally { disconnect() }
+                        try { val k = responseCode; if (k != 204) adonde = getHeaderField("Location"); k } finally { disconnect() }
                     }
+                }.recoverCatching { x ->
+                    // Las redes de plaza no pueden falsificar la página segura, pero sí la otra
+                    val red = redPropia(para); val u = URL(Portal.PRUEBA)
+                    ((red?.openConnection(u) ?: u.openConnection()) as HttpURLConnection).run { connectTimeout = 4000; readTimeout = 4000; useCaches = false; instanceFollowRedirects = false; try { val k = responseCode; if (k == 204 || k >= 400) throw x; adonde = getHeaderField("Location"); k } finally { disconnect() } }
                 }
                 val ms = SystemClock.elapsedRealtime() - t
                 Motor.anotar("prueba de internet $vuelta: ${r.getOrNull() ?: r.exceptionOrNull()} en $ms ms")
                 if (r.getOrNull() == 204) { texto = "Internet funcionando, $ms ms"; break }
-                if (r.getOrNull() != null) { texto = "La red pide iniciar sesión en una página"; break }
+                if (r.getOrNull() != null) { texto = "La red pide iniciar sesión en una página"; if (activa === para) Portal.hay(adonde); break }
                 Thread.sleep(1500)
             }
-            val hayNet = texto.startsWith("Internet funcionando")
+            val hayNet = texto.startsWith("Internet funcionando"); if (hayNet) Portal.listo()
             Motor.enPrincipal { if (activa === para) { Motor.estado.internet = texto; Cortes.reporte(hayNet); if (hayNet) Filtro.renovarSiToca(); Motor.avisar() } }
         }
     }
@@ -291,7 +300,7 @@ class DriverService : VpnService() {
         try { con.claimInterface(e.interfaz, true); Motor.anotar("reinicio del adaptador: ${f(con, e)}") } finally { con.close() }
     }
 
-    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar(); Suma.parar(); Fila.parar(); Calor.olvidar(); mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 2500) }
+    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar(); Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar(); Calor.olvidar(); mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 2500) }
 
     /** Guardián: cada rato mira quién hay en la red y avisa si aparece un equipo que no se había visto. */
     private val ronda = object : Runnable {
@@ -310,6 +319,7 @@ class DriverService : VpnService() {
         if (Perfil.callado) return
         getSystemService(NotificationManager::class.java).notify(nAviso++ % 20 + 100, Notification.Builder(this, VIGILADOS).setSmallIcon(R.drawable.ic_equipos).setContentTitle(titulo).setContentText(texto).setAutoCancel(true).setContentIntent(abrirApp()).setColor(com.lalocf.wifidriver.ui.Color.VERDE).build())
     }
+    fun avisar(titulo: String, texto: String) = avisarVigilado(titulo, texto)
     private fun avisarIntrusos(nuevos: List<String>) {
         if (Perfil.callado) return
         val titulo = if (nuevos.size == 1) "Un equipo nuevo se conectó a tu red" else "${nuevos.size} equipos nuevos se conectaron a tu red"
@@ -321,7 +331,7 @@ class DriverService : VpnService() {
     private val vigia = object : Runnable {
         override fun run() {
             val para = activa ?: return
-            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
+            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok && (!Relevo.encendido || Relevo.aMano)); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar(); Vigilante.revisar(this@DriverService); Nota.cierre() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
             mano.postDelayed(this, if (Perfil.ligero) 120_000 else 60_000)
         }
     }
@@ -404,6 +414,7 @@ class DriverService : VpnService() {
     }
 
     override fun onDestroy() {
+        com.lalocf.wifidriver.red.Pareja.atender("servicio", false)
         Motor.dejar(alCambiar)
         unregisterReceiver(desconexion)
         Motor.alCambiarRed = null; Motor.alCambiarRed6 = null; Motor.alApagarse = null; Motor.preparaSocket = null; Suma.parar(); Fila.parar(); val app = applicationContext; mano.postDelayed({ FiltroService.ajustar(app) }, 500); if (actual === this) actual = null
@@ -418,6 +429,7 @@ class DriverService : VpnService() {
         val texto = when (e.fase) {
             Fase.EN_LINEA -> Juego.nombre(this)?.let { "Jugando $it, lo demás cede" } ?: "Conectado a ${e.red}"
             Fase.CONECTANDO, Fase.VERIFICANDO, Fase.PIDIENDO_IP -> "Conectando a ${e.red}"
+            Fase.REPARTE -> "Repartiendo internet en «${Repetidor.nombre}»"
             Fase.PERDIDO -> "Volviendo a conectar a ${e.red}"
             Fase.CARGANDO, Fase.CAMBIANDO_MODO -> "Preparando el adaptador"
             Fase.RECUPERANDO -> "Reiniciando el adaptador"

@@ -224,7 +224,9 @@ class AparienciaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Apariencia", ca
             addView(c.interruptor("Vibrar al conectar", "Dos toques suaves.", Mem.b("vibrarConectar", true)) { Mem.pon("vibrarConectar", it); if (it) vibrarSuave(c) })
             addView(c.interruptor("Sonidos suaves", "Al conectar, al desconectar y al terminar una descarga. Respeta el modo silencio.", Sonido.puesto) { Sonido.puesto = it; if (it) Sonido.tocar(c, Sonido.CONECTAR, true) })
             addView(c.interruptor("Cielo en el dibujo 3D", "Amanece, atardece y salen las estrellas según la hora.", Mem.b("cielo3d", true)) { Mem.pon("cielo3d", it) })
+            addView(c.interruptor("Clima de verdad en el cielo", "Si afuera llueve, llueve en el dibujo. Le pregunta a open-meteo.com con tu zona, no con tu ubicación exacta.", Clima.activo) { si -> Clima.activo = si; if (si) casa.permisos(android.Manifest.permission.ACCESS_COARSE_LOCATION) { if (Zona.leer(c) == null) Toast.makeText(c, "Prende la ubicación un momento para saber tu zona", Toast.LENGTH_LONG).show(); Clima.revisar(c) } })
             addView(c.opcion(R.drawable.ic_modem, "¿Qué módem es?", "Escoge el dibujo del tuyo") { casa.abrir(ModeloPagina(c, casa)) })
+            addView(c.opcion(R.drawable.ic_paleta, "Tu módem a tu gusto", "Color, luces y cuántas antenas") { casa.abrir(GustoPagina(c, Motor.estado.red.ifEmpty { Donde.nombre() }, casa)) })
             addView(c.interruptor("Tu módem en el dibujo 3D", "Aparece junto al adaptador, con los datos viajando entre los dos.", Mem.b("modem3d", true)) { Mem.pon("modem3d", it) })
         }
     }
