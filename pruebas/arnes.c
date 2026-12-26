@@ -2,7 +2,9 @@
  * SPDX-License-Identifier: GPL-2.0-only */
 #include "../app/src/main/cpp/drv.h"
 #include "../app/src/main/cpp/ap.h"
+#include "../app/src/main/cpp/nat.h"
 #include "../app/src/main/cpp/net.h"
+#include <time.h>
 #include <arpa/inet.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -24,7 +26,8 @@ static void sc(void *x, const char *l) { (void)x; printf("%s", l); scans++; }
 static void ipf(void *x, const struct drv_ip *i) { (void)x; ip = *i; char a[20], b[20]; inet_ntop(AF_INET, &i->ip, a, 20); inet_ntop(AF_INET, &i->gw, b, 20); printf("  ip=%s/%d gw=%s\n", a, i->prefix, b); }
 static uint32_t next_seq; static volatile struct drv_ip6 ip6; static volatile int pongs6;
 static void ip6f(void *x, const struct drv_ip6 *i) { (void)x; ip6 = *i; char a[50]; inet_ntop(AF_INET6, i->addr, a, 50); printf("  ip6=%s/%d dns=%d mtu=%d\n", a, i->prefix, i->n_dns, i->mtu); }
-static void pk(void *x, const uint8_t *p, size_t n) { (void)x; if (p[0] >> 4 == 6) { if (p[6] == 58 && p[40] == 129 && n == 104) pongs6++; return; } if (p[9] == 1) { if (p[20] == 0 && n == 20 + 8 + 56) pongs++; else bad++; } else if (p[9] == 253) { uint32_t s; memcpy(&s, p + 20, 4); if (s != next_seq || n != 20 + 4 + s % 1400) { bad++; } next_seq = s + 1; bulk++; } }
+static volatile int nat_va, nat_viene; static int64_t ahora(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
+static void pk(void *x, const uint8_t *p, size_t n) { (void)x; if (nat_va && nat_entra((uint8_t *)(uintptr_t)p, n, ahora())) { nat_viene++; ap_entrega(p, n); return; } if (p[0] >> 4 == 6) { if (p[6] == 58 && p[40] == 129 && n == 104) pongs6++; return; } if (p[9] == 1) { if (p[20] == 0 && n == 20 + 8 + 56) pongs++; else bad++; } else if (p[9] == 253) { uint32_t s; memcpy(&s, p + 20, 4); if (s != next_seq || n != 20 + 4 + s % 1400) { bad++; } next_seq = s + 1; bulk++; } }
 static void *rx(void *x) { (void)x; uint8_t h[4], b[8192]; for (;;) { struct pollfd q = {fd, POLLIN, 0}; if (poll(&q, 1, 10) > 0) { if (xread(h, 4)) break; size_t n = h[0] | (size_t)h[1] << 8; if (xread(b, n)) break; drv_usb_rx(0, b, n); } drv_usb_tick(); } drv_usb_gone(); return NULL; }
 static size_t ack(uint8_t *p, uint32_t n, int port, int flags, int sack, int data) {
     size_t h = 20 + (sack ? 12 : 0), t = 20 + h + (size_t)data; memset(p, 0, t); p[0] = 0x45; p[2] = (uint8_t)(t >> 8); p[3] = (uint8_t)t; p[9] = 6; p[12] = 10; p[16] = 11;
@@ -48,6 +51,8 @@ static void afuera(const uint8_t *p, size_t n) {
     if (p[9] != 17 || p[22] || p[23] != 53) return;
     uint8_t r[600]; if (n > sizeof r) return; memcpy(r, p, n); memcpy(r + 12, p + 16, 4); memcpy(r + 16, p + 12, 4); memcpy(r + 20, p + 22, 2); memcpy(r + 22, p + 20, 2); r[30] |= 0x80; dns_ap++; ap_entrega(r, n);
 }
+/* Los aparatos salen por el adaptador, con la direccion que le dio el router */
+static void por_adaptador(const uint8_t *p, size_t n) { uint8_t b[2048]; struct drv_ip yo; if (n > sizeof b || !drv_mi_ip(&yo)) return; memcpy(b, p, n); if (nat_sale(b, n, yo.ip, inet_addr("10.41.7.1"), yo.gw, 1500, ahora())) { nat_va++; drv_send_ip(b, n); } }
 int main(int argc, char **argv) {
     int fail = 0; struct sockaddr_un a = {.sun_family = AF_UNIX}; (void)argc; setvbuf(stdout, NULL, _IOLBF, 0);
     strncpy(a.sun_path, argv[1], sizeof a.sun_path - 1); fwdir = argv[2]; const char *mode = argv[3]; verbose = getenv("V") != NULL;
@@ -99,12 +104,22 @@ int main(int argc, char **argv) {
         struct drv_stats s; drv_get_stats(&s); CHECK(s.freq == 2462, "reporta el canal");
     }
     if (!strcmp(mode, "normal") || !strcmp(mode, "arranque")) {
-        drv_ap((const uint8_t *)"Lalo Repetidor", 14, "clave del repetidor", 2462, inet_addr("10.41.7.1"), afuera); CHECK(wait_state(ST_AP, 6000), "crea su propia red");
+        struct drv_ap_opts sola = {2462, inet_addr("10.41.7.1"), false, false}; drv_ap((const uint8_t *)"Lalo Repetidor", 14, "clave del repetidor", &sola, afuera); CHECK(wait_state(ST_AP, 6000), "crea su propia red");
         static char t[4000]; for (int i = 0; i < 300 && !strstr(t, "7461626c") && !(strstr(t, "546162") && strstr(t, "74656c65") && dns_ap); i++) { usleep(100000); ap_lista(t, sizeof t); } printf("%s", t);
         CHECK(strstr(t, "5a:11:22:33:44:01|10.41.7.") && strstr(t, "5461626c6574206465204c616c6f") && strstr(t, "5a:11:22:33:44:02|") && !strstr(t, "44:09"), "entran los que saben la clave y dice quienes son"); CHECK(dns_ap == 1, "lo de afuera sale por el telefono");
         for (int i = 0; i < 60; i++) { usleep(100000); ap_lista(t, sizeof t); } CHECK(strstr(t, "|-67|1|") || strstr(t, "|-66|1|"), "mide la senal de cada aparato");
         uint8_t m[6] = {0x5a, 0x11, 0x22, 0x33, 0x44, 1}; ap_bloqueados("5a:11:22:33:44:01"); drv_ap_saca(m); usleep(300000); ap_lista(t, sizeof t); CHECK(!strstr(t, "44:01"), "saca a un colado");
         drv_disconnect(); CHECK(wait_state(ST_READY, 5000) && code == E_BY_USER, "apaga su red"); drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false); CHECK(wait_state(ST_ONLINE, 15000), "y vuelve a ser cliente");
+        /* recibe y reparte a la vez */
+        ap_bloqueados(""); nat_limpia(); struct drv_ap_opts dos = {0, inet_addr("10.41.7.1"), false, true}; drv_ap((const uint8_t *)"Lalo Repetidor", 14, "clave del repetidor", &dos, por_adaptador);
+        for (int i = 0; i < 350 && !nat_viene; i++) usleep(100000); usleep(1500000);
+        ap_lista(t, sizeof t); printf("%s  van %d, vienen %d\n", t, nat_va, nat_viene); CHECK(drv_ap_como() == 2 && state == ST_ONLINE, "recibe y reparte a la vez, sin soltar la red"); CHECK(nat_viene > 0 && strstr(t, "44:01") && strstr(t, "44:02"), "los aparatos salen por el adaptador");
+        pongs = bad = 0; for (int i = 0; i < 20; i++) { ping(ip.gw); usleep(20000); } usleep(300000); CHECK(pongs == 20 && !bad, "y el telefono sigue navegando igual");
+        ping(inet_addr("10.99.0.3")); CHECK(wait_state(ST_LOST, 3000) && drv_ap_como() == 2, "si el router lo saca, su red sigue en pie"); CHECK(wait_state(ST_ONLINE, 20000), "y el se reconecta");
+        ap_topes("5a:11:22:33:44:02 0 1 999990\n"); usleep(1500000); ap_lista(t, sizeof t); { char *q = strstr(t, "44:02|"); CHECK(q && strstr(q, "|1\n"), "se le acaba lo que podia gastar"); } ap_topes("");
+        drv_latido(40); int va = pongs; usleep(1000000); static char inf[4096]; drv_info(inf, sizeof inf); CHECK(pongs == va && !bad && strstr(inf, "latido=40"), "los latidos no llegan a las apps"); drv_latido(0);
+        drv_ap_fin(); usleep(500000); pongs = 0; ping(ip.gw); usleep(200000); CHECK(drv_ap_como() == 0 && state == ST_ONLINE && pongs == 1, "deja de repartir y la conexion sigue");
+        FILE *no = fopen("/tmp/sin_junto", "w"); if (no) fclose(no); drv_ap((const uint8_t *)"Lalo Repetidor", 14, "clave del repetidor", &dos, por_adaptador); usleep(700000); remove("/tmp/sin_junto"); CHECK(drv_ap_como() == -1 && state == ST_ONLINE, "si el chip no quiere, avisa y no pierde la red");
     }
     drv_stop(true); usleep(200000); shutdown(fd, SHUT_RDWR); printf(fail ? "%d FALLAS\n" : "TODO BIEN\n", fail); return fail;
 }

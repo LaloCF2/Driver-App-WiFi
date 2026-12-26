@@ -220,6 +220,7 @@ class AparienciaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Apariencia", ca
         }
         seccion("Fondo"); tarjeta { addView(c.eleccion("Fondo de la app", "El negro puro apaga los pixeles en pantallas AMOLED y gasta menos batería.", listOf("Carbón", "Negro puro"), if (Tema.negro) 1 else 0) { Tema.negro = it == 1; casa.repintar() }) }
         seccion("Movimiento y sonido"); tarjeta {
+            addView(c.opcion(R.drawable.ic_antena, "Icono y entrada", "El icono de la app y la animación al abrirla") { casa.abrir(IconosPagina(c, casa)) })
             addView(c.interruptor("Animación al conectar", "Una onda sale del adaptador cuando entra a la red.", Mem.b("ondaConectar", true)) { Mem.pon("ondaConectar", it) })
             addView(c.interruptor("Vibrar al conectar", "Dos toques suaves.", Mem.b("vibrarConectar", true)) { Mem.pon("vibrarConectar", it); if (it) vibrarSuave(c) })
             addView(c.interruptor("Sonidos suaves", "Al conectar, al desconectar y al terminar una descarga. Respeta el modo silencio.", Sonido.puesto) { Sonido.puesto = it; if (it) Sonido.tocar(c, Sonido.CONECTAR, true) })

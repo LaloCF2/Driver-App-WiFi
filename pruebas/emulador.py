@@ -180,6 +180,49 @@ def nuevas9():
     s("Que agarre lo mejor", 2.5); foto("146-auto"); bajar(); foto("146b-auto"); atras()
     s("Batería y señal del módem", 6); foto("147-datos-modem"); tocar("Abrir su página aquí"); time.sleep(5); foto("147b-pagina"); atras()
     s("Reposo", 6); foto("148-reposo"); atras(); s("Tráfico por app"); foto("149-trafico"); revisar(ver("Casa Lalo, con el adaptador", 8), "el tráfico dice de qué internet es lo que se pone"); inicio(); viva()
+def leer_clave():
+    """La contraseña de la red propia, para que los aparatos simulados puedan entrar"""
+    for _ in range(6):
+        m = re.search(r'text="Contraseña".*?text="([a-z0-9]{10})"', pantalla(), re.S)
+        if m: open("/tmp/clave_rep", "w").write(m.group(1)); return
+        sh("input swipe 540 1500 540 950 300"); time.sleep(.6)
+    revisar(False, "lee la contraseña de la red propia")
+def ajuste(k): m = re.search(rf'name="{k}"[^>]*?(?:value="([^"]*)"|>([^<]*)<)', sh(f"run-as {APP} cat shared_prefs/cerebro.xml")); return (m.group(1) or m.group(2)) if m else None
+def nuevas11():
+    """Lo último de la 1.0.0. Con el adaptador en Casa Lalo"""
+    s = lambda t, n=1.5: (directo(t), time.sleep(n)); inicio()
+    if "El ahorro de batería puede cortar" in pantalla(): foto("300-aviso-pila")
+    # recibe y reparte a la vez
+    s("Repetidor", 3); foto("301-repetidor"); bajar(); foto("301b-opciones"); leer_clave(); subir(); tocar("Prender mi red"); revisar(ver("2 aparatos conectados", 60), "recibe y reparte a la vez: entran dos aparatos"); time.sleep(3); p = pantalla(); foto("302-junto")
+    revisar("el internet de «Casa Lalo»" in p, "reparte el internet del adaptador"); r = sh("ping -c 5 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "y el teléfono sigue navegando por él"); t = open("capturas/simulador.txt").read(); revisar("junto" in t and "visita: pagina de" in t, "una visita abre una página por el adaptador")
+    bajar_a("tele"); time.sleep(.8); foto("303-visita"); tocar("1"); tocar("200 MB"); time.sleep(.5); atras(); time.sleep(2); foto("303b-tope"); revisar(ajuste("repTopes") is not None or "1 Mbps y 200 MB al día" in pantalla(), "le pone tope a una visita"); inicio(); time.sleep(1.5); foto("304-inicio"); revisar("Tu red «" in pantalla() or "Tu red «" in (bajar() or pantalla()), "el inicio dice que también reparte")
+    s("Radar", 7); foto("305-radar"); atras(); s("Repetidor", 1); subir(); tocar("Apagar mi red"); time.sleep(2); inicio(); revisar(ver("Conectado a Casa Lalo", 5), "al apagarla la conexión ni se entera")
+    # invitados
+    s("Repetidor", 1.5); tocar("Red para invitados"); time.sleep(1); foto("306-invitar"); tocar("Abrir la red"); revisar(ver("Se cierra sola en", 25), "abre la red de invitados con su tiempo"); time.sleep(1); foto("307-invitados"); subir(); tocar("Cerrar la red de invitados"); time.sleep(1.5); revisar("Tu red está apagada" in pantalla(), "y la cierra"); viva()
+    # radar: calibrar con el módem
+    s("Radar", 4); tocar("Opciones del radar"); time.sleep(.8); foto("310-radar-opciones"); tocar("Calibrar a un metro"); time.sleep(1); foto("311-cual"); revisar(tocar("Router", 6) or tocar("Casa Lalo", 3), "deja calibrar con el módem"); time.sleep(1); foto("312-calibrar"); tocar("Ya está a un metro"); time.sleep(5); foto("312b-midiendo"); revisar(ver("¿Lo afinamos para tu casa?", 25), "mide a un metro"); foto("312c-segundo"); tocar("Así déjalo"); revisar(ver("Calibrado", 5), "y queda calibrado"); foto("312d-listo"); tocar("Terminar"); time.sleep(4); foto("313-radar")
+    # brincos de ping
+    inicio(); s("¿Por qué brinca el ping?", 1.5); foto("320-brincos"); tocar("Buscar la causa"); time.sleep(20); foto("320b-midiendo"); time.sleep(50); foto("320c-parejo"); revisar(ver("Como estaba", 60), "compara el ping con y sin emparejar"); time.sleep(.8); foto("321-resultado"); revisar("latido" not in sh("logcat -d -s AndroidRuntime:E"), "sin quejas"); viva()
+    # punto de regreso
+    s("Punto de regreso", 1.5); tocar("Guardar cómo está ahora"); time.sleep(1); foto("330-guardar"); tocar("Guardar"); time.sleep(1); s("¿Por qué brinca el ping?", 1); bajar(); tocar("Siempre"); time.sleep(1); a = ajuste("parejo"); s("Punto de regreso", 1.5); foto("331-regreso"); revisar(a == "2" and "ping parejo" in pantalla(), "dice en qué cambió"); tocar("Regresar a este"); time.sleep(3); revisar(ajuste("parejo") != "2", "y regresa los ajustes"); inicio()
+    # inicio a tu gusto, récords, icono y entrada
+    s("Récords", 2); foto("340-records"); atras(); s("Acomodar el inicio", 1.5); foto("341-acomodar"); tocar("Agregar una herramienta"); time.sleep(1); foto("341b-cual"); bajar_a("Radar"); time.sleep(1); inicio(); time.sleep(1.5); bajar(); foto("342-inicio"); revisar('text="Radar"' in pantalla(), "la herramienta fijada sale en el inicio"); subir()
+    s("Icono y entrada", 1.5); foto("343-iconos"); tocar("Aurora"); time.sleep(2); r = sh(f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {APP}"); revisar("IconoAurora" in r and "MainActivity" not in r, f"cambia el icono"); foto("343b-aurora"); tocar("Clásico"); time.sleep(2); r = sh(f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {APP}"); revisar("MainActivity" in r and "Aurora" not in r, "y regresa al de siempre")
+    bajar(); tocar("Verla"); time.sleep(.1); foto("344a-entrada"); time.sleep(.25); foto("344b-entrada"); time.sleep(3); revisar("Icono y entrada" in pantalla(), "la entrada se quita sola")
+    # pila y que no la duerma
+    s("Cuánta pila gasta", 2.5); foto("350-pila"); atras(); s("Que Samsung no la duerma", 1.5); foto("351-dormir")
+    if "Quitarle el ahorro de batería" in pantalla(): tocar("Quitarle el ahorro de batería"); time.sleep(2); foto("351b-permiso"); tocar("Allow", 6) or tocar("ALLOW", 3); time.sleep(1.5); revisar(ver("Nadie la va a dormir", 8), "le quita el ahorro de batería")
+    foto("352-listo"); inicio(); viva()
+def copia_completa():
+    """Hace una copia de todo, la trae de regreso y la app se vuelve a abrir. Al final deja el adaptador conectado otra vez"""
+    global sim
+    directo("Copia completa"); time.sleep(1.2); foto("360-copia"); tocar("Hacer la copia"); time.sleep(1); clave("clave99"); tocar("Hacer la copia"); ver("copia-completa.wifidriver", 40); time.sleep(1); foto("361-compartir"); b = adb("exec-out", "run-as", APP, "cat", "cache/copia-completa.wifidriver", bin=True); open("/tmp/todo", "wb").write(b); revisar(b[:4] == b"WFD1" and len(b) > 3000 and b"Casa Lalo" not in b, f"la copia completa sale cifrada ({len(b) // 1024} KB)")
+    adb("push", "/tmp/todo", "/sdcard/Download/copia-completa.wifidriver"); atras(); time.sleep(1); tocar("Traer una copia"); time.sleep(3)
+    if "copia-completa.wifidriver" not in pantalla(): tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2)
+    tocar("copia-completa.wifidriver"); time.sleep(1.5); clave("clave99"); time.sleep(.5); tocar("Abrir"); revisar(ver("¿La traigo?", 25), "abre la copia y dice qué trae"); foto("362-trae"); tocar("Traerla"); time.sleep(5); PID[0] = sh(f"pidof {APP}").strip(); revisar(PID[0] != "", "la app se vuelve a abrir"); foto("363-abierta")
+    try: sim.wait(10)
+    except Exception: sim.kill()
+    sim = simular(); sh(f"am start -n {APP}/.MainActivity --ei simulador 9999"); revisar(ver("Conectado a Casa Lalo", 45), "con todo y sus contraseñas"); PID[0] = sh(f"pidof {APP}").strip()
 def nuevas10():
     """Lo de la 1.0.0. Con el adaptador en Casa Lalo"""
     s = lambda t, n=1.5: (directo(t), time.sleep(n))
@@ -209,16 +252,17 @@ def nuevas10():
         revisar(len(k) == 32, "enlaza otro aparato con el código"); e = pareja.pide(k, {"q": "estado"}); di(f"  estado: {e}"); revisar(e["red"] == "Casa Lalo" and e["fase"] == "EN_LINEA", "el otro ve cómo va este")
         pareja.pide(k, {"q": "orden", "h": "perfil", "x": 1}); time.sleep(1); revisar(pareja.pide(k, {"q": "estado"})["perfil"] == 1, "y lo maneja"); pareja.pide(k, {"q": "orden", "h": "perfil", "x": 0})
         d = pareja.pide(k, {"q": "junta", "d": {"claves": [{"r": "Red de la tablet".encode().hex(), "c": "clave de allá", "t": 5}], "conocidos": {"n_0a0b0c0d0e78": "Impresora"}, "ordenes": "[]", "ajustes": {}, "mapas": []}}); revisar("1 contraseña" in d["r"] and any(bytes.fromhex(x["r"]) == b"Casa Lalo" and x["c"] == "secreto123" for x in d["d"]["claves"]) and d["d"]["mapas"], f"los dos quedan iguales ({d['r']})")
+        x = pareja.pide(k, {"q": "radar"}); revisar("v" in x, f"le dice al otro lo que oye ({len(x.get('v', []))})")
         for q, n in ((lambda: pareja.pide(os.urandom(32), {"q": "estado"}), "sin la llave"), (lambda: pareja.pide(k, {"q": "estado"}, reto_falso=True), "con un mensaje repetido")):
             try: q(); ok = False
             except Exception: ok = True
             revisar(ok, f"no contesta {n}")
     except Exception as x: revisar(False, f"habla con el otro aparato: {x!r}")
     time.sleep(1); revisar(ver("Adaptador en «Casa Lalo»", 25), "y esta app también sabe preguntarle al otro"); foto("208c-enlazados"); bajar_a("Sincronizar ahora"); revisar(ver("Ya están iguales", 40), "sincroniza con un toque"); foto("208d-iguales"); tocar("Entendido"); atras(); s("Redes guardadas"); revisar("Red de la tablet" in pantalla(), "llegó la contraseña del otro"); atras(); viva()
-    # repetidor
-    s("Repetidor", 3); foto("209-repetidor"); bajar(); p = pantalla(); m = re.search(r'text="Contraseña".*?text="([a-z0-9]{10})"', p, re.S); open("/tmp/clave_rep", "w").write(m.group(1) if m else ""); foto("209b-red"); subir(); tocar("Prender mi red"); revisar(ver("2 aparatos conectados", 40), "el repetidor recibe aparatos"); time.sleep(2); foto("209c-repartiendo"); bajar(); foto("209d-quien"); atras()
+    # repetidor, primero solo repartiendo el internet del teléfono
+    s("Repetidor", 3); bajar(); tocar("Teléfono"); time.sleep(.5); leer_clave(); subir(); tocar("Prender mi red"); revisar(ver("2 aparatos conectados", 60), "el repetidor recibe aparatos"); time.sleep(2); foto("209c-repartiendo"); revisar("Repartiendo el" in pantalla() or "Repartiendo tus" in pantalla(), "reparte el internet del teléfono"); atras()
     s("Radar", 8); foto("210-radar"); time.sleep(6); foto("210b-radar"); tocar("Opciones del radar"); time.sleep(.8); foto("210c-opciones"); tocar("Listo"); atras(); inicio(); foto("210d-inicio"); viva()
-    t = open("capturas/simulador.txt").read(); revisar("visita: pagina de" in t and "una pagina completa" not in t, "una visita navega por el repetidor"); s("Repetidor", 1); tocar("Apagar mi red"); time.sleep(2); inicio()
+    t = open("capturas/simulador.txt").read(); revisar("visita: pagina de" in t and "una pagina completa" not in t, "una visita navega por el repetidor"); s("Repetidor", 1); tocar("Apagar mi red"); time.sleep(2); bajar(); tocar("Automático"); inicio()
     if not ver("Conectado a Casa Lalo", 25): bajar_a("Casa Lalo"); time.sleep(.8); tocar("Conectar"); revisar(ver("Conectado a Casa Lalo", 25), "y al apagarlo regresa a su red")
     s("¿Qué internet uso?", 1.5); foto("211-fuente"); tocar("Datos móviles"); revisar(ver("Lo escogiste tú", 25), "cambia a los datos móviles"); foto("211b-datos"); r = sh("echo | nc -w 6 example.com 80; echo $?"); revisar(r.strip().endswith("0"), "y navega por ellos"); tocar("Wi-Fi del adaptador"); time.sleep(2); atras()
     # red de plaza
@@ -329,13 +373,13 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    ancho(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); sim.kill(); time.sleep(8)
+    ancho(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa(); sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas10(); solo_adaptador()
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas11(); nuevas10(); solo_adaptador()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")
@@ -350,7 +394,7 @@ herramienta("Despertar equipos"); revisar(ver("0a:0b:0c:0d:0e:77", 12), "el equi
 herramienta("Cortes de internet"); revisar(ver("Estado ahora", 12), "muestra el vigía de cortes"); foto("34e-cortes"); atras()
 herramienta("Señal en vivo"); time.sleep(6); foto("35-senal"); atras(); herramienta("Datos usados"); time.sleep(1); foto("36-consumo"); atras()
 tocar("Canales"); tocar("Buscar"); time.sleep(5); foto("37-canales"); bajar(); foto("38-canales2"); bajar(2); revisar(ver("INFINITUM2F4A", 15), "escucha a los vecinos"); tocar("IZZI-77D0"); time.sleep(1); foto("39-detalle"); atras()
-copia()
+copia(); copia_completa()
 tocar("Ajustes"); sh("input swipe 540 700 540 2000 200"); sh("input swipe 540 700 540 2000 200"); time.sleep(.6)
 r = sh("ping -c 3 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "todo eso no cortó la conexión"); tocar("Conexión"); time.sleep(1.5); foto("48-portada")
 sh("input keyevent HOME"); sh("cmd statusbar expand-notifications"); time.sleep(4); foto("9-notificacion"); sh("cmd statusbar collapse")

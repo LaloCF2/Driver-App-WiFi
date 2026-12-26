@@ -68,6 +68,9 @@ object Azul {
         piden = (piden - 1).coerceAtLeast(0); if (piden > 0) return
         val a = app ?: return; val o = oyente ?: return; oyente = null; mano.removeCallbacks(ronda); runCatching { chip(a)?.bluetoothLeScanner?.stopScan(o) }; runCatching { chip(a)?.cancelDiscovery() }; runCatching { a.unregisterReceiver(clasico) }; AzulUsb.parar()
     }
+    private var prestado = false; private val devuelve = Runnable { if (prestado) { prestado = false; parar() } }
+    /** El otro aparato pregunta qué se oye aquí: se escucha un rato y, si deja de preguntar, se apaga solo. */
+    fun prestar(c: Context): Boolean { if (!activo || !permitido(c) || !prendido(c)) return false; mano.post { if (!prestado) { prestado = true; empezar(c) }; mano.removeCallbacks(devuelve); mano.postDelayed(devuelve, 25_000) }; return true }
     private val ronda = object : Runnable { override fun run() { if (oyente == null) return; runCatching { app?.let { chip(it)?.startDiscovery() } }; v.values.removeAll { it.hace > 180_000 }; mano.postDelayed(this, 40_000) } }
     private val clasico = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) {
         val d = (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)) ?: return

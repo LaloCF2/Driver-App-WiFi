@@ -20,6 +20,8 @@ struct cli {
 };
 static struct ap_env e; static struct ap_red r; static struct cli k[AP_MAX + 1];     /* el ultimo es "todos": lo que se manda a cualquiera */
 static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static bool on; static u8 pmk[32], gtk[16]; static u8 fuera[64][6]; static int n_fuera;
+/* Tope por aparato: velocidad (cubo que se llena a kbps, uno por sentido) y cuanto puede gastar */
+static struct tope { u8 mac[6]; int kbps; uint64_t cuota, usado; double cubo[2]; int64_t t[2]; } tp[64]; static int n_tp, general;
 static struct { u8 mac[6]; } apartada[200];         /* al mismo aparato siempre le toca la misma direccion */
 static const u8 TODOS[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 static const u8 RSN[22] = {48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0};
@@ -160,7 +162,31 @@ void ap_tick(void) {
     }
 }
 
+/* ---------- topes ---------- */
+static struct tope *tope_de(const u8 m[6]) { for (int i = 0; i < n_tp; i++) if (!memcmp(tp[i].mac, m, 6)) return &tp[i]; return NULL; }
+static bool acabado(const struct tope *q) { return q && q->cuota && q->usado >= q->cuota; }
+/* con mx. sentido 0: baja, 1: sube. Lo que no cabe se tira: la conexion se acomoda sola a esa velocidad */
+static bool pasa(const u8 m[6], int sentido, size_t n) {
+    struct tope *q = tope_de(m); if (!q) { if (!general || n_tp == 64) return true; q = &tp[n_tp++]; memset(q, 0, sizeof *q); memcpy(q->mac, m, 6); q->kbps = general; }
+    if (acabado(q)) return false;
+    if (q->kbps) { double v = q->kbps * .125, tope = v * 250 > 24000 ? v * 250 : 24000; int64_t t = e.ahora(); q->cubo[sentido] = q->t[sentido] ? q->cubo[sentido] + (double)(t - q->t[sentido]) * v : tope; if (q->cubo[sentido] > tope) q->cubo[sentido] = tope; q->t[sentido] = t;
+        if (n > 80) { if (q->cubo[sentido] < 0) return false; } q->cubo[sentido] -= (double)n; if (q->cubo[sentido] < -3000) q->cubo[sentido] = -3000; }
+    q->usado += n; return true;
+}
+void ap_topes(const char *s) {
+    static struct tope v[64]; int k = 0, g = 0; pthread_mutex_lock(&mx); unsigned m[6]; int kbps, mb; long long u;
+    while (s && *s && k < 60) {
+        if (sscanf(s, "%x:%x:%x:%x:%x:%x %d %d %lld", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &kbps, &mb, &u) == 9) {
+            u8 a[6]; for (int i = 0; i < 6; i++) a[i] = (u8)m[i];
+            if (!memcmp(a, TODOS, 6)) g = kbps; else { struct tope *q = tope_de(a), z = {.kbps = kbps, .cuota = (uint64_t)mb * 1000000, .usado = u > 0 ? (uint64_t)u : 0}; memcpy(z.mac, a, 6); if (q && u >= 0 && q->usado > z.usado) z.usado = q->usado; v[k++] = z; }
+        }
+        s = strchr(s, '\n'); if (s) s++;
+    }
+    memcpy(tp, v, sizeof(struct tope) * (size_t)k); n_tp = k; general = g; pthread_mutex_unlock(&mx);
+}
+
 /* ---------- red ---------- */
+static bool de_casa(const u8 a[4]) { return a[0] == 10 || a[0] == 127 || (a[0] == 172 && (a[1] & 0xf0) == 16) || (a[0] == 192 && a[1] == 168) || (a[0] == 100 && (a[1] & 0xc0) == 64) || (a[0] == 169 && a[1] == 254) || a[0] >= 224; }
 static uint32_t da_ip(const u8 m[6]) {          /* con mx */
     int libre = -1; for (int i = 0; i < 200; i++) { if (!memcmp(apartada[i].mac, m, 6)) { libre = i; break; } if (libre < 0 && !apartada[i].mac[0] && !apartada[i].mac[5]) libre = i; }
     if (libre < 0) libre = m[5] % 200;
@@ -192,23 +218,25 @@ bool ap_llega(const u8 sa[6], const u8 da[6], uint16_t tipo, const u8 *p, size_t
         if (tipo == T_ARP && n >= 28 && b16(p + 6) == 1 && !memcmp(p + 24, &r.ip, 4)) { u8 a[28]; uint32_t suya; memcpy(&suya, p + 14, 4); arp_build(a, 2, r.mac, r.ip, sa, suya); manda(c, r.mac, T_ARP, a, 28); goto fin; }
         if (tipo == T_IP && n >= 28 && p[9] == 17) { size_t h = (size_t)(p[0] & 15) * 4, t = b16(p + 2); if (t <= n && t > h + 8 && b16(p + h + 2) == 67) { dhcp(c, p + h + 8, t - h - 8); goto fin; } }
         int m = 0; for (int i = 0; i < AP_MAX; i++) m += k[i].est == DENTRO;
-        if (m > 1) manda_a(&k[AP_MAX], da, sa, tipo, p, n);       /* para que se vean entre ellos: compartir archivos, Chromecast... */
+        if (m > 1 && !r.aparte) manda_a(&k[AP_MAX], da, sa, tipo, p, n);       /* para que se vean entre ellos: compartir archivos, Chromecast... */
         goto fin;
     }
-    if (memcmp(da, r.mac, 6)) { struct cli *o = de_mac(da); if (o && o->est == DENTRO) manda(o, sa, tipo, p, n); goto fin; }
+    if (memcmp(da, r.mac, 6)) { struct cli *o = r.aparte ? NULL : de_mac(da); if (o && o->est == DENTRO) manda(o, sa, tipo, p, n); goto fin; }
     if (tipo == T_ARP && n >= 28 && b16(p + 6) == 1 && !memcmp(p + 24, &r.ip, 4)) { u8 a[28]; uint32_t suya; memcpy(&suya, p + 14, 4); arp_build(a, 2, r.mac, r.ip, sa, suya); manda(c, r.mac, T_ARP, a, 28); goto fin; }
     if (tipo != T_IP || n < 20 || p[0] >> 4 != 4) goto fin;
     size_t t = b16(p + 2), h = (size_t)(p[0] & 15) * 4; if (t > n || t < h + 8 || h < 20) goto fin;
     n = t; if (p[9] == 17 && b16(p + h + 2) == 67) { dhcp(c, p + h + 8, n - h - 8); goto fin; }
     if (!c->ip || memcmp(p + 12, &c->ip, 4)) goto fin;       /* nadie sale con direccion ajena */
-    c->sube += n; if (p[9] == 1 && !memcmp(p + 16, &r.ip, 4)) { eco(c, p, n); goto fin; }
-    afuera = true;
+    if (p[9] == 1 && !memcmp(p + 16, &r.ip, 4)) { c->sube += n; eco(c, p, n); goto fin; }
+    if (r.aparte && de_casa(p + 16) && memcmp(p + 16, &r.ip, 4)) goto fin;       /* un invitado no llega a los aparatos ni al modem de la casa */
+    if (!pasa(c->mac, 1, n)) goto fin;
+    c->sube += n; afuera = true;
 fin:
     pthread_mutex_unlock(&mx); if (afuera) e.sale(p, n); return false;
 }
 bool ap_es_suya(uint32_t ip) { return on && (ip & htonl(0xffffff00)) == (r.ip & htonl(0xffffff00)) && ip != r.ip; }
 void ap_entrega(const u8 *p, size_t n) {
-    uint32_t d; if (n < 20) return; memcpy(&d, p + 16, 4); pthread_mutex_lock(&mx); if (on) for (int i = 0; i < AP_MAX; i++) if (k[i].est == DENTRO && k[i].ip == d) { k[i].baja += n; manda(&k[i], r.mac, T_IP, p, n); break; } pthread_mutex_unlock(&mx);
+    uint32_t d; if (n < 20) return; memcpy(&d, p + 16, 4); pthread_mutex_lock(&mx); if (on) for (int i = 0; i < AP_MAX; i++) if (k[i].est == DENTRO && k[i].ip == d) { if (!pasa(k[i].mac, 0, n)) break; k[i].baja += n; manda(&k[i], r.mac, T_IP, p, n); break; } pthread_mutex_unlock(&mx);
 }
 
 /* ---------- encender y apagar ---------- */
@@ -228,6 +256,7 @@ size_t ap_lista(char *b, size_t cap) {
     for (int i = 0; i < AP_MAX && n + 200 < cap; i++) { struct cli *c = &k[i]; if (!c->est) continue; const u8 *m = c->mac, *d = (const u8 *)&c->ip;
         n += (size_t)snprintf(b + n, cap - n, "%02x:%02x:%02x:%02x:%02x:%02x|%d.%d.%d.%d|%d|%d|%llu|%llu|%lld|%lld|", m[0], m[1], m[2], m[3], m[4], m[5], d[0], d[1], d[2], d[3], c->senal / 16, c->est == DENTRO, (unsigned long long)c->baja, (unsigned long long)c->sube, (long long)(t - c->desde) / 1000, (long long)(t - c->visto));
         for (const char *z = c->nombre; *z; z++) n += (size_t)snprintf(b + n, cap - n, "%02x", (u8)*z);
+        const struct tope *q = tope_de(c->mac); n += (size_t)snprintf(b + n, cap - n, "|%llu|%d", q ? (unsigned long long)q->usado : 0ULL, acabado(q));
         b[n++] = '\n'; b[n] = 0; }
     pthread_mutex_unlock(&mx); return n;
 }

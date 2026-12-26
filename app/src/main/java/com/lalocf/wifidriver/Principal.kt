@@ -34,12 +34,14 @@ import com.lalocf.wifidriver.motor.Hallazgo
 import com.lalocf.wifidriver.motor.Caja
 import com.lalocf.wifidriver.motor.Donde
 import com.lalocf.wifidriver.motor.Calor
+import com.lalocf.wifidriver.motor.Inicio
 import com.lalocf.wifidriver.motor.Ip
 import com.lalocf.wifidriver.motor.Juego
 import com.lalocf.wifidriver.motor.Mem
 import com.lalocf.wifidriver.motor.Perfil
 import com.lalocf.wifidriver.motor.Modo
 import com.lalocf.wifidriver.motor.Motor
+import com.lalocf.wifidriver.motor.Records
 import com.lalocf.wifidriver.motor.Red
 import com.lalocf.wifidriver.motor.Clima
 import com.lalocf.wifidriver.motor.Nota
@@ -51,7 +53,7 @@ import com.lalocf.wifidriver.motor.Seguridad
 import com.lalocf.wifidriver.motor.Usb
 import com.lalocf.wifidriver.ui.*
 
-class MainActivity : Activity(), Anfitrion {
+class Principal : Activity(), Anfitrion {
     private lateinit var guardado: Guardado
     private val mano = Handler(Looper.getMainLooper())
 
@@ -69,10 +71,12 @@ class MainActivity : Activity(), Anfitrion {
     private lateinit var datos: LinearLayout
     private lateinit var perfiles: PerfilesView
     private lateinit var notaPerfil: TextView
+    private lateinit var cajaPerfiles: LinearLayout
     private lateinit var onda: OndaView
     private var faseVista: Fase? = null
     private lateinit var cabezaRedes: LinearLayout
     private lateinit var consejo: LinearLayout
+    private lateinit var consejoPila: LinearLayout
     private lateinit var lista: LinearLayout
     private lateinit var raiz: FrameLayout
     private var registro: RegistroView? = null
@@ -100,6 +104,7 @@ class MainActivity : Activity(), Anfitrion {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && b == null)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         faseVista = Motor.estado.fase; pintar(); b?.getInt("parte")?.takeIf { it > 0 }?.let { ir(it) }; if (b?.getBoolean("apariencia") == true) abrir(AparienciaPagina(this, this))
+        if (b == null && intent?.action == Intent.ACTION_MAIN && Entrada.toca()) raiz.addView(Entrada(this) { v -> raiz.removeView(v) }, FrameLayout.LayoutParams(TODO, TODO))
         FiltroService.ajustar(this)
         if (simulador(intent) || encender(intent)) return
         if (b == null && descargas(intent)) return
@@ -176,8 +181,8 @@ class MainActivity : Activity(), Anfitrion {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(pide: Int, resultado: Int, d: Intent?) {
         if (pide == COPIA) {
-            val b = d?.data?.let { u -> runCatching { contentResolver.openInputStream(u)?.use { x -> x.readBytes().takeIf { it.size < 1_000_000 } } }.getOrNull() } ?: return
-            (pila.lastOrNull() as? ContrasenasPagina)?.recibir(b); return
+            val b = d?.data?.let { u -> runCatching { contentResolver.openInputStream(u)?.use { x -> x.readBytes().takeIf { it.size < 30_000_000 } } }.getOrNull() } ?: return
+            (pila.lastOrNull() as? RecibeCopia)?.recibir(b); return
         }
         if (pide == VPN_FILTRO) { alPedirVpn?.invoke(resultado == RESULT_OK); alPedirVpn = null; return }
         if (pide != VPN) return
@@ -213,8 +218,8 @@ class MainActivity : Activity(), Anfitrion {
             botones = columna(); addView(botones, medidas(TODO, JUSTO, arriba = dp(22), izq = dp(20), der = dp(20)))
         }
         val otra = columna {
-            perfiles = PerfilesView(context) { Perfil.actual = it; notaPerfil.text = Perfil.notas[it] }; addView(perfiles, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(20), der = dp(20)))
-            notaPerfil = texto("", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER }; addView(notaPerfil, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(24), der = dp(24)))
+            perfiles = PerfilesView(context) { Perfil.actual = it; notaPerfil.text = Perfil.notas[it] }; notaPerfil = texto("", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER }
+            cajaPerfiles = columna { addView(perfiles, medidas(TODO, JUSTO)); addView(notaPerfil, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4), der = dp(4))) }
             datos = columna(); addView(datos, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(20), der = dp(20)))
             consejo = columna {
                 background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(18), dp(14), dp(8), dp(4)); visibility = View.GONE
@@ -223,6 +228,13 @@ class MainActivity : Activity(), Anfitrion {
                 addView(fila { gravity = Gravity.END; addView(texto("Entendido", 15f, Color.VERDE, true).apply { gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0); tocable(0, 24) { guardado.consejoVisto = true; pintar() } }, medidas(JUSTO, dp(48))) })
             }
             addView(consejo, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(20), der = dp(20)))
+            consejoPila = columna {
+                background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(18), dp(14), dp(8), dp(4)); visibility = View.GONE
+                addView(texto("El ahorro de batería puede cortar tu internet", 16f, Color.TEXTO, true), medidas(TODO, JUSTO, der = dp(10)))
+                addView(texto("Con la pantalla apagada, tu teléfono puede cerrar la app y se va el internet del adaptador. Se quita con un toque.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(4), der = dp(10)))
+                addView(fila { gravity = Gravity.END; addView(enlace("Ahora no") { Mem.pon("pilaAviso", true); pintar() }); addView(enlace("Quitarlo") { Mem.pon("pilaAviso", true); abrir(EnergiaPagina(this@Principal, this@Principal)); Energia.pedir(this@Principal) }) })
+            }
+            addView(consejoPila, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(20), der = dp(20)))
             cabezaRedes = fila {
                 addView(texto("Redes", 18f, Color.TEXTO, true), medidas(0, JUSTO, 1f))
                 addView(texto("Buscar", 15f, Color.VERDE, true).apply { gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0); tocable(0, 24) { Motor.buscar() }; tag = "buscar" }, medidas(JUSTO, dp(48)))
@@ -269,7 +281,7 @@ class MainActivity : Activity(), Anfitrion {
         if (i == parte) { if (i == 0) portada.smoothScrollTo(0, 0) else secciones[i]?.arriba(); return }
         if (pila.isEmpty()) secciones[parte]?.alOcultar()
         (secciones[parte] as? HerramientasSeccion)?.limpiar(); val lado = if (i > parte) 26 else -26; parte = i; nav.poner(i); marco.removeAllViews(); val nueva = i != 0 && i !in secciones
-        val v: View = if (i == 0) portada else secciones.getOrPut(i) { when (i) { 1 -> VelocidadSeccion(this, this); 2 -> CanalesSeccion(this, this); 3 -> HerramientasSeccion(this, this); else -> AjustesSeccion(this, this) } }
+        val v: View = if (i == 0) portada else secciones.getOrPut(i) { when (i) { 1 -> VelocidadSeccion(this, this); 2 -> CanalesSeccion(this, this); 3 -> herramientas(); else -> AjustesSeccion(this, this) } }
         marco.addView(v); acomodar(); (v as? Pagina)?.alMostrar(); v.deLado(lado); if (nueva) (v as? Pagina)?.cuerpo?.enCascada()
     }
     override fun abrir(p: Pagina) { val d = debajo(); aLaVista()?.alOcultar(); pila += p; raiz.addView(p, FrameLayout.LayoutParams(TODO, TODO)); acomodar(); p.deLado(56, 320); p.cuerpo.enCascada(); d.animate().scaleX(.95f).scaleY(.95f).setDuration(300).start(); p.alMostrar() }
@@ -282,9 +294,9 @@ class MainActivity : Activity(), Anfitrion {
     override fun repintar() { recreate() }
     private fun ocultarTeclado() { getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(raiz.windowToken, 0) }
 
-    override fun compartirCopia() {
-        val i = Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, Respaldo.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        i.clipData = android.content.ClipData.newRawUri(Respaldo.NOMBRE, Respaldo.uri); startActivity(Intent.createChooser(i, "Mandar la copia"))
+    override fun compartirCopia(todo: Boolean) {
+        val u = if (todo) Respaldo.uriTodo else Respaldo.uri; val i = Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = android.content.ClipData.newRawUri(Respaldo.NOMBRE, u); startActivity(Intent.createChooser(i, "Mandar la copia"))
     }
     override fun traerCopia() { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), COPIA) } }
 
@@ -304,7 +316,7 @@ class MainActivity : Activity(), Anfitrion {
 
         val tel = if (e.fase == Fase.SIN_ADAPTADOR) Enlaces.leer(this).takeIf { it.transporte == Transporte.WIFI || it.transporte == Transporte.CABLE } else null
         if (tel != null) { pintarTelefono(tel); return }
-        if (enModoTel) { enModoTel = false; telClave = null; clavesBotones = ""; ipVista = null; redesVistas = null; botones.removeAllViews(); datos.removeAllViews() }
+        if (enModoTel) { enModoTel = false; telClave = null; clavesBotones = ""; ipVista = null; datosVistos = ""; redesVistas = null; botones.removeAllViews(); datos.removeAllViews() }
         mostrarDibujo(false)
 
         val (t, s) = textos()
@@ -330,6 +342,7 @@ class MainActivity : Activity(), Anfitrion {
 
         pintarBotones(); pintarDatos(); aLaVista()?.alCambiar()
         consejo.visibility = if (Adaptador.alcanzoAbrirse && !guardado.consejoVisto && (e.fase == Fase.LISTO || e.fase == Fase.EN_LINEA)) View.VISIBLE else View.GONE
+        consejoPila.visibility = if (e.fase == Fase.EN_LINEA && consejo.visibility != View.VISIBLE && !Mem.b("pilaAviso", false) && !Energia.libre(this)) View.VISIBLE else View.GONE
         val conRedes = e.fase in setOf(Fase.LISTO, Fase.BUSCANDO, Fase.EN_LINEA)
         cabezaRedes.visibility = if (conRedes) View.VISIBLE else View.GONE
         lista.visibility = cabezaRedes.visibility
@@ -354,14 +367,14 @@ class MainActivity : Activity(), Anfitrion {
         if (titulo.text != t) { titulo.text = t; titulo.entrar() }
         subtitulo.text = "Tu teléfono está en esta red. Conecta el adaptador para administrarla a fondo."
         subtitulo.setTextColor(Color.SUAVE)
-        barra.visibility = View.GONE; consejo.visibility = View.GONE; cabezaRedes.visibility = View.GONE; lista.visibility = View.GONE
+        barra.visibility = View.GONE; consejo.visibility = View.GONE; consejoPila.visibility = View.GONE; cabezaRedes.visibility = View.GONE; lista.visibility = View.GONE
 
         clavesBotones = "tel"; botones.removeAllViews()
         botones.addView(texto("Revisar mi conexión", 17f, Color.VERDE_TINTA, true).apply {
-            gravity = Gravity.CENTER; tocable(Color.VERDE, 27, 0, 0x33000000) { abrir(DiagnosticoPagina(context, this@MainActivity)) }
+            gravity = Gravity.CENTER; tocable(Color.VERDE, 27, 0, 0x33000000) { abrir(DiagnosticoPagina(context, this@Principal)) }
         }, medidas(TODO, dp(54), abajo = dp(10)))
 
-        ipVista = null; datos.removeAllViews()
+        ipVista = null; datosVistos = ""; datos.removeAllViews(); fijas()?.let { datos.addView(it, medidas(TODO, JUSTO, arriba = dp(4))) }
         fun renglon(n: String, v: String) = fila { setPadding(dp(18), dp(11), dp(18), dp(11)); addView(texto(n, 15f, Color.SUAVE), medidas(0, JUSTO, 1f, der = dp(10))); addView(texto(v, 15f).apply { fontFeatureSettings = "tnum"; setTextIsSelectable(true) }) }
         datos.addView(columna {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(5), 0, dp(5))
@@ -399,7 +412,7 @@ class MainActivity : Activity(), Anfitrion {
     private fun textos(): Pair<String, String> {
         val e = Motor.estado
         return when (e.fase) {
-            Fase.REPARTE -> "Repartiendo internet" to "Tu red «${Repetidor.nombre}» está prendida."
+            Fase.REPARTE -> "Repartiendo internet" to "Tu red «${Repetidor.nombreEnUso}» está prendida."
             Fase.SIN_ADAPTADOR -> "Conecta tu adaptador" to "Enchúfalo al USB-C del teléfono o la tablet."
             Fase.SIN_PERMISO -> "Falta tu permiso" to "Marca la casilla de abrir siempre: así Android no vuelve a preguntar ni avisa de la memoria."
             Fase.CAMBIANDO_MODO -> "Pasando a modo Wi-Fi" to "Lo saco del modo memoria. Tarda unos segundos, no lo quites."
@@ -473,36 +486,58 @@ class MainActivity : Activity(), Anfitrion {
     private var vBaja: TextView? = null; private var vSube: TextView? = null; private var vSenal: TextView? = null; private var vTotal: TextView? = null; private var vEnlace: TextView? = null; private var mBaja: TextView? = null; private var mSube: TextView? = null; private var vivo: LineaView? = null; private var vAnuncios: TextView? = null; private var vModem: TextView? = null
     private var ipVista: Ip? = null
 
+    private var datosVistos = ""; private var vReparte: TextView? = null; private var vHoy: TextView? = null
+    /** Las herramientas que la persona fijó, de dos en dos. */
+    private fun fijas(): View? {
+        if (Inicio.orden().none { it.first.id == "fijas" && it.second }) return null
+        val h = herramientas(); val v = Inicio.fijas().mapNotNull { h.una(it) }; if (v.isEmpty()) return null
+        return columna { v.chunked(2).forEachIndexed { k, f -> addView(fila { f.forEachIndexed { i, x -> addView(this@Principal.fila { background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(14), dp(10), dp(12), dp(10)); minimumHeight = dp(60); addView(icono(x.icono, Color.VERDE), medidas(dp(24), dp(24), der = dp(12))); addView(texto(x.titulo, 15f, Color.TEXTO, true).apply { maxLines = 2; setLineSpacing(0f, 1.05f) }, medidas(0, JUSTO, 1f)); tocable(Color.PIEZA, 18) { h.usa(x) }
+            setOnLongClickListener { abrir(InicioPagina(context, this@Principal)); true } }, medidas(0, dp(64), 1f, izq = if (i == 1) dp(5) else 0, der = if (i == 0) dp(5) else 0)) }; if (f.size == 1) addView(View(context), medidas(0, 1, 1f, izq = dp(5))) }, medidas(TODO, JUSTO, arriba = if (k == 0) 0 else dp(10))) } }
+    }
+    private fun herramientas() = secciones.getOrPut(3) { HerramientasSeccion(this, this) } as HerramientasSeccion
+
     private fun pintarDatos() {
-        val e = Motor.estado; val ip = if (e.fase == Fase.EN_LINEA) e.ip else null
-        if (ip === ipVista) return
-        ipVista = ip; datos.removeAllViews()
-        if (ip == null) return
+        val e = Motor.estado; val ip = if (e.fase == Fase.EN_LINEA) e.ip else null; val k = "${ip?.let { System.identityHashCode(it) }} ${Inicio.firma()} ${Repetidor.pedido} ${ip == null && e.fase in setOf(Fase.SIN_ADAPTADOR, Fase.LISTO, Fase.APAGADO, Fase.REPARTE)}"
+        if (k == datosVistos) return
+        datosVistos = k; ipVista = ip; datos.removeAllViews(); vBaja = null; vSube = null; vivo = null; vReparte = null; vHoy = null
+        if (ip == null) { if (k.endsWith("true")) fijas()?.let { datos.addView(it) }; return }
+        for ((t, si) in Inicio.orden()) if (si) tarjetaDe(t.id, ip)?.let { datos.addView(it, medidas(TODO, JUSTO, arriba = if (datos.childCount == 0) 0 else dp(10))) }
+        datos.addView(texto("Acomodar el inicio", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER; tocable(0, 24) { abrir(InicioPagina(context, this@Principal)) } }, medidas(TODO, dp(48), arriba = dp(2)))
+        datos.entrar(); medirYPintar()
+    }
+    private fun tarjetaDe(id: String, ip: Ip): View? {
         fun cifra(nombre: String, col: Int, f: (TextView) -> Unit, g: (TextView) -> Unit) = columna {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(18), dp(14), dp(18), dp(14))
             addView(texto(nombre, 14f, col)); addView(texto("0 Kbps", 22f, Color.TEXTO, true).also { it.fontFeatureSettings = "tnum"; it.maxLines = 1; f(it) }); addView(texto("0.00 MB/s", 14f, Color.SUAVE).also { it.fontFeatureSettings = "tnum"; g(it) })
         }
-        datos.addView(fila {
+        if (id == "perfiles") { (cajaPerfiles.parent as? android.view.ViewGroup)?.removeView(cajaPerfiles); return cajaPerfiles }
+        if (id == "fijas") return fijas()
+        if (id == "cifras") return fila {
             addView(cifra("Bajada", Color.VERDE, { vBaja = it }) { mBaja = it }, medidas(0, JUSTO, 1f, der = dp(5))); addView(cifra("Subida", PALETA[0], { vSube = it }) { mSube = it }, medidas(0, JUSTO, 1f, izq = dp(5)))
-        })
-        datos.addView(columna {
+        }
+        if (id == "grafica") return columna {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12))
             addView(LineaView(context, 60, 0f, null, 1f) { if (it < 10) "%.1f Mbps".format(it) else "%.0f Mbps".format(it) }.also { it.fluida = true; vivo = it }, medidas(TODO, dp(110)))
-        }, medidas(TODO, JUSTO, arriba = dp(10)))
+        }
         fun renglon(n: String, v: String) = fila {
             setPadding(dp(18), dp(11), dp(18), dp(11)); addView(texto(n, 15f, Color.SUAVE), medidas(0, JUSTO, 1f))
             addView(texto(v, 15f).apply { fontFeatureSettings = "tnum"; tag = "v"; setTextIsSelectable(true) })
         }
-        datos.addView(columna {
+        fun abre(n: String, v: String, f: () -> Unit) = renglon(n, v).also { r -> r.minimumHeight = dp(48); r.findViewWithTag<TextView>("v").setTextIsSelectable(false); r.tocable(0, 12) { f() } }
+        fun caja(f: LinearLayout.() -> Unit) = columna { background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(5), 0, dp(5)); f() }
+        if (id == "reparte") return if (!Repetidor.pedido) null else caja { addView(abre("Tu red «${Repetidor.nombreEnUso}»", "…") { abrir(RepetidorPagina(context, this@Principal)) }.also { vReparte = it.findViewWithTag("v") }) }
+        if (id == "consumo") return caja { addView(abre("Gastado hoy", "") { abrir(ConsumoPagina(context, this@Principal)) }.also { vHoy = it.findViewWithTag("v") }); addView(abre("En la semana", Consumo.ultimos(7).sumOf { it.second.first + it.second.second }.let(::tamano)) { abrir(ConsumoPagina(context, this@Principal)) }) }
+        if (id == "records") return caja { val l = listOfNotNull(Records.de("baja")?.let { "Bajada más alta" to "${mbps(it.v)} Mbps" }, Records.de("ping")?.let { "Mejor ping" to mseg(it.v) }, Records.de("racha")?.let { "Más tiempo sin cortes" to tiempo(it.v.toLong()) }); (l.ifEmpty { listOf("Récords" to "Todavía no hay") }).forEach { (a, b) -> addView(abre(a, b) { abrir(RecordsPagina(context, this@Principal)) }) } }
+        if (id == "detalles") return columna {
             background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(0, dp(5), 0, dp(5))
             addView(renglon("Señal", "").also { vSenal = it.findViewWithTag("v") }); addView(renglon("Enlace", "").also { vEnlace = it.findViewWithTag("v") }); addView(renglon("Usado", "").also { vTotal = it.findViewWithTag("v") })
-            addView(renglon("Tu módem", "Cómo va").also { r -> vModem = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(ModemPagina(context, this@MainActivity)) } })
-            addView(renglon("Calificación de hoy", "…").also { r -> r.minimumHeight = dp(48); val v = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.tocable(0, 12) { abrir(NotaPagina(context, this@MainActivity)) }; kotlin.concurrent.thread { val n = runCatching { Nota.dias(8).last().second }.getOrNull(); mano.post { v.text = n?.let { "%.1f".format(it.nota) + ", " + Nota.palabra(it.nota).lowercase() } ?: "Falta un rato"; v.setTextColor(if (n == null) Color.SUAVE else if (n.nota >= 8) Color.BIEN else if (n.nota >= 6) Color.AMBAR else Color.ROJO) } } })
+            addView(renglon("Tu módem", "Cómo va").also { r -> vModem = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(ModemPagina(context, this@Principal)) } })
+            addView(renglon("Calificación de hoy", "…").also { r -> r.minimumHeight = dp(48); val v = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.tocable(0, 12) { abrir(NotaPagina(context, this@Principal)) }; kotlin.concurrent.thread { val n = runCatching { Nota.dias(8).last().second }.getOrNull(); mano.post { v.text = n?.let { "%.1f".format(it.nota) + ", " + Nota.palabra(it.nota).lowercase() } ?: "Falta un rato"; v.setTextColor(if (n == null) Color.SUAVE else if (n.nota >= 8) Color.BIEN else if (n.nota >= 6) Color.AMBAR else Color.ROJO) } } })
             addView(renglon("Tu dirección", Ip.texto(ip.direccion)))
-            addView(renglon("Anuncios bloqueados hoy", "").also { r -> vAnuncios = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(AnunciosPagina(context, this@MainActivity)) } })
-            addView(enlace("Ver toda la información") { abrir(InfoPagina(context, this@MainActivity)) }, medidas(TODO, dp(48)))
-        }, medidas(TODO, JUSTO, arriba = dp(10)))
-        datos.entrar(); medirYPintar()
+            addView(renglon("Anuncios bloqueados hoy", "").also { r -> vAnuncios = r.findViewWithTag<TextView>("v").apply { setTextIsSelectable(false) }; r.minimumHeight = dp(48); r.tocable(0, 12) { abrir(AnunciosPagina(context, this@Principal)) } })
+            addView(enlace("Ver toda la información") { abrir(InfoPagina(context, this@Principal)) }, medidas(TODO, dp(48)))
+        }
+        return null
     }
 
     /** Para el dibujo: que se note desde poquito y no se dispare con mucho. */
@@ -512,6 +547,7 @@ class MainActivity : Activity(), Anfitrion {
     private fun medirYPintar() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) return
         val b = e.bajadaPs; val u = e.subidaPs
+        vReparte?.text = if (!Repetidor.encendido) "Prendiendo…" else Repetidor.visitas.count { it.dentro }.let { if (it == 0) "Nadie todavía" else if (it == 1) "1 aparato" else "$it aparatos" }; vHoy?.text = Consumo.ultimos(1)[0].second.let { tamano(it.first + it.second) }
         vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.deMotor() }; Clima.revisar(this)
         vModem?.let { it.text = if (Caja.volando) "¡Va volando!" else Caja.normal().let { n -> if (n > 0) "Normal: ${mbps(n)} Mbps" else "Aprendiendo" }; it.setTextColor(if (Caja.volando) Color.VERDE else Color.TEXTO) }
         vAnuncios?.text = if (Filtro.anuncios) "%,d".format(java.util.Locale("es", "MX"), Filtro.bloqueadosEn(1)) else "Apagado"

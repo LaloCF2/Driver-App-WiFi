@@ -22,7 +22,7 @@ struct ap_env {
     void (*despierta)(void);                            /* que ap_tick corra ya */
     void (*dice)(const char *s);
 };
-struct ap_red { uint8_t ssid[32]; int ssid_n; char pass[65]; int freq; uint8_t mac[6]; uint32_t ip; };      /* ip: la nuestra, en orden de red; reparte en su /24 */
+struct ap_red { uint8_t ssid[32]; int ssid_n; char pass[65]; int freq; uint8_t mac[6]; uint32_t ip; bool aparte, junto; };      /* ip: la nuestra, en orden de red; reparte en su /24 */
 /* Los que dicen (control) solo se llaman desde el hilo de control, porque le hablan al chip y esperan respuesta */
 void ap_inicia(const struct ap_env *e, const struct ap_red *r);                      /* (control) */
 size_t ap_anuncio(uint8_t *b, size_t cap, size_t *tim);                             /* beacon completo; tim: donde va el mapa de dormidos */
@@ -41,4 +41,6 @@ void ap_senal(int sta, int dbm);
 bool ap_es_suya(uint32_t ip);
 void ap_entrega(const uint8_t *ip, size_t n);                                      /* de internet hacia un aparato */
 void ap_bloqueados(const char *macs);                                              /* uno por renglon */
-size_t ap_lista(char *b, size_t cap);                                              /* mac|ip|senal|estado|bajada|subida|segundos|quieto|nombre en hex */
+size_t ap_lista(char *b, size_t cap);                                              /* mac|ip|senal|estado|bajada|subida|segundos|quieto|nombre en hex|gastado del tope|1 si ya se lo acabo */
+/* Un renglon por aparato: mac kbps megas gastado. kbps o megas 0: sin tope. gastado: bytes que ya llevaba; -1: empieza de cero. La mac ff:ff:ff:ff:ff:ff es "los demas" */
+void ap_topes(const char *s);

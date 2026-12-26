@@ -237,7 +237,7 @@ object Ancho {
     fun revisar() {
         val t = SystemClock.elapsedRealtime(); val e = Motor.estado
         val cada = if (Perfil.ligero) 900_000 else 240_000
-        if (Ajustes.solo20 || Caja.candado || t - ultimo < cada || Juego.jugando != null || Afinador.corriendo || e.bajadaPs + e.subidaPs > 250_000) return
+        if (Ajustes.solo20 || Caja.candado || t - ultimo < cada || Silencio.hay || Afinador.corriendo || e.bajadaPs + e.subidaPs > 250_000) return
         val i = Motor.informacion(); if (e.frecuencia > 3000 || i["puede40"] != "1" || (i["en40"]?.toIntOrNull() ?: 0) > 0) return
         ultimo = t; Motor.mirarRouter()
         thread(name = "ancho") { Thread.sleep(2500); if (Motor.informacion()["ancho_router"] != "40" || e.ancho != 20 || t - reentro <= 1_800_000) return@thread; val ip = e.ip ?: return@thread

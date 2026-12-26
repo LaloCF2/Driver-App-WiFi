@@ -22,7 +22,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import com.lalocf.wifidriver.BuildConfig
-import com.lalocf.wifidriver.MainActivity
+import com.lalocf.wifidriver.Principal
 import com.lalocf.wifidriver.R
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -226,14 +226,14 @@ class DriverService : VpnService() {
     private var mb = 0L; private var ms = 0L; private var mt = 0L; private var vuelta = 0; private var latidos = 0
     private val segundero = object : Runnable {
         override fun run() {
-            if (activa == null) { mt = 0; Consumo.cerrar(); return }
+            if (activa == null) { mt = 0; Consumo.cerrar(); Records.soltar(); return }
             Motor.medir(); Filtro.latido(); val e = Motor.estado; val t = SystemClock.elapsedRealtime()
             if (mt > 0 && e.bajada >= mb && e.subida >= ms) {
                 val d = (t - mt).coerceAtLeast(1); e.bajadaPs = (e.bajada - mb) * 1000 / d; e.subidaPs = (e.subida - ms) * 1000 / d; Consumo.sumar(e.bajada - mb, e.subida - ms)
-                Historial.bajada.mas(e.bajadaPs * 8 / 1e6f); Historial.subida.mas(e.subidaPs * 8 / 1e6f); Historial.senal.mas(if (e.senal < 0) e.senal.toFloat() else Float.NaN); Historial.enlace.mas(e.mbps.toFloat())
+                Historial.bajada.mas(e.bajadaPs * 8 / 1e6f); Historial.subida.mas(e.subidaPs * 8 / 1e6f); Historial.senal.mas(if (e.senal < 0) e.senal.toFloat() else Float.NaN); Historial.enlace.mas(e.mbps.toFloat()); Records.segundo(e.bajadaPs, e.subidaPs)
             }
             mb = e.bajada; ms = e.subida; mt = t; latidos++
-            Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); Suma.segundo(); if (latidos % 20 == 0) { Ordenes.revisar(this@DriverService, ::avisarVigilado); Tragona.revisar(this@DriverService, ::avisarVigilado) }
+            Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); PingParejo.revisar(); Suma.segundo(); if (latidos % 20 == 0) { Ordenes.revisar(this@DriverService, ::avisarVigilado); Tragona.revisar(this@DriverService, ::avisarVigilado) }
             if (latidos % 5 == 0) alCambiarVentana()
             if (latidos % 10 == 0) { Relevo.revisar(e.bajadaPs < 2000); Calor.revisar(); Horarios.revisar(); Fila.revisar() }
             if (Ajustes.velocidadEnAviso && ++vuelta % 2 == 0 && getSystemService(PowerManager::class.java).isInteractive) notificar()
@@ -302,13 +302,13 @@ class DriverService : VpnService() {
         try { con.claimInterface(e.interfaz, true); Motor.anotar("reinicio del adaptador: ${f(con, e)}") } finally { con.close() }
     }
 
-    private fun soltar() { activa = null; despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar(); Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar(); Calor.olvidar(); mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 2500) }
+    private fun soltar() { activa = null; Repetidor.cayo(); despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar(); Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar(); Calor.olvidar(); mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 2500) }
 
     /** Guardián: cada rato mira quién hay en la red y avisa si aparece un equipo que no se había visto. */
     private val ronda = object : Runnable {
         override fun run() {
             if (activa == null) return
-            if (Ajustes.avisarEquipos && !Afinador.corriendo) Motor.trabajo.execute {
+            if (Ajustes.avisarEquipos && !Afinador.corriendo && !Silencio.hay) Motor.trabajo.execute {
                 val macs = Motor.equipos().lineSequence().filter { '|' in it }.map { it.substringAfter('|') }.toList()
                 Motor.enPrincipal { if (activa != null) Guardian.revisar(Motor.estado.red, macs).let { if (it.isNotEmpty()) avisarIntrusos(it) } }
             }
@@ -333,7 +333,7 @@ class DriverService : VpnService() {
     private val vigia = object : Runnable {
         override fun run() {
             val para = activa ?: return
-            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok && (!Relevo.encendido || Relevo.aMano)); Medico.internet(ok); if (ok) { Ancho.revisar(); Horas.revisar(); Vigilante.revisar(this@DriverService); Nota.cierre() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
+            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok && (!Relevo.encendido || Relevo.aMano)); Medico.internet(ok); Regreso.minuto(this@DriverService, ok); if (ok) { Ancho.revisar(); Horas.revisar(); Vigilante.revisar(this@DriverService); Nota.cierre() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
             mano.postDelayed(this, if (Perfil.ligero) 120_000 else 60_000)
         }
     }
@@ -396,7 +396,7 @@ class DriverService : VpnService() {
     private var terminando = false
     private fun terminar(reiniciar: Boolean, porPersona: Boolean) {
         if (terminando) return
-        terminando = true; recuperando = false; espera++
+        terminando = true; recuperando = false; espera++; Repetidor.cerrar()
         val con = usb; usb = null; soltar()
         if (reiniciar) Motor.apagadoEn = SystemClock.elapsedRealtime()
         Motor.trabajo.execute {
@@ -424,14 +424,14 @@ class DriverService : VpnService() {
     }
 
     // ---- notificación ----
-    private fun abrirApp() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+    private fun abrirApp() = PendingIntent.getActivity(this, 0, Intent(this, Principal::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
 
     private fun aviso(): Notification {
         val e = Motor.estado
         val texto = when (e.fase) {
             Fase.EN_LINEA -> Juego.nombre(this)?.let { "Jugando $it, lo demás cede" } ?: "Conectado a ${e.red}"
             Fase.CONECTANDO, Fase.VERIFICANDO, Fase.PIDIENDO_IP -> "Conectando a ${e.red}"
-            Fase.REPARTE -> "Repartiendo internet en «${Repetidor.nombre}»"
+            Fase.REPARTE -> "Repartiendo internet en «${Repetidor.nombreEnUso}»"
             Fase.PERDIDO -> "Volviendo a conectar a ${e.red}"
             Fase.CARGANDO, Fase.CAMBIANDO_MODO -> "Preparando el adaptador"
             Fase.RECUPERANDO -> "Reiniciando el adaptador"

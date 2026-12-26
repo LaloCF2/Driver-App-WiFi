@@ -69,7 +69,7 @@ def e2a(name, p=b""):
 
 mem = {0x40200024: 0x119, 0x40500000: (0xC7 if SUB == 2 else 0x07) << 16 | 1 << 25, 0x20: SUB, 0x40500148: 0, 0x40500010: 0, 0x1220f0: 0, 0x150000: 0x1234,
        0x10164: 0x111000, 0x10168: 0x112000, 0x1016c: 0x113000, 0x10170: 0x114000, 0x10174: 0x115000, 0x10178: 0x116000}
-blob = {}; started = []; log = []; tk = None; gtk = None; state = {}; seq = [0] * 8; red = None
+blob = {}; started = []; log = []; tk = None; gtk = None; state = {}; seq = [0] * 8; red = None; CLIENTE = False
 
 flock = threading.Lock()
 def frame(*a, **k):
@@ -224,6 +224,11 @@ def on_ip(p):
         r = bytearray(d[:240]); r[0] = 2; r[16:20] = LEASE
         r = bytes(r) + bytes([53, 1, 2 if t[53] == b"\1" else 5, 1, 4, 255, 255, 255, 0, 3, 4]) + GW + bytes([6, 8]) + GW + bytes([1, 1, 1, 1, 51, 4, 0, 1, 0x51, 0x80, 54, 4]) + GW + b"\xff"
         frame(MAC, GWMAC, 0x800, ip4(GW, LEASE, 17, udp(67, 68, r))); return
+    if not NET and p[9] == 17 and body[2:4] == b"\0\x35":      # DNS del router, para los aparatos que salen por el adaptador
+        need(src == LEASE and dst == GW, "la pregunta sale con la direccion del adaptador"); x = src + dst + struct.pack(">HH", 17, len(body)) + body; x += b"\0" * (len(x) & 1); s = sum(struct.unpack(f">{len(x) // 2}H", x))
+        while s >> 16: s = (s & 0xffff) + (s >> 16)
+        need(s == 0xffff or body[6:8] == b"\0\0", "suma UDP despues de cambiarle la direccion"); sp = struct.unpack(">H", body[:2])[0]; need(sp >= 61010, "puerto prestado"); state["nat"] = state.get("nat", 0) + 1
+        frame(MAC, GWMAC, 0x800, ip4(dst, src, 17, udp(53, sp, body[8:10] + b"\x81\x80" + body[12:]))); return
     if NET and p[9] in (6, 17): NET.entra(src, dst, p[9], body); return
     if p[9] == 1:
         if dst[:3] == bytes([10, 99, 1]): CASA["temp"] = dst[3]; print("temperatura", dst[3], flush=True)       # 10.99.1.N: el chip dice N grados
@@ -260,7 +265,8 @@ def aire(f, sta, cif, senal):
     head = bytearray(60); struct.pack_into("<HB", head, 0, len(f), 0); head[12] = 2; struct.pack_into("<b", head, HRSSI, senal); struct.pack_into("<I", head, HSTAT, (3 << 2) if cif else 0)
     struct.pack_into("<I", head, HFLAGS, (1 << 6 if f[0] & 0x0c else 1 << 1) | 0 << 8 | sta << 16 | 0xff << 24); usb_in(bytes(head) + f)
 def on_data_ap(b):
-    need(b[0] | b[1] << 8 == len(b), "cabecera USB de datos"); d = b[4:32]; plen = struct.unpack("<H", d[:2])[0]; pl = b[32:32 + plen]; vif, sta, fl = d[24], d[25], struct.unpack("<H", d[26:28])[0]; need(vif == red["vif"] and len(pl) == plen, "descriptor del repetidor")
+    if not red: return
+    need(b[0] | b[1] << 8 == len(b), "cabecera USB de datos"); d = b[4:32]; plen = struct.unpack("<H", d[:2])[0]; pl = b[32:32 + plen]; vif, sta, fl = d[24], d[25], struct.unpack("<H", d[26:28])[0]; need(vif == red["vif"] and len(pl) == plen, "descriptor del repetidor"); MAC = red["mac"]
     if fl & 8:
         need(sta == 0xff and pl[10:16] == MAC == pl[16:22], "trama de administracion")
         for c in red["cli"]:
@@ -276,8 +282,9 @@ def on_data_ap(b):
     if c and c.dormido: need(red["cuota"].get(sta, 0) > 0, "no le manda nada a quien duerme"); red["cuota"][sta] = red["cuota"].get(sta, 0) - 1; c.mas = bool(fl & 4)
     if c: need(et == 0x888e or red["abiertos"].get(sta), "nada antes de abrir el puerto"); c.oye(da, sa, et, pl)
 def visitas():
-    import cliente; m = {"mac": MAC, "ssid": red["ssid"], "abiertos": red["abiertos"]}
+    import cliente; MAC = red["mac"]; m = {"mac": MAC, "ssid": red["ssid"], "abiertos": red["abiertos"]}
     def nuevo(i, clave, nombre, senal): c = cliente.Cliente(aire, need, m, bytes([0x5a, 0x11, 0x22, 0x33, 0x44, i]), clave, nombre, senal); c.dormido = c.mas = False; red["cli"].append(c); return c
+    if red["ssid"] == b"Invitados": print("red de invitados, sin visitas", flush=True); return       # su clave se inventa cada vez
     time.sleep(.3); clave = open("/tmp/clave_rep").read().strip() if os.path.exists("/tmp/clave_rep") else "clave del repetidor"; x = nuevo(9, "no es la clave", "malo", -80); need(not x.entra() and x.fuera, "echa a quien no sabe la clave")
     a, b = nuevo(1, clave, "Tablet de Lalo", -45), nuevo(2, clave, "tele", -67)
     for c in (a, b): need(c.entra() and c.dhcp(), "entra " + c.nombre)
@@ -296,20 +303,30 @@ def visitas():
     while red and not state.get("dead"):       # la tablet se acerca y se aleja, para el radar
         k += 1; a.senal = -45 - abs(k % 40 - 20); b.senal = -67; time.sleep(.5)
         for c in (a, b): c.dato(MAC, 0x800, cliente.ip4(c.ip, c.gw, 1, b"\0\0\0\0\0\0\0\0"))
+        if red["junto"]: b.dato(MAC, 0x800, cliente.ip4(b.ip, bytes([8, 8, 8, 8]), 1, b"\x08\0\xf7\xff\0\0\0\0"))
 def on_msg_ap(nm, p):
     """Ordenes del modo repetidor. True: ya se contesto"""
     global red
-    if nm == "MM_REMOVE_IF_REQ": e2a("MM_REMOVE_IF_CFM"); return True
+    global CLIENTE
+    if nm == "MM_REMOVE_IF_REQ":
+        if p[0] == 0: CLIENTE = False
+        e2a("MM_REMOVE_IF_CFM"); return True
     if nm == "MM_ADD_IF_REQ" and p[0]:
-        need(p[2:8] == MAC, "MAC de la interfaz"); e2a("MM_ADD_IF_CFM", b"\0\1")
-        if p[0] == 2: red = {"vif": 1, "cli": [], "abiertos": {}, "tim": {}, "cuota": {}, "n": 0}
+        dos = p[0] == 2 and CLIENTE; suya = bytes([(MAC[0] | 2) ^ 4]) + MAC[1:] if dos else MAC
+        if dos: need(state.get("open"), "la segunda interfaz se pide ya conectado")
+        if dos and os.path.exists("/tmp/sin_junto"): e2a("MM_ADD_IF_CFM", b"\1\0"); return True
+        need(p[2:8] == suya, "MAC de la interfaz"); e2a("MM_ADD_IF_CFM", b"\0\1")
+        if p[0] == 2: red = {"vif": 1, "cli": [], "abiertos": {}, "tim": {}, "cuota": {}, "n": 0, "mac": suya, "junto": dos}
         return True
+    if nm == "MM_ADD_IF_REQ": CLIENTE = True
     if not red: return False
+    if red["junto"] and (nm in ("MM_GET_STA_INFO_REQ",) or (nm == "ME_SET_CONTROL_PORT_REQ" and p[0] == 5) or (nm == "MM_KEY_ADD_REQ" and p[42 - 1] == 0)): return False      # lo de la conexion con el router sigue igual
+    MAC_ = red["mac"]
     if nm == "APM_SET_BEACON_IE_REQ":
-        l = struct.unpack("<H", p[2:4])[0]; f = p[4:4 + l]; need(f[0] == 0x80 and f[10:16] == MAC and f[36] == 0, "anuncio"); red["ssid"] = f[38:38 + f[37]]; red["bcn"] = f; e2a("APM_SET_BEACON_IE_CFM")
+        l = struct.unpack("<H", p[2:4])[0]; f = p[4:4 + l]; need(f[0] == 0x80 and f[10:16] == MAC_ and f[36] == 0, "anuncio"); red["ssid"] = f[38:38 + f[37]]; red["bcn"] = f; e2a("APM_SET_BEACON_IE_CFM")
     elif nm == "APM_START_REQ":
-        need(p[0] == 4 and p[1:5] == b"\x82\x84\x8b\x96", "velocidades basicas"); f1 = struct.unpack("<I", p[20:24])[0]; need(f1 in range(2412, 2473, 5), "canal %d" % f1); ln, tim, bi = struct.unpack("<HHH", p[36:42]); need(ln == len(red["bcn"]) and red["bcn"][tim] == 5 and bi == 100, "donde va el mapa de dormidos"); need(struct.unpack("<I", p[44:48])[0] == 9 and p[48:50] == b"\x88\x8e" and p[50:52] == b"\6\1", "banderas del repetidor")
-        e2a("APM_START_CFM", bytes([0, 1, 0, 9])); print("repetidor:", red["ssid"], f1, flush=True); threading.Thread(target=visitas, daemon=True).start()
+        need(p[0] == 4 and p[1:5] == b"\x82\x84\x8b\x96", "velocidades basicas"); f1 = struct.unpack("<I", p[20:24])[0]; need(f1 in range(2412, 2473, 5), "canal %d" % f1); need(not red["junto"] or f1 == state["freq"], "reparte en el mismo canal del router"); ln, tim, bi = struct.unpack("<HHH", p[36:42]); need(ln == len(red["bcn"]) and red["bcn"][tim] == 5 and bi == 100, "donde va el mapa de dormidos"); need(struct.unpack("<I", p[44:48])[0] == 9 and p[48:50] == b"\x88\x8e" and p[50:52] == b"\6\1", "banderas del repetidor")
+        e2a("APM_START_CFM", bytes([0, 1, 0, 9])); print("repetidor:", red["ssid"], f1, "junto" if red["junto"] else "solo", flush=True); threading.Thread(target=visitas, daemon=True).start()
     elif nm == "APM_STOP_REQ": red = None; e2a("APM_STOP_CFM"); print("repetidor apagado", flush=True)
     elif nm == "ME_STA_ADD_REQ":
         c = next(c for c in reversed(red["cli"]) if c.mac == p[:6]); need(p[6] == 12, "velocidades del aparato"); c.sta = red["n"]; red["n"] += 1; e2a("ME_STA_ADD_CFM", bytes([c.sta, 0, 0, 0]))
@@ -325,7 +342,7 @@ def on_msg_ap(nm, p):
     return True
 
 def on_data(b):
-    if red: on_data_ap(b); return
+    if red and (not red["junto"] or b[4 + 24] == red["vif"]): on_data_ap(b); return
     if state.get("dead") or state.get("callado"): return
     ln = b[0] | b[1] << 8; need(ln == len(b) and b[2] == 1, "cabecera USB de datos"); d = b[4:32]
     if d[26] & 8: need(state.get("sae") is not None and d[22] == 3 and d[25] == 0xff and struct.unpack("<H", d[:2])[0] == len(b) - 32, "descriptor de administracion"); on_auth(b[32:]); return

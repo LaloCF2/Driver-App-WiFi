@@ -107,20 +107,21 @@ class PingPagina(c: Context, casa: Anfitrion) : Pagina(c, "Ping en vivo", casa::
         cuerpo.addView(num, medidas(TODO, JUSTO, arriba = dp(22))); nota = parrafo("", 2).apply { gravity = Gravity.CENTER }
         tarjeta(18) { setPadding(dp(14), dp(12), dp(14), dp(12)); addView(g, medidas(TODO, dp(180))) }; tarjeta(12) { filas.values.forEach { addView(it) } }
         parrafo("Si el router ya sale alto, el problema es el Wi-Fi: acércate o cambia de canal. Si el router sale bien e Internet alto, es tu proveedor.", 14)
+        cuerpo.addView(c.enlace("¿Por qué brinca?") { casa.abrir(BrincosPagina(c, casa)) }, medidas(TODO, JUSTO, arriba = dp(6)))
     }
     private fun otro(f: (Boolean) -> Unit) { Hoja(context, "¿A dónde?", true) { h -> val e = context.campo("ejemplo.com o 200.1.2.3", Ajustes.hostPing); addView(e, medidas(TODO, JUSTO, arriba = dp(14))); h.setOnCancelListener { f(false) }
         addView(context.boton("Hacer ping", true) { val t = e.text.toString().trim().removePrefix("https://").removePrefix("http://").substringBefore('/'); if (t.isNotEmpty()) { Ajustes.hostPing = t; h.dismiss(); f(true) } }, medidas(TODO, dp(52), arriba = dp(16))) } }
     private fun cambiar(i: Int) { destino = i; alMostrar() }
-    override fun alOcultar() { turno++; keepScreenOn = false }
+    override fun alOcultar() { turno++; keepScreenOn = false; Silencio.soltar(this) }
     override fun alMostrar() {
-        val yo = ++turno; v.clear(); s.limpiar(); num.text = "—"; keepScreenOn = true; val h = destinos()[destino].second; nota.text = h
+        Silencio.pedir(this); val yo = ++turno; v.clear(); s.limpiar(); num.text = "—"; keepScreenOn = true; val h = destinos()[destino].second; nota.text = h
         if (h.isEmpty()) { nota.text = "Conéctate con el adaptador para medir tu router"; return }
         thread(name = "ping") { try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO); Eco(h).use { e -> runCatching { e.medir() }; post { if (yo == turno && h != e.ip.hostAddress) nota.text = "$h · ${e.ip.hostAddress}" }; while (yo == turno) { val t = System.nanoTime(); val x = runCatching { e.medir() }.getOrNull(); post { if (yo == turno) llego(x) }; Thread.sleep((500 - (System.nanoTime() - t) / 1_000_000).coerceIn(0, 500)) } } } catch (x: Exception) { post { if (yo == turno) nota.text = "No se encontró $h" } } }
     }
     private fun llego(x: Float?) {
         v += x; if (v.size > 5000) v.removeAt(0); s.mas(x ?: Float.NaN); num.text = if (x == null) "Perdido" else mseg(x); num.setTextColor(colorPing(x)); val b = v.filterNotNull()
         fun p(k: String, t: String, c: Int = Color.TEXTO) { filas[k]!!.dato.text = t; filas[k]!!.dato.setTextColor(c) }
-        val m = Ping(v); if (b.isNotEmpty()) { p("Lo normal", mseg(m.mediana), colorPing(m.mediana)); p("Mínimo", mseg(m.minimo)); p("Los peores", mseg(m.malo), colorPing(m.malo)); p("Variación", mseg(m.variacion)) }
+        val m = Ping(v); if (destino in 1..2 && b.size >= 40 && b.size % 20 == 0) m.mediana?.let { Records.ver("ping", it, true) }; if (b.isNotEmpty()) { p("Lo normal", mseg(m.mediana), colorPing(m.mediana)); p("Mínimo", mseg(m.minimo)); p("Los peores", mseg(m.malo), colorPing(m.malo)); p("Variación", mseg(m.variacion)) }
         val mal = v.size - b.size; p("Perdidos", "$mal de ${v.size} (%.1f %%)".format(mal * 100f / v.size), if (mal == 0) Color.BIEN else if (mal * 50 < v.size) Color.AMBAR else Color.ROJO); g.poner(LineaView.Trazo(s.ultimos(120), Color.VERDE))
     }
 }
@@ -294,7 +295,9 @@ class DetalleRed(c: Context, private val r: Red, mia: Boolean, casa: Anfitrion) 
 }
 
 // ------------------------------------------------------------------ Contraseñas
-class ContrasenasPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Redes guardadas", casa::cerrar) {
+/** Páginas que saben qué hacer con el archivo que la persona escogió. */
+interface RecibeCopia { fun recibir(b: ByteArray) }
+class ContrasenasPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Redes guardadas", casa::cerrar), RecibeCopia {
     private val g = Guardado(c)
     init { armar() }
     override fun alMostrar() { cuerpo.vaciar(); armar() }
@@ -312,12 +315,13 @@ class ContrasenasPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Re
         parrafo("Haz una copia aquí, mándala a tu tablet con Quick Share y ábrela allá desde esta misma pantalla. Va cerrada con una clave que tú pones.")
         if (l.isNotEmpty()) cuerpo.addView(context.boton("Hacer una copia", true) { copiar() }, medidas(TODO, dp(52), arriba = dp(14)))
         cuerpo.addView(context.boton("Traer una copia") { casa.traerCopia() }, medidas(TODO, dp(52), arriba = dp(10)))
+        cuerpo.addView(context.enlace("Mejor una copia de todo") { casa.abrir(CopiaPagina(context, casa)) }, medidas(TODO, JUSTO, arriba = dp(4)))
     }
     private fun copiar() { Hoja(context, "Ponle una clave", true) { h ->
         val e = CampoClave(context, "Clave"); val a = context.texto("Al menos 6 caracteres. Te la va a pedir el otro dispositivo.", 14f, Color.SUAVE); addView(e, medidas(TODO, JUSTO, arriba = dp(14))); addView(a, medidas(TODO, JUSTO, arriba = dp(8)))
         lateinit var b: TextView; b = context.boton("Hacer la copia", true) { val k = e.texto; if (k.length < 6) { a.text = "Le faltan caracteres: mínimo 6."; a.setTextColor(Color.ROJO) } else { b.text = "Cerrando…"; b.isEnabled = false; thread { val r = runCatching { Respaldo.archivo(context.applicationContext).writeBytes(Respaldo.cerrar(g, k)) }.onFailure { Motor.anotar("copia: $it") }; post { if (r.isSuccess) { h.dismiss(); casa.compartirCopia() } else { b.isEnabled = true; b.text = "Hacer la copia"; a.text = "No se pudo hacer. Inténtalo otra vez."; a.setTextColor(Color.ROJO) } } } } }; addView(b, medidas(TODO, dp(52), arriba = dp(16)))
     } }
-    fun recibir(b: ByteArray) {
+    override fun recibir(b: ByteArray) {
         if (!Respaldo.esCopia(b)) { Toast.makeText(context, "Ese archivo no es una copia de WiFi Driver", Toast.LENGTH_LONG).show(); return }
         Hoja(context, "Clave de la copia", true) { h ->
             val e = CampoClave(context, "Clave"); val a = context.texto("La que pusiste al hacerla.", 14f, Color.SUAVE); addView(e, medidas(TODO, JUSTO, arriba = dp(14))); addView(a, medidas(TODO, JUSTO, arriba = dp(8)))

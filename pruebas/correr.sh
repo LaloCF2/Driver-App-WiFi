@@ -3,12 +3,13 @@
 set -e
 cd "$(dirname "$0")"; C=../app/src/main/cpp; O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 CC=${CC:-gcc}; F="-std=gnu11 -g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -Wno-sign-compare -I$C/shim -I$C/vendor -I$C ${SAN--fsanitize=address,undefined}"
-$CC $F arnes.c $C/ap.c $C/drv.c $C/net.c $C/net6.c $C/sae.c $C/wpa.c $C/crypto.c $C/vendor/*.c -lpthread -o "$O/arnes"
+$CC $F arnes.c $C/ap.c $C/drv.c $C/nat.c $C/net.c $C/net6.c $C/sae.c $C/wpa.c $C/crypto.c $C/vendor/*.c -lpthread -o "$O/arnes"
 printf '#include "rx_hdr_extract.h"\n#include <stdio.h>\nint main(void){printf("%%zu %%zu",sizeof(struct rx_vector_1),sizeof(((struct rx_vector_1*)0)->he));}' > "$O/t.c"
 $CC -I$C/shim -I$C/vendor "$O/t.c" -o "$O/t" 2>/dev/null; V=$("$O/t")
 bad=0
 echo "=== wpa3"; $CC $F sae.c $C/sae.c $C/crypto.c -o "$O/sae" && "$O/sae" || bad=1
 echo "=== filtro"; $CC $F filtro.c $C/filtro.c $C/net.c -lpthread -o "$O/filtro" && "$O/filtro" ../app/src/main/assets/anuncios.txt || bad=1
+echo "=== traductor"; $CC $F nat.c $C/nat.c -lpthread -o "$O/nat" && "$O/nat" || bad=1
 if [ "$(id -u)" = 0 ] && [ -w /dev/net/tun ]; then      # necesitan redes propias
   gcc -O2 -shared -fPIC -I$C $C/suma.c -lpthread -o "$O/suma.so"; for t in suma acelera; do echo "=== $t"; timeout 150 python3 $t.py "$O/suma.so" || bad=1; done
 fi

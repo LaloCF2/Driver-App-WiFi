@@ -6,7 +6,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import com.lalocf.wifidriver.MainActivity
+import com.lalocf.wifidriver.Principal
 import com.lalocf.wifidriver.R
 
 /** Botón de los ajustes rápidos: enciende y apaga el adaptador, y dice cómo va. */
@@ -22,7 +22,7 @@ class BotonAdaptador : TileService() {
     }
     override fun onClick() {
         if (Motor.encendido) { DriverService.apagar(this); return }
-        val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setAction(MainActivity.ENCENDER)
+        val i = Intent(this, Principal::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setAction(Principal.ENCENDER)
         if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 3, i, PendingIntent.FLAG_IMMUTABLE)) else @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated") startActivityAndCollapse(i)
     }
 }

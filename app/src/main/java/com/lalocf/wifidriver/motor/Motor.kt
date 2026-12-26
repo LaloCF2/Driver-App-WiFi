@@ -247,12 +247,19 @@ object Motor {
     fun cuentasSuma(): LongArray = nativeShareStats()
     fun mirarRouter() = nativePeek()
     // ---- repetidor, respaldo y oído ----
-    /** Crea una red propia con el adaptador y reparte ahí el internet del teléfono. */
-    fun repartir(ssid: ByteArray, clave: String, mhz: Int, ip: Int) = nativeShareNet(ssid, clave.toByteArray(), mhz, ip)
+    /** Crea una red propia con el adaptador. [junto]: sin soltar la red a la que está conectado, en su mismo canal. [aparte]: cada quien solo ve internet.
+     *  [sale]: 0 por el adaptador y si no tiene, por el teléfono; 1 solo adaptador; 2 solo teléfono; 3 los dos. */
+    fun repartir(ssid: ByteArray, clave: String, mhz: Int, ip: Int, junto: Boolean, aparte: Boolean, sale: Int) = nativeShareNet(ssid, clave.toByteArray(), mhz, ip, (if (junto) 1 else 0) or (if (aparte) 2 else 0), sale)
+    /** 0 apagado, 1 solo reparte, 2 recibe y reparte, -1 el chip no pudo hacer las dos cosas. */
+    fun comoReparte() = nativeShareState()
+    fun repartirPor(sale: Int) = nativeShareWay(sale)
+    fun topes(s: String) = nativeShareCaps(s.toByteArray())
+    /** Ping parejo: cada [ms] sin tráfico va un paquete chiquito. 0: no. */
+    fun latido(ms: Int) = nativeBeat(ms)
     fun dejarDeRepartir() = nativeShareEnd()
     fun sacar(mac: String) = nativeShareKick(mac.split(':').map { it.toInt(16).toByte() }.toByteArray())
     fun vetados(macs: String) = nativeShareBlock(macs.toByteArray())
-    /** mac|ip|señal|adentro|bajada|subida|segundos|ms quieto|nombre en hex */
+    /** mac|ip|señal|adentro|bajada|subida|segundos|ms quieto|nombre en hex|gastado del tope|1 si se lo acabó */
     fun visitas(): String = nativeShareList()
     fun dnsDelTelefono(ip: Int) = nativeDns(ip)
     fun respaldar(si: Boolean) = nativeBackup(si)
@@ -260,7 +267,11 @@ object Motor {
     fun oir(nivel: Int) = nativeHear(nivel)
     /** mac|señal|ms|cuántas */
     fun oidos(): String = nativeHeard()
-    private external fun nativeShareNet(ssid: ByteArray, pass: ByteArray, freq: Int, ip: Int)
+    private external fun nativeShareNet(ssid: ByteArray, pass: ByteArray, freq: Int, ip: Int, mode: Int, way: Int)
+    private external fun nativeShareState(): Int
+    private external fun nativeShareWay(way: Int)
+    private external fun nativeShareCaps(b: ByteArray)
+    private external fun nativeBeat(ms: Int)
     private external fun nativeShareEnd()
     private external fun nativeShareKick(mac: ByteArray)
     private external fun nativeShareBlock(b: ByteArray)

@@ -26,7 +26,8 @@ interface Anfitrion {
     fun pedirNombre()
     /** Pide permisos y dice si la persona los dio todos. */
     fun permisos(vararg p: String, f: (Boolean) -> Unit)
-    fun compartirCopia()
+    /** [todo]: la copia completa y no solo las contraseñas. */
+    fun compartirCopia(todo: Boolean = false)
     fun traerCopia()
     /** Pide el permiso de VPN si falta y dice si se tiene. */
     fun pedirVpn(f: (Boolean) -> Unit)
@@ -199,7 +200,7 @@ fun reporte(c: Context) {
 
 // ------------------------------------------------------------------ Herramientas
 /** Una herramienta. [palabras] son otras formas de buscarla. */
-private class Util(val icono: Int, val titulo: String, val nota: String, val palabras: String, val abre: () -> Unit)
+class Util(val icono: Int, val titulo: String, val nota: String, val palabras: String, val abre: () -> Unit)
 /** Un grupo que se abre y se cierra. Solo uno abierto a la vez, para que la lista nunca se haga eterna. */
 @SuppressLint("ViewConstructor")
 private class Grupo(c: Context, icono: Int, val titulo: String, resumen: String, private val v: List<Util>, private val usa: (Util) -> Unit, private val alTocar: (Grupo) -> Unit) : LinearLayout(c) {
@@ -210,7 +211,7 @@ private class Grupo(c: Context, icono: Int, val titulo: String, resumen: String,
             addView(c.columna { addView(c.texto(titulo, 17f, Color.TEXTO, true)); addView(c.texto(resumen, 14f, Color.SUAVE).apply { maxLines = 2; setLineSpacing(0f, 1.08f) }) }, medidas(0, JUSTO, 1f, der = dp(10))); addView(punta, medidas(dp(20), dp(20))); contentDescription = "$titulo, ${v.size} opciones"; tocable(0, 20) { alTocar(this@Grupo) } })
         addView(dentro, medidas(TODO, JUSTO))
     }
-    fun poner(si: Boolean, anima: Boolean) { if (si == abierto) return; abierto = si; if (si && dentro.childCount == 0) v.forEach { u -> dentro.addView(context.opcion(u.icono, u.titulo, u.nota) { usa(u) }) }; dentro.visibility = if (si) VISIBLE else GONE; if (anima) { punta.animate().rotation(if (si) 90f else 0f).setDuration(220).start(); if (si) for (i in 0 until dentro.childCount) dentro.getChildAt(i).entrar(i * 26L) } else punta.rotation = if (si) 90f else 0f }
+    fun poner(si: Boolean, anima: Boolean) { if (si == abierto) return; abierto = si; if (si && dentro.childCount == 0) v.forEach { u -> dentro.addView(context.opcion(u.icono, u.titulo, u.nota) { usa(u) }.apply { setOnLongClickListener { fijarEnInicio(context, u.titulo); true } }) }; dentro.visibility = if (si) VISIBLE else GONE; if (anima) { punta.animate().rotation(if (si) 90f else 0f).setDuration(220).start(); if (si) for (i in 0 until dentro.childCount) dentro.getChildAt(i).entrar(i * 26L) } else punta.rotation = if (si) 90f else 0f }
 }
 class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Herramientas", ancha = true) {
     private val todas = ArrayList<Util>(); private val dos = Columnas(c, true, c.dp(10)); private val hallado = c.columna { visibility = GONE }; private val mano = c.columna(); private val campo = c.campo("Buscar: ping, QR, anuncios…"); private val grupos = ArrayList<Grupo>()
@@ -220,8 +221,9 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
     override fun arriba() { limpiar(); super.arriba() }
     fun abrir(titulo: String) { val x = todas.firstOrNull { it.titulo == titulo }; if (x == null) Motor.anotar("no hay herramienta «$titulo»") else x.abre() }
     fun titulos() = todas.map { it.titulo }
+    fun una(titulo: String) = todas.firstOrNull { it.titulo == titulo }
     private fun sin(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
-    private fun usa(u: Util) { Mem.pon("uso_${u.titulo}", Mem.n("uso_${u.titulo}", 0) + 1); u.abre() }
+    fun usa(u: Util) { Mem.pon("uso_${u.titulo}", Mem.n("uso_${u.titulo}", 0) + 1); u.abre() }
     private fun grupo(icono: Int, t: String, resumen: String, vararg u: Util) { todas += u; val g = Grupo(context, icono, t, resumen, u.toList(), ::usa) { x -> val si = !x.abierto; grupos.forEach { if (it !== x) it.poner(false, true) }; x.poner(si, true); Mem.pon("herrAbierto", if (si) x.titulo else "") }; grupos += g; dos.addView(g) }
     init {
         fun u(i: Int, t: String, n: String, w: String, p: () -> Pagina) = Util(i, t, n, w) { casa.abrir(p()) }
@@ -232,6 +234,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", "diagnostico problema no sirve internet") { DiagnosticoPagina(c, casa) },
             u(R.drawable.ic_nota, "Calificación del día", "Del 0 al 10, y qué le bajó puntos", "nota puntos diario hoy") { NotaPagina(c, casa) },
             u(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", "latencia lag") { PingPagina(c, casa) },
+            u(R.drawable.ic_lupa, "¿Por qué brinca el ping?", "Encuentra de dónde salen los brincos y los empareja", "lag picos saltos parejo inestable") { BrincosPagina(c, casa) },
             u(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", "mac direccion temperatura firmware") { InfoPagina(c, casa) },
             u(R.drawable.ic_casa, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", "caidas se va") { CortesPagina(c, casa) },
             u(R.drawable.ic_reloj, "Horas buenas y malas", "A qué horas se pone lento tu internet", "lento horario mapa") { HorasPagina(c, casa) },
@@ -290,8 +293,15 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_tablero, "Tablero", "Velocidad y ping en grande, para la tablet", "pantalla completa monitor dex") { TableroPagina(c, casa) },
             u(R.drawable.ic_reloj, "Reposo", "Reloj, adaptador en 3D y velocidad", "protector pantalla tablet descanso") { ReposoPagina(c, casa) },
             u(R.drawable.ic_semana, "Tu semana", "Una tarjeta para presumir", "resumen imagen") { SemanaPagina(c, casa) },
+            u(R.drawable.ic_cohete, "Récords", "Lo más rápido, el mejor ping y la racha sin cortes", "mejor marca maximo historia") { RecordsPagina(c, casa) },
+            u(R.drawable.ic_casa, "Acomodar el inicio", "Qué tarjetas salen, en qué orden y tus fijas", "ordenar quitar fijar tarjetas personalizar") { InicioPagina(c, casa) },
+            u(R.drawable.ic_paleta, "Icono y entrada", "Cambia el icono de la app y su animación", "icono logo animacion abrir") { IconosPagina(c, casa) },
             u(R.drawable.ic_paleta, "Apariencia", "Colores, fondo, animación y sonidos", "tema negro color vibrar sonido") { AparienciaPagina(c, casa) })
-        grupo(R.drawable.ic_registro, "Ayuda", "Lo que hizo la app y reportes",
+        grupo(R.drawable.ic_registro, "Cuidar la app", "Copias, pila, ajustes de antes y reportes",
+            u(R.drawable.ic_luna, "Que Samsung no la duerma", "Revisa la pila y quita lo que la cierra", "bateria optimizacion suspender segundo plano cierra") { EnergiaPagina(c, casa) },
+            u(R.drawable.ic_antes, "Punto de regreso", "Vuelve a los ajustes de cuando todo iba bien", "restaurar deshacer ajustes guardar") { RegresoPagina(c, casa) },
+            u(R.drawable.ic_copiar, "Copia completa", "Contraseñas, mapas, reglas, historial y colores", "respaldo guardar exportar cambiar telefono") { CopiaPagina(c, casa) },
+            u(R.drawable.ic_rayo, "Cuánta pila gasta", "Lo que se lleva el adaptador y cómo bajarlo", "bateria consumo energia miliwatts") { PilaPagina(c, casa) },
             u(R.drawable.ic_diario, "Lo que hizo la app", "Lo que notó y arregló sola", "diario calor arregla") { DiarioPagina(c, casa) },
             Util(R.drawable.ic_compartir, "Compartir un reporte", "Un resumen de tu red para guardar o mandar", "texto ayuda") { reporte(c) },
             Util(R.drawable.ic_registro, "Registro", "Lo que hace la app por dentro", "log error") { casa.registro() })
@@ -367,7 +377,8 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
         }; dos.grupo { seccion("App")
         tarjeta {
             addView(c.opcion(R.drawable.ic_paleta, "Apariencia", Tema.acentos.firstOrNull { it.second == Tema.color }?.first ?: "Color a tu gusto") { casa.abrir(AparienciaPagina(c, casa)) })
-            addView(c.opcion(R.drawable.ic_diario, "Lo que hace sola", listOfNotNull(if (Medico.activo) "Se arregla" else null, if (Calor.cuidar) "Cuida el calor" else null).joinToString(" · ").ifEmpty { "Apagado" }) { casa.abrir(DiarioPagina(c, casa)) })
+            addView(c.opcion(R.drawable.ic_casa, "Acomodar el inicio", "Qué tarjetas salen y en qué orden") { casa.abrir(InicioPagina(c, casa)) }); addView(c.opcion(R.drawable.ic_antes, "Punto de regreso", Regreso.fotos().size.let { if (it == 0) "Guarda cómo está todo ahora" else if (it == 1) "1 guardado" else "$it guardados" }) { casa.abrir(RegresoPagina(c, casa)) })
+            addView(c.opcion(R.drawable.ic_copiar, "Copia completa", "Todo lo tuyo en un archivo") { casa.abrir(CopiaPagina(c, casa)) }); addView(c.opcion(R.drawable.ic_diario, "Lo que hace sola", listOfNotNull(if (Medico.activo) "Se arregla" else null, if (Calor.cuidar) "Cuida el calor" else null).joinToString(" · ").ifEmpty { "Apagado" }) { casa.abrir(DiarioPagina(c, casa)) })
             addView(c.interruptor("Avisarme de equipos nuevos", "Mientras usas el adaptador, te aviso si se conecta un aparato que no había visto.", Ajustes.avisarEquipos) { Ajustes.avisarEquipos = it })
             addView(c.interruptor("Velocidad en la notificación", "Muestra cuánto baja y sube en este momento.", Ajustes.velocidadEnAviso) { Ajustes.velocidadEnAviso = it })
         }

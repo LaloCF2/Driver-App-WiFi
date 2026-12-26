@@ -14,7 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import com.lalocf.wifidriver.MainActivity
+import com.lalocf.wifidriver.Principal
 import com.lalocf.wifidriver.R
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -49,11 +49,11 @@ class FiltroService : VpnService() {
         val t = runCatching { if (apps.isNotEmpty()) Builder().setSession("Control de apps").setMtu(1500).addAddress(YO, 32).addDnsServer(DNS).addRoute("0.0.0.0", 0).apply {
             // Solo entran las que tienen algo puesto; las demás ni pasan por aquí
             apps.forEach { a -> runCatching { addAllowedApplication(a) } }; setBlocking(true); if (Build.VERSION.SDK_INT >= 29) setMetered(false)
-        }.setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).establish() else Builder().setSession("Bloqueo de anuncios").setMtu(1500).addAddress(YO, 32).addDnsServer(DNS).addRoute(DNS, 32).apply {
+        }.setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, Principal::class.java), PendingIntent.FLAG_IMMUTABLE)).establish() else Builder().setSession("Bloqueo de anuncios").setMtu(1500).addAddress(YO, 32).addDnsServer(DNS).addRoute(DNS, 32).apply {
             // Los DNS cifrados más usados también entran, para contestarles que no y que las apps usen el normal
             listOf("1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.112.112", "94.140.14.14", "94.140.15.15").forEach { addRoute(it, 32) }
             allowFamily(android.system.OsConstants.AF_INET6); allowBypass(); runCatching { addDisallowedApplication(packageName) }; setBlocking(true); if (Build.VERSION.SDK_INT >= 29) setMetered(false)
-        }.setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).establish() }.onFailure { Motor.anotar("filtro sin adaptador: $it") }.getOrNull()
+        }.setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, Principal::class.java), PendingIntent.FLAG_IMMUTABLE)).establish() }.onFailure { Motor.anotar("filtro sin adaptador: $it") }.getOrNull()
         if (t == null) { cerrar(); return }
         tubo = t; if (apps.isNotEmpty()) Motor.telefono(t.fd); Filtro.revisarDnsPrivado(); mano.removeCallbacks(latido); mano.post(latido); Motor.anotar(if (apps.isEmpty()) "bloqueo de anuncios sin el adaptador: encendido" else "control de ${apps.size} apps sin el adaptador: encendido"); thread(name = "filtro") { leer(t) }; Motor.avisar()
     }
@@ -81,7 +81,7 @@ class FiltroService : VpnService() {
     private fun cerrar() { mano.removeCallbacks(latido); soltarTubo(); runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }; stopSelf(); Motor.avisar() }
     override fun onRevoke() { Motor.anotar("otra VPN tomó el lugar del bloqueo sin adaptador"); cerrar() }
     override fun onDestroy() { soltarTubo(); ex.shutdownNow(); if (actual === this) actual = null; super.onDestroy() }
-    private fun aviso() = Notification.Builder(this, CANAL).setSmallIcon(R.drawable.ic_escudo).setContentTitle(Filtro.controladas().size.let { if (it == 0) "Bloqueando anuncios" else if (it == 1) "1 app controlada en ${Donde.nombre()}" else "$it apps controladas en ${Donde.nombre()}" }).setOngoing(true).setShowWhen(false).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
+    private fun aviso() = Notification.Builder(this, CANAL).setSmallIcon(R.drawable.ic_escudo).setContentTitle(Filtro.controladas().size.let { if (it == 0) "Bloqueando anuncios" else if (it == 1) "1 app controlada en ${Donde.nombre()}" else "$it apps controladas en ${Donde.nombre()}" }).setOngoing(true).setShowWhen(false).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Principal::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
 
     companion object {
         private const val CANAL = "filtro"; private const val PARAR = "parar"; private const val YO = "10.111.222.1"; private const val DNS = "10.111.222.2"

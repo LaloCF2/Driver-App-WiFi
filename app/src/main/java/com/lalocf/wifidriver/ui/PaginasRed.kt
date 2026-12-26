@@ -9,41 +9,75 @@ import com.lalocf.wifidriver.R
 import com.lalocf.wifidriver.motor.*
 import com.lalocf.wifidriver.red.*
 
-private fun Context.nota(s: String) = texto(s, 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.18f) }
+internal fun Context.nota(s: String) = texto(s, 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.18f) }
 
 // ------------------------------------------------------------------ Repetidor
 /** El adaptador crea su propia red y reparte el internet del teléfono. */
 @SuppressLint("SetTextI18n")
 class RepetidorPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Repetidor", casa, 1000) {
-    private val vista = Vista3D(c) {}; private val titulo = c.texto("", 24f, Color.TEXTO, true).apply { gravity = Gravity.CENTER }; private val sub = c.texto("", 15f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }; private val boton: TextView; private val gente = c.columna(); private val qr = c.columna()
+    private val vista = Vista3D(c) {}; private val titulo = c.texto("", 24f, Color.TEXTO, true).apply { gravity = Gravity.CENTER }; private val sub = c.texto("", 15f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }; private val boton: TextView; private val gente = c.columna(); private val qr = c.columna(); private val inv: TextView
+    private val dSale = c.texto("", 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }
     private lateinit var dNombre: TextView; private lateinit var dClave: TextView; private lateinit var dCanal: TextView; private var visto = ""
     init {
         vista.estado.apply { figura = Figura.ADAPTADOR; conectado = true }; cuerpo.addView(vista, medidas(TODO, dp(220))); cuerpo.addView(titulo, medidas(TODO, JUSTO)); cuerpo.addView(sub, medidas(TODO, JUSTO, arriba = dp(4)))
-        boton = c.boton("Prender mi red", true) { if (Repetidor.pedido) Repetidor.apagar() else prender() }; cuerpo.addView(boton, medidas(TODO, dp(54), arriba = dp(16))); cuerpo.addView(qr, medidas(TODO, JUSTO)); cuerpo.addView(gente, medidas(TODO, JUSTO))
+        boton = c.boton("Prender mi red", true) { if (Repetidor.pedido) Repetidor.apagar() else prender() }; cuerpo.addView(boton, medidas(TODO, dp(54), arriba = dp(16)))
+        inv = c.boton("Red para invitados", false) { invitar() }; cuerpo.addView(inv, medidas(TODO, dp(50), arriba = dp(8))); cuerpo.addView(qr, medidas(TODO, JUSTO)); cuerpo.addView(gente, medidas(TODO, JUSTO))
+        seccion("Qué internet se reparte"); cuerpo.addView(Segmentos(c, listOf("Automático", "Adaptador", "Teléfono", "Los dos"), Repetidor.sale) { i -> Repetidor.sale = i; dices(); if (Repetidor.pedido && (i == 2) == Repetidor.junto) Toast.makeText(c, "Apaga y prende tu red para que cambie por completo", Toast.LENGTH_LONG).show() }, medidas(TODO, JUSTO))
+        cuerpo.addView(dSale, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(4), der = dp(4)))
+        tarjeta(12) { addView(c.interruptor("Usar también mis datos", "Si el teléfono no tiene Wi-Fi, reparte sus datos móviles. Se gastan de tu plan.", Repetidor.conDatos) { Repetidor.conDatos = it }) }
         seccion("Tu red"); tarjeta {
             fun op(ic: Int, t: String, f: () -> Unit): TextView { val o = c.opcion(ic, t, " ", f); addView(o); return o.findViewWithTag("nota") }
             dNombre = op(R.drawable.ic_senal, "Nombre") { cambiar(false) }; dClave = op(R.drawable.ic_llave, "Contraseña") { cambiar(true) }; dCanal = op(R.drawable.ic_canales, "Canal") { canal() }
-            addView(c.interruptor("Usar también mis datos", "Si el teléfono no tiene Wi-Fi, reparte sus datos móviles. Se gastan de tu plan.", Repetidor.conDatos) { Repetidor.conDatos = it })
         }
         if (Repetidor.vetados.isNotEmpty()) cuerpo.addView(c.enlace("Perdonar a los ${Repetidor.vetados.size} que saqué") { Repetidor.vetados = emptySet(); Toast.makeText(c, "Ya pueden volver a entrar", Toast.LENGTH_SHORT).show() }, medidas(TODO, JUSTO, arriba = dp(8)))
-        seccion("Cómo funciona"); parrafo("Tu teléfono recibe el internet con su propio Wi-Fi y el adaptador lo vuelve a repartir con otra red. Pon el teléfono a medio camino, donde todavía llegue bien tu módem, y conecta ahí la tablet, la tele o la consola.")
-        parrafo("Mientras reparte, el adaptador no le da internet a este teléfono: usa el suyo. Caben hasta 8 aparatos. Va por la banda de 2.4 GHz a 20 MHz, que es la que más lejos llega y la que todos entienden. También bloquea anuncios si lo tienes prendido.", 10)
-        parrafo("El radar mide a cada aparato conectado aquí directo por su señal, así que es donde más preciso funciona.", 10); dices()
+        seccion("Cómo funciona"); parrafo("Con el adaptador conectado a tu módem, recibe y reparte a la vez: este teléfono sigue navegando y los demás entran a tu red con ese mismo internet. Si el adaptador no está conectado, reparte el Wi-Fi o los datos del teléfono.")
+        parrafo("Recibir y repartir con la misma antena parte la velocidad más o menos a la mitad, porque todo pasa dos veces por el aire. Si quieres lo más rápido para los demás, reparte el Wi-Fi del teléfono. Caben hasta 8 aparatos.", 10)
+        parrafo("Toca a cualquiera de los conectados para ponerle un tope de velocidad o de megas, verlo en el radar o sacarlo.", 10); dices()
     }
     private fun prender() {
         val s = when { !Motor.encendido -> "Conecta el adaptador primero."; Afinador.corriendo -> "Espera a que termine de afinar."; else -> null }; if (s != null) { Toast.makeText(context, s, Toast.LENGTH_LONG).show(); return }
         conCandado(context) { Repetidor.encender()?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }; latido() }
     }
-    private fun dices() { dNombre.text = Repetidor.nombre; dClave.text = Repetidor.clave(); dCanal.text = if (Repetidor.canal == 0) "Automático, ahora el ${Repetidor.mejorCanal()}" else "${Repetidor.canal}"; if (Repetidor.pedido) listOf(dNombre, dClave, dCanal).forEach { it.setTextColor(Color.SUAVE) } }
+    private fun invitar() {
+        if (Invitados.activa) { Hoja(context, "Red de invitados") { h -> addView(context.opcion(R.drawable.ic_reloj, "Darles una hora más", "") { Invitados.alargar(60); h.dismiss(); visto = ""; latido() }); addView(context.opcion(R.drawable.ic_cruz, "Cerrarla ya", "Su contraseña deja de servir") { Repetidor.apagar(); h.dismiss(); latido() }) }; return }
+        if (Repetidor.pedido) { Toast.makeText(context, "Apaga primero tu red", Toast.LENGTH_SHORT).show(); return }
+        if (!Motor.encendido) { Toast.makeText(context, "Conecta el adaptador primero.", Toast.LENGTH_LONG).show(); return }
+        Hoja(context, "Red para invitados") { h ->
+            addView(context.nota("Lleva otra contraseña, que se inventa sola y se vence. Quien entra solo ve internet: ni tus aparatos ni tu módem."), medidas(TODO, JUSTO, arriba = dp(4)))
+            var t = 0; val min = listOf(60, 180, -1, 0); addView(context.texto("¿Cuánto dura?", 15f, Color.TEXTO, true), medidas(TODO, JUSTO, arriba = dp(18), abajo = dp(8))); addView(Segmentos(context, listOf("1 hora", "3 horas", "Hoy", "Yo digo"), 0) { t = it }, medidas(TODO, JUSTO))
+            val vel = listOf(0, 3000, 5000, 10000); addView(context.texto("Velocidad para cada invitado", 15f, Color.TEXTO, true), medidas(TODO, JUSTO, arriba = dp(18), abajo = dp(8))); addView(Segmentos(context, listOf("Libre", "3 Mbps", "5 Mbps", "10 Mbps"), vel.indexOf(Invitados.kbps).coerceAtLeast(0)) { Invitados.kbps = vel[it] }, medidas(TODO, JUSTO))
+            val n = context.campo("Invitados", Invitados.nombre); addView(context.texto("Nombre", 15f, Color.TEXTO, true), medidas(TODO, JUSTO, arriba = dp(18), abajo = dp(8))); addView(n, medidas(TODO, JUSTO))
+            addView(context.boton("Abrir la red", true) { val s = n.text.toString().trim(); if (s.toByteArray().size !in 1..32) { Toast.makeText(context, "El nombre va de 1 a 32 letras", Toast.LENGTH_SHORT).show(); return@boton }; Invitados.nombre = s; h.dismiss(); conCandado(context) { Invitados.abrir(min[t])?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }; latido() } }, medidas(TODO, dp(54), arriba = dp(18)))
+        }
+    }
+    private fun dices() { dNombre.text = Repetidor.nombre; dClave.text = Repetidor.clave(); dCanal.text = if (Repetidor.junto || (!Repetidor.pedido && Repetidor.puedeJunto)) "El mismo de tu módem, el ${canalDe(Motor.estado.frecuencia)}" else if (Repetidor.canal == 0) "Automático, ahora el ${Repetidor.mejorCanal()}" else "${Repetidor.canal}"; listOf(dNombre, dClave, dCanal).forEach { it.setTextColor(Color.SUAVE) }
+        dSale.text = when (Repetidor.sale) { 0 -> "El del adaptador. Si se queda sin internet, se van solos por el teléfono."; 1 -> "Siempre el del adaptador, aunque falle."; 2 -> "Solo el Wi-Fi o los datos de este teléfono."; else -> "Cada sitio sale por uno de los dos, así varias descargas a la vez van más rápido." } }
     override fun latido() {
         val on = Repetidor.encendido; val v = Repetidor.visitas.filter { it.dentro }; vista.estado.apply { antenas = on; ondas = if (on) AdaptadorOndas.EN_LINEA else if (Repetidor.pedido) AdaptadorOndas.BUSCAR else AdaptadorOndas.NINGUNA; baja = if (on) (Repetidor.bajaPs / 2e6f).coerceIn(.1f, 1f) else 0f }
-        titulo.text = if (on) Repetidor.nombre else if (Repetidor.pedido) "Prendiendo tu red…" else "Tu red está apagada"
-        val sinNet = on && RedTelefono.red == null; sub.text = when { sinNet -> "Tu teléfono no tiene internet propio. Prende su Wi-Fi" + (if (Repetidor.conDatos) " o sus datos." else ", o permite usar tus datos aquí abajo."); on -> "${if (RedTelefono.conDatos) "Repartiendo tus datos móviles" else "Repartiendo el Wi-Fi del teléfono"}\n↓ ${velocidad(Repetidor.bajaPs)}   ↑ ${velocidad(Repetidor.subePs)}"; !Motor.encendido -> "Conecta el adaptador para usarlo como repetidor."; else -> "Se verá como «${Repetidor.nombre}»." }; sub.setTextColor(if (sinNet) Color.AMBAR else Color.SUAVE)
-        boton.text = if (Repetidor.pedido) "Apagar mi red" else "Prender mi red"
-        val k = "$on ${v.map { listOf(it.mac, it.senal / 3, it.baja / 100_000) }}"; if (k == visto) return; visto = k; dices(); gente.vaciar(); if (on != (qr.childCount > 0)) { qr.vaciar(); if (on) Qr.hacer(Qr.wifi(Repetidor.nombre, Repetidor.clave(), false).toByteArray())?.let { m -> qr.addView(QrView(context, m).apply { contentDescription = "Código QR para entrar a ${Repetidor.nombre}" }, medidas(TODO, JUSTO, arriba = dp(18))); qr.addView(context.nota("Que lo escaneen con la cámara y se conectan solos.").apply { gravity = Gravity.CENTER }, medidas(TODO, JUSTO, arriba = dp(8))) }; qr.entrar() }
+        titulo.text = if (on) Repetidor.nombreEnUso else if (Repetidor.pedido) "Prendiendo tu red…" else "Tu red está apagada"
+        val ad = Repetidor.junto && Motor.estado.fase == Fase.EN_LINEA && Repetidor.sale != 2 && !(Repetidor.sale == 0 && Relevo.encendido); val sinNet = on && !ad && RedTelefono.red == null
+        val tel = if (RedTelefono.conDatos) "tus datos móviles" else "el Wi-Fi del teléfono"
+        sub.text = when { sinNet -> "Ahora no hay internet que repartir. Conecta el adaptador a tu módem o prende el Wi-Fi del teléfono" + (if (Repetidor.conDatos) " o sus datos." else ".")
+            on -> "Repartiendo ${if (ad && Repetidor.sale == 3 && RedTelefono.red != null) "«${Motor.estado.red}» y $tel" else if (ad) "el internet de «${Motor.estado.red}»" else tel}\n↓ ${velocidad(Repetidor.bajaPs)}   ↑ ${velocidad(Repetidor.subePs)}" + (if (Invitados.activa) "\n" + Invitados.queda().let { if (it < 0) "Abierta hasta que tú la cierres" else "Se cierra sola en ${tiempo(it)}" } else "")
+            !Motor.encendido -> "Conecta el adaptador para usarlo como repetidor."; Repetidor.puedeJunto -> "Repartirá el internet de «${Motor.estado.red}» sin dejar de usarlo aquí."; else -> "Se verá como «${Repetidor.nombre}»." }; sub.setTextColor(if (sinNet) Color.AMBAR else Color.SUAVE)
+        boton.text = if (Repetidor.pedido) (if (Invitados.activa) "Cerrar la red de invitados" else "Apagar mi red") else "Prender mi red"; inv.visibility = if (Repetidor.pedido && !Invitados.activa) GONE else VISIBLE; inv.text = if (Invitados.activa) "Darles más tiempo" else "Red para invitados"
+        val k = "$on ${Repetidor.nombreEnUso} ${v.map { listOf(it.mac, it.senal / 3, it.baja / 100_000, it.acabado) }}"; if (k == visto) return; visto = k; dices(); gente.vaciar(); if (on != (qr.childCount > 0)) { qr.vaciar(); if (on) Qr.hacer(Qr.wifi(Repetidor.nombreEnUso, Repetidor.claveEnUso(), false).toByteArray())?.let { m -> qr.addView(QrView(context, m).apply { contentDescription = "Código QR para entrar a ${Repetidor.nombreEnUso}" }, medidas(TODO, JUSTO, arriba = dp(18))); qr.addView(context.nota("Que lo escaneen con la cámara y se conectan solos." + (if (Invitados.activa) "\nO que escriban: ${Repetidor.claveEnUso()}" else "")).apply { gravity = Gravity.CENTER }, medidas(TODO, JUSTO, arriba = dp(8))) }; qr.entrar() }
         if (!on) return
         gente.addView(context.texto(if (v.isEmpty()) "Nadie conectado todavía" else if (v.size == 1) "1 aparato conectado" else "${v.size} aparatos conectados", 16f, Color.TEXTO, true), medidas(TODO, JUSTO, arriba = dp(22), abajo = dp(10), izq = dp(4)))
-        if (v.isNotEmpty()) gente.addView(context.tarjeta { v.forEach { x -> addView(context.opcion(R.drawable.ic_equipos, Conocidos.etiqueta(x.mac) ?: x.nombre.ifEmpty { "Aparato sin nombre" }, "${x.senal} dBm · ${tamano(x.baja + x.sube)} · hace ${tiempo(x.segundos)}") { casa.abrir(PresentePagina(context, Presencia.juntar(context, emptyList()).firstOrNull { it.id == x.mac } ?: return@opcion, null, casa)) }) } })
+        if (v.isNotEmpty()) gente.addView(context.tarjeta { v.forEach { x -> addView(context.opcion(R.drawable.ic_equipos, nombreDe(x), if (x.acabado) "Se acabó sus megas de hoy" else "${x.senal} dBm · ${tamano(x.baja + x.sube)} · hace ${tiempo(x.segundos)}" + (Repetidor.tope(x.mac)?.let { t -> " · " + deTope(t) } ?: "")) { visita(x) }) } })
+    }
+    private fun nombreDe(x: Repetidor.Visita) = Conocidos.etiqueta(x.mac) ?: x.nombre.ifEmpty { "Aparato sin nombre" }
+    private fun deTope(t: Repetidor.Tope) = listOfNotNull(if (t.kbps > 0) "${t.kbps / 1000} Mbps" else null, if (t.mb > 0) "${megas(t.mb)} al día" else null).joinToString(" y ")
+    private fun megas(m: Int) = if (m >= 1000) "${m / 1000} GB" else "$m MB"
+    /** Lo que se puede hacer con un aparato conectado. */
+    private fun visita(x: Repetidor.Visita) = Hoja(context, nombreDe(x)) { h ->
+        val t = Repetidor.tope(x.mac); var v = t?.kbps ?: 0; var m = t?.mb ?: 0; val vel = listOf(0, 1000, 3000, 5000, 10000); val mg = listOf(0, 200, 500, 1000, 3000); fun pon() { Repetidor.ponerTope(x.mac, v, m); visto = "" }
+        addView(context.texto("Velocidad", 15f, Color.TEXTO, true), medidas(TODO, JUSTO, arriba = dp(6), abajo = dp(8))); addView(Segmentos(context, listOf("Libre", "1", "3", "5", "10 Mbps"), vel.indexOf(v).coerceAtLeast(0)) { v = vel[it]; pon() }, medidas(TODO, JUSTO))
+        addView(context.texto("Cuánto puede gastar al día", 15f, Color.TEXTO, true), medidas(TODO, JUSTO, arriba = dp(18), abajo = dp(8))); addView(Segmentos(context, listOf("Libre", "200 MB", "500 MB", "1 GB", "3 GB"), mg.indexOf(m).coerceAtLeast(0)) { m = mg[it]; pon() }, medidas(TODO, JUSTO))
+        if (x.gastado > 0) addView(context.nota("Hoy lleva ${tamano(x.gastado)}. A las 12 de la noche vuelve a empezar."), medidas(TODO, JUSTO, arriba = dp(10)))
+        if (t != null && x.gastado > 0) addView(context.opcion(R.drawable.ic_antes, "Empezar de cero ahora", "Olvida lo que ya gastó hoy") { Repetidor.perdonarGasto(x.mac); h.dismiss() })
+        addView(context.opcion(R.drawable.ic_radar, "Verlo en el radar", "A qué distancia está y por dónde") { h.dismiss(); Presencia.juntar(context, emptyList()).firstOrNull { it.id == x.mac }?.let { casa.abrir(PresentePagina(context, it, null, casa)) } })
+        addView(context.opcion(R.drawable.ic_cruz, "Sacarlo", "Ya no podrá volver a entrar") { Repetidor.sacar(x.mac, true); h.dismiss() })
     }
     private fun cambiar(clave: Boolean) {
         if (Repetidor.pedido) { Toast.makeText(context, "Apaga tu red para cambiarlo", Toast.LENGTH_SHORT).show(); return }
@@ -52,7 +86,7 @@ class RepetidorPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "
             addView(context.boton("Guardar", true) { val s = n.text.toString().trim(); val b = s.toByteArray().size; if (clave && (b !in 8..63 || s.any { it.code !in 32..126 })) { e.text = "De 8 a 63 caracteres, sin acentos ni ñ"; e.setTextColor(Color.ROJO) } else if (!clave && b !in 1..32) { e.text = "Hasta 32 letras"; e.setTextColor(Color.ROJO) } else { if (clave) Repetidor.ponerClave(s) else Repetidor.nombre = s; h.dismiss(); dices() } }, medidas(TODO, dp(52), arriba = dp(14))) }
     }
     private fun canal() { if (Repetidor.pedido) { Toast.makeText(context, "Apaga tu red para cambiarlo", Toast.LENGTH_SHORT).show(); return }
-        Hoja(context, "Canal de tu red") { h -> addView(context.nota("En automático escojo entre el 1, 6 y 11 el que menos estorben tus vecinos."), medidas(TODO, JUSTO, arriba = dp(4), abajo = dp(8))); listOf(0, 1, 6, 11).forEach { k -> addView(context.texto(if (k == 0) "Automático" else "$k", 16f, if (k == Repetidor.canal) Color.VERDE else Color.TEXTO).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0); tocable(0, 12) { Repetidor.canal = k; h.dismiss(); dices() } }, medidas(TODO, dp(50))) } } }
+        Hoja(context, "Canal de tu red") { h -> addView(context.nota("Recibiendo y repartiendo a la vez siempre es el de tu módem. Cuando solo reparte, en automático escojo entre el 1, 6 y 11 el que menos estorben tus vecinos."), medidas(TODO, JUSTO, arriba = dp(4), abajo = dp(8))); listOf(0, 1, 6, 11).forEach { k -> addView(context.texto(if (k == 0) "Automático" else "$k", 16f, if (k == Repetidor.canal) Color.VERDE else Color.TEXTO).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0); tocable(0, 12) { Repetidor.canal = k; h.dismiss(); dices() } }, medidas(TODO, dp(50))) } } }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); vista.cerrar() }
 }
 

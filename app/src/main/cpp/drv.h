@@ -31,7 +31,16 @@ struct drv_ops {
 };
 
 /* El adaptador como repetidor: crea su propia red y reparte el internet del telefono. pass de 8 a 63; freq: 2412 a 2472 */
-void drv_ap(const uint8_t *ssid, size_t ssid_len, const char *pass, int freq, uint32_t ip, void (*sale)(const uint8_t *ip_packet, size_t len));
+struct drv_ap_opts {
+    int freq; uint32_t ip; bool aparte;                 /* aparte: red de invitados, cada quien solo ve internet */
+    bool junto;                                         /* sin soltar la red a la que esta conectado: recibe y reparte a la vez, en el mismo canal (freq no cuenta) */
+};
+void drv_ap(const uint8_t *ssid, size_t ssid_len, const char *pass, const struct drv_ap_opts *o, void (*sale)(const uint8_t *ip_packet, size_t len));
+int drv_ap_como(void);                              /* 0 apagado, 1 solo reparte, 2 recibe y reparte, -1 el chip no quiso recibir y repartir a la vez */
+void drv_ap_fin(void);                              /* apaga la red propia y no toca nada mas */
+bool drv_mi_ip(struct drv_ip *ip);                  /* la direccion que dio el router; false si no hay internet por el adaptador */
+/* Ping parejo: cada ms sin trafico se manda un paquete chiquito para que el modem de datos no se duerma. 0: no */
+void drv_latido(int ms);
 void drv_ap_saca(const uint8_t mac[6]);
 /* Oir a los demas aparatos del mismo router (solo quien habla y que tan fuerte, nunca que dice). nivel 0: no; 1: abre el filtro; 2: ademas la interfaz de escucha */
 void drv_oye(int nivel);

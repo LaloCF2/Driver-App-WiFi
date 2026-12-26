@@ -4,6 +4,7 @@
 #include "drv.h"
 #include "filtro.h"
 #include "log.h"
+#include "nat.h"
 #include "net.h"
 #include "suma.h"
 #include "usbfs.h"
@@ -23,6 +24,7 @@ static int simulated;
 #include <string.h>
 #include <sys/eventfd.h>
 #include <sys/resource.h>
+#include <time.h>
 #include <unistd.h>
 
 static JavaVM *vm; static jobject cb; static AAssetManager *am; static jobject am_ref;
@@ -71,7 +73,11 @@ static int owner(int proto, int l, const uint8_t *sip, int sp, const uint8_t *di
 /* Socket para el otro internet: Android lo saca de la VPN y lo amarra a esa red */
 static int prepare(int fd) { JNIEnv *e = env(); if (!e || !cb) return -1; bool ok = (*e)->CallBooleanMethod(e, cb, m_socket, fd); if ((*e)->ExceptionCheck(e)) { done(e); ok = false; } return ok ? 0 : -1; }
 static void to_apps(const uint8_t *p, size_t n) { pthread_mutex_lock(&tun_mx); if (tun >= 0) { ssize_t r = write(tun, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
-static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; if (filtro_entra(p, n)) to_apps(p, n); }
+/* Por donde salen los aparatos del repetidor. 0: el adaptador, y el telefono si aquel no tiene; 1: solo adaptador; 2: solo telefono; 3: los dos, cada sitio por el suyo */
+static volatile bool reparte; static volatile int por; static uint32_t casa_ip; static volatile uint32_t dns_ajeno;
+static int64_t ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
+/* El paquete vive en un bloque nuestro que ya nadie mas va a leer: se cambia ahi mismo */
+static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; if (reparte && n > 27 && nat_entra((uint8_t *)(uintptr_t)p, n, ms())) { ap_entrega(p, n); return; } if (filtro_entra(p, n)) to_apps(p, n); }
 
 static void shared(const uint8_t *p, size_t n) { filtro_anota(p, n); to_apps(p, n); }
 
@@ -106,7 +112,6 @@ static void *tun_loop(void *x) {
 static void to_phone(const uint8_t *p, size_t n) { if (!filtro_entra(p, n)) return; pthread_mutex_lock(&tun_mx); if (phone >= 0) { ssize_t r = write(phone, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
 static void nowhere(const uint8_t *p, size_t n) { (void)p; (void)n; }
 /* El relevo sirve a tres: a la VPN del adaptador, al control de apps sin adaptador y a los aparatos del repetidor */
-static bool reparte;
 static void suma_revisa(void) {     /* con life */
     static const struct suma_ops con_tun = {shared, drv_send_ip, prepare, to_apps, filtro_prestado}, con_tel = {to_phone, nowhere, prepare, to_phone, filtro_prestado};
     suma_parar(); if (tun >= 0) { suma_todo(false); suma_iniciar(&con_tun); } else if (phone >= 0 || reparte) { suma_todo(phone >= 0); suma_iniciar(&con_tel); } else suma_todo(false);
@@ -114,7 +119,12 @@ static void suma_revisa(void) {     /* con life */
 /* Un aparato del repetidor manda algo hacia afuera. Sus preguntas de nombres pasan por la misma lista de anuncios */
 static void visita(const uint8_t *p, size_t n) {
     size_t h = (size_t)(p[0] & 15) * 4; if (n >= h + 8 && p[9] == 17 && !p[h + 2] && p[h + 3] == 53) { uint8_t r[FILTRO_RESP]; size_t rn; if (!filtro_sale(p, n, r, &rn)) { if (rn) ap_entrega(r, rn); return; } }
-    suma_ajeno(p, n);
+    struct drv_ip yo; int via = por; bool hay = drv_mi_ip(&yo);
+    if (via == 3) { uint32_t d; memcpy(&d, p + 16, 4); via = hay && (d * 2654435761u >> 28) < 8 ? 1 : 2; } else if (via == 0) via = hay ? 1 : 2;
+    if (p[9] == 17 && !memcmp(p + 16, &casa_ip, 4)) via = hay ? 1 : 2;        /* los nombres, por el que haya */
+    if (via == 2) { suma_ajeno(p, n); return; }
+    uint8_t b[2048]; if (!hay || n > sizeof b) return;
+    memcpy(b, p, n); if (nat_sale(b, n, yo.ip, casa_ip, dns_ajeno ? dns_ajeno : yo.dns1 ? yo.dns1 : yo.gw, yo.mtu ? yo.mtu : 1500, ms())) drv_send_ip(b, n);
 }
 static void set_tun(int f) {       /* con life */
     if (tun >= 0) {
@@ -222,16 +232,21 @@ JNIEXPORT jbyteArray F(nativeCheck)(JNIEnv *e, jobject self, jbyteArray p, jint 
 JNIEXPORT void F(nativeFast)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; fast = on; suma_acelera(on); }
 JNIEXPORT jint F(nativeWindow)(JNIEnv *e, jobject self) { (void)e; (void)self; return suma_ventana(); }
 /* ---- repetidor, respaldo y oido ---- */
-JNIEXPORT void F(nativeShareNet)(JNIEnv *e, jobject self, jbyteArray ssid, jbyteArray pass, jint freq, jint ip) {
+/* modo: 1 recibe y reparte a la vez; 2 red de invitados. sale: por donde (ver "por") */
+JNIEXPORT void F(nativeShareNet)(JNIEnv *e, jobject self, jbyteArray ssid, jbyteArray pass, jint freq, jint ip, jint modo, jint sale) {
     (void)self; jsize n = (*e)->GetArrayLength(e, ssid), m = (*e)->GetArrayLength(e, pass); jbyte s[32]; char p[65] = {0}; if (n < 1 || n > 32 || m < 8 || m > 63) return;
     (*e)->GetByteArrayRegion(e, ssid, 0, n, s); (*e)->GetByteArrayRegion(e, pass, 0, m, (jbyte *)p); pthread_mutex_lock(&life);
-    if (viva) { reparte = true; suma_reparte(ap_entrega, (uint32_t)ip); if (tun < 0) suma_revisa(); drv_ap((uint8_t *)s, (size_t)n, p, freq, (uint32_t)ip, visita); }
+    if (viva) { nat_limpia(); casa_ip = (uint32_t)ip; por = sale; reparte = true; suma_reparte(ap_entrega, (uint32_t)ip); if (tun < 0) suma_revisa(); struct drv_ap_opts o = {freq, (uint32_t)ip, (modo & 2) != 0, (modo & 1) != 0}; drv_ap((uint8_t *)s, (size_t)n, p, &o, visita); }
     pthread_mutex_unlock(&life); memset(p, 0, sizeof p);
 }
-JNIEXPORT void F(nativeShareEnd)(JNIEnv *e, jobject self) { (void)e; (void)self; pthread_mutex_lock(&life); if (reparte) { reparte = false; if (tun < 0) suma_revisa(); } pthread_mutex_unlock(&life); }
+JNIEXPORT void F(nativeShareEnd)(JNIEnv *e, jobject self) { (void)e; (void)self; pthread_mutex_lock(&life); if (reparte) { reparte = false; if (viva && drv_ap_como() != 1) drv_ap_fin(); if (tun < 0) suma_revisa(); } pthread_mutex_unlock(&life); }
 JNIEXPORT void F(nativeShareKick)(JNIEnv *e, jobject self, jbyteArray mac) { (void)self; uint8_t m[6] = {0}; if ((*e)->GetArrayLength(e, mac) != 6) return; (*e)->GetByteArrayRegion(e, mac, 0, 6, (jbyte *)m); drv_ap_saca(m); }
 JNIEXPORT void F(nativeShareBlock)(JNIEnv *e, jobject self, jbyteArray a) { (void)self; size_t n; char *b = text(e, a, &n); if (b) ap_bloqueados(b); free(b); }
 JNIEXPORT jstring F(nativeShareList)(JNIEnv *e, jobject self) { (void)self; char b[4000]; ap_lista(b, sizeof b); return str(e, b); }
+JNIEXPORT jint F(nativeShareState)(JNIEnv *e, jobject self) { (void)e; (void)self; return viva ? drv_ap_como() : 0; }
+JNIEXPORT void F(nativeShareWay)(JNIEnv *e, jobject self, jint sale) { (void)e; (void)self; por = sale; }
+JNIEXPORT void F(nativeShareCaps)(JNIEnv *e, jobject self, jbyteArray a) { (void)self; size_t n; char *b = text(e, a, &n); if (b) ap_topes(b); free(b); }
+JNIEXPORT void F(nativeBeat)(JNIEnv *e, jobject self, jint cada) { (void)e; (void)self; drv_latido(cada); }
 JNIEXPORT void F(nativeDns)(JNIEnv *e, jobject self, jint ip) { (void)e; (void)self; suma_dns((uint32_t)ip); }
 JNIEXPORT void F(nativeBackup)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; suma_respaldo(on); }
 JNIEXPORT void F(nativeHear)(JNIEnv *e, jobject self, jint level) { (void)e; (void)self; drv_oye(level); }

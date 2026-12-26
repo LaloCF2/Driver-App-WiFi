@@ -32,6 +32,14 @@ class Sectores(val n: Int = 24) {
     /** Qué tanto de la vuelta ya se midió. */
     val vuelta get() = v.count { !it.isNaN() } / n.toFloat()
     class Hacia(val rumbo: Float, val db: Float, val seguro: Float)
+    companion object {
+        /** Lo que dicen dos antenas. Si coinciden queda más seguro; si se contradicen, menos. */
+        fun juntar(a: Hacia?, b: Hacia?): Hacia? {
+            if (a == null || b == null) return a ?: b
+            val s = a.seguro * sin(a.rumbo) + b.seguro * sin(b.rumbo); val c = a.seguro * cos(a.rumbo) + b.seguro * cos(b.rumbo); val l = hypot(s, c); if (l < .02f) return if (a.seguro >= b.seguro) a else b
+            val de = l / (a.seguro + b.seguro); return Hacia(atan2(s, c), maxOf(a.db, b.db), (maxOf(a.seguro, b.seguro) * (.35f + .65f * de) + .18f * minOf(a.seguro, b.seguro) * de).coerceIn(0f, 1f))
+        }
+    }
     /** Null si falta girar. [Hacia.seguro] de 0 a 1. */
     fun hacia(): Hacia? {
         if (vuelta < .7f) return null

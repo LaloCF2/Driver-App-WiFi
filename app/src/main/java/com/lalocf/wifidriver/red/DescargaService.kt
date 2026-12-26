@@ -13,7 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import com.lalocf.wifidriver.MainActivity
+import com.lalocf.wifidriver.Principal
 import com.lalocf.wifidriver.R
 import com.lalocf.wifidriver.motor.Ajustes
 import com.lalocf.wifidriver.motor.Motor
@@ -46,7 +46,7 @@ class DescargaService : Service() {
     }
     companion object {
         private const val CANAL = "descargas"; private const val NUM = 60; private const val PAUSAR = "pausar"
-        private fun abrir(c: Context) = PendingIntent.getActivity(c, 6, Intent(c, MainActivity::class.java).setAction(MainActivity.DESCARGAS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        private fun abrir(c: Context) = PendingIntent.getActivity(c, 6, Intent(c, Principal::class.java).setAction(Principal.DESCARGAS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         private fun canal(c: Context) = c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CANAL, "Descargas", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         /** Desde segundo plano Android puede negarlo; las descargas siguen mientras el adaptador mantenga viva la app. */
         fun prender(c: Context) { runCatching { c.startForegroundService(Intent(c, DescargaService::class.java)) }.onFailure { Motor.anotar("descargas: sin servicio propio, ${it.javaClass.simpleName}") } }
