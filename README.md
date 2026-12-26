@@ -4,13 +4,14 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 0.9.0.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
+**Estado: 1.0.0.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 
 - Redes WPA2, WPA3 (SAE con P-256) y abiertas, con IPv4 e IPv6.
 - 20 y 40 MHz. El ancho lo decide el router; la app explica por qué va en uno u otro.
-- Todavía no: redes de empresa ni compartir como punto de acceso.
+- También puede crear su propia red WPA2 y repartir el internet del teléfono (hasta 8 aparatos, 2.4 GHz a 20 MHz). Falta probarlo en más adaptadores.
+- Todavía no: redes de empresa. El adaptador no tiene chip de celular: los datos móviles siempre son los del teléfono.
 - No aparece en el menú de Wi-Fi de Android y no convive con otra VPN.
 
 ## Herramientas
@@ -26,7 +27,11 @@ Las apps frenadas o sin internet se guardan **por cada red** y se aplican solas 
 Descargas con varias conexiones, pausa y a buena hora (enlaces directos a archivos, no videos de otras apps). Además: buscador de herramientas, QR de la red, antes y después, perfil por red, tablero grande, modo reposo para la tablet y un cielo en 3D según la hora.
 
 Lo que hace sola: nota cuándo juegas y hace que lo demás ceda, deja libre un poco del internet para que el ping no suba, baja la potencia si el chip se calienta, cambia de DNS o vuelve a entrar si algo falla, y anota todo en un diario. También hay perfiles de un toque, horarios por app, a dónde se conecta cada una, listas de sitios peligrosos, apuestas y adultos, bloqueo sin el adaptador, comparación entre adaptador, Wi-Fi y datos, suma de dos internet (en prueba), mapa de señal, radar en 3D, horas buenas y malas, y una tarjeta de la semana para compartir.
- En Ajustes: ancho de canal, generación, potencia, ahorro de energía, prioridad para juegos, DNS, MTU, apps que no usan el adaptador y copia cifrada de contraseñas.
+ Lo nuevo de la 1.0.0: repetidor, internet de respaldo y escoger entre el adaptador y los datos móviles; radar limpio con los aparatos acercándose y alejándose, también por Bluetooth; la señal pintada encima de la cámara; mapas guardados por módem y por piso (barómetro), con comparación de antes y después; entrar con un código QR y a redes de plazas y hoteles; enlazar el teléfono con la tablet para que tengan lo mismo y manejar uno desde el otro; calificación del día, aviso de redes falsas y de cambios en el router; un globo 3D con los países con los que hablas, tu día como ciudad, clima real en el cielo y el módem con tus colores. Las herramientas están en diez grupos.
+
+El radar solo mide qué tan fuerte llega la señal de los aparatos de tu propia red y los anuncios Bluetooth de alrededor. No lee lo que mandan ni guarda por dónde anduvo nadie, y las distancias son aproximadas.
+
+En Ajustes: ancho de canal, generación, potencia, ahorro de energía, prioridad para juegos, DNS, MTU, apps que no usan el adaptador y copia cifrada de contraseñas.
 
 ## Cómo está hecho
 
@@ -37,10 +42,14 @@ Lo que hace sola: nota cuándo juegas y hace que lo demás ceda, deja libre un p
 | `app/src/main/cpp` | Lo propio: transporte USB, saludo WPA2 y WPA3, DHCP, ARP, IPv6, filtro y el puente con la app |
 | `app/src/main/assets/fw` | Firmware del fabricante (AICSemi) |
 | `app/src/main/assets/oui.txt` | Fabricantes por dirección MAC: datos públicos de la IEEE, tomados del paquete `oui-data` (BSD-2-Clause) |
+| `app/src/main/assets/ip.bin` | País de cada dirección: [ip-location-db](https://github.com/sapics/ip-location-db) `geo-whois-asn-country` (CC0) |
+| `app/src/main/assets/mundo.bin`, `paises.txt` | Mapa del globo, hecho con `world-atlas` (ISC), datos de Natural Earth |
 | `app/src/main/assets/anuncios.txt` | Sitios de anuncios: lista unificada de [Steven Black](https://github.com/StevenBlack/hosts) (MIT) |
 | Listas opcionales (se descargan al prenderlas) | Peligrosos: [Dandelion Sprout](https://github.com/DandelionSprout/adfilt) y [DurableNapkin](https://github.com/durablenapkin/scamblocklist). Apuestas y adultos: Steven Black |
 | `pruebas` | Adaptador simulado y pruebas. `pruebas/correr.sh` las corre en una PC con Linux |
 
 ## Licencia y créditos
+
+Los códigos QR se leen con [ZXing](https://github.com/zxing/zxing) (Apache 2.0). El clima, si se prende, viene de [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
 GPL-2.0 (ver `LICENSE`). Usa código de [radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800), driver de AICSemi y RivieraWaves, con sus arreglos de la comunidad. El archivo `fmacfw_patch_8800dc.bin` viene de [shenmintao/aic8800dc](https://github.com/shenmintao/aic8800dc). El firmware es propiedad de AICSemi y se incluye tal como lo reparten esos proyectos.
