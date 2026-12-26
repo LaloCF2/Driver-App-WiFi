@@ -1,0 +1,262 @@
+12-26 14:07:44.471  3167  3167 I WifiDriver: ventana de Android: 1024 KB
+12-26 14:07:44.539   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:44.558   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:45.635   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:45.639   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:45.640  3167  3167 I ImeTracker: com.lalocf.wifidriver:9f2d2350: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:45.641   517  1769 I ImeTracker: com.lalocf.wifidriver:9f2d2350: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:46.649   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:46.653   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:46.713  3167  3167 I ImeTracker: com.lalocf.wifidriver:cac6dbd2: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:46.714   517   909 I ImeTracker: com.lalocf.wifidriver:cac6dbd2: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:47.613   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:47.613  3167  3167 I ImeTracker: com.lalocf.wifidriver:104e4230: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:47.614   517   597 I ImeTracker: com.lalocf.wifidriver:104e4230: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:47.614   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:48.551   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:48.552   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:48.552  3167  3167 I ImeTracker: com.lalocf.wifidriver:9f4c3476: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:48.553   517   905 I ImeTracker: com.lalocf.wifidriver:9f4c3476: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:49.489  3167  3167 I ImeTracker: com.lalocf.wifidriver:67deb3bc: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:49.489   517   597 I ImeTracker: com.lalocf.wifidriver:67deb3bc: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:49.490   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:49.492   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:50.427   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:50.428  3167  3167 I ImeTracker: com.lalocf.wifidriver:7af51902: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:50.429   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:50.429   517  1769 I ImeTracker: com.lalocf.wifidriver:7af51902: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:51.440   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:51.441   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:51.496  3167  3167 I ImeTracker: com.lalocf.wifidriver:c09d33d8: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:51.497   517   905 I ImeTracker: com.lalocf.wifidriver:c09d33d8: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:52.407   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:52.407   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:52.408  3167  3167 I ImeTracker: com.lalocf.wifidriver:a6105a72: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:52.408   517   905 I ImeTracker: com.lalocf.wifidriver:a6105a72: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:52.474  3167  8392 I WifiDriver: oyendo a los aparatos de la red
+12-26 14:07:52.475  3167  8392 I WifiDriver: oyendo a los aparatos de la red
+12-26 14:07:53.395   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:53.398  3167  3167 I ImeTracker: com.lalocf.wifidriver:7526b288: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:53.398   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:53.398   517   909 I ImeTracker: com.lalocf.wifidriver:7526b288: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:53.413  3167  8392 I WifiDriver: oyendo a los aparatos de la red
+12-26 14:07:53.413  3167  8392 I WifiDriver: oyendo a los aparatos de la red
+12-26 14:07:54.379   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:54.381   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:55.390   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:55.391   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:55.491   460  3456 I CameraService: CameraService::connect call (PID 3167 "com.lalocf.wifidriver", camera ID 1) and Camera API version 2
+12-26 14:07:55.491   460  3456 I Camera2ClientBase: Camera 1: Opened. Client: com.lalocf.wifidriver (PID 3167, UID 10192)
+12-26 14:07:56.556   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:56.568   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:56.648  3167  3167 I ImeTracker: com.lalocf.wifidriver:d6a9cc2a: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:56.654   517  1769 I ImeTracker: com.lalocf.wifidriver:d6a9cc2a: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:56.698   460  3456 I Camera2ClientBase: ~Camera2ClientBase: Client object's dtor for Camera Id 1 completed. Client was: com.lalocf.wifidriver (PID 3167, UID 10192)
+12-26 14:07:56.733  3167  3167 I ImeTracker: com.lalocf.wifidriver:da2d30ea: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:56.733   517  1769 I ImeTracker: com.lalocf.wifidriver:da2d30ea: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:56.746  3167  8392 I WifiDriver: oyendo a los aparatos de la red
+12-26 14:07:56.746  3167  8392 I WifiDriver: oyendo a los aparatos de la red
+12-26 14:07:56.775  3167  3167 I ImeTracker: com.lalocf.wifidriver:d5579111: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:56.775   517  1769 I ImeTracker: com.lalocf.wifidriver:d5579111: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:56.990  3167  8392 I WifiDriver: el router anuncia 40 MHz, sabe 40
+12-26 14:07:56.990  3167  8392 I WifiDriver: el router anuncia 40 MHz, sabe 40
+12-26 14:07:57.511   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:57.512   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:57.513  3167  3167 I ImeTracker: com.lalocf.wifidriver:2e080f84: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:57.514   517   909 I ImeTracker: com.lalocf.wifidriver:2e080f84: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:58.456   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:58.458  3167  3167 I ImeTracker: com.lalocf.wifidriver:9e69ab5b: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:58.458   517   905 I ImeTracker: com.lalocf.wifidriver:9e69ab5b: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:07:58.458   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:59.402   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:07:59.403  3167  3167 I ImeTracker: com.lalocf.wifidriver:5672e038: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:07:59.403   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:07:59.404   517   905 I ImeTracker: com.lalocf.wifidriver:5672e038: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:00.345   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:00.346   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:00.348  3167  3167 I ImeTracker: com.lalocf.wifidriver:57e8840f: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:00.348   517   597 I ImeTracker: com.lalocf.wifidriver:57e8840f: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:01.331   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:01.333   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:01.338  3167  3167 I ImeTracker: com.lalocf.wifidriver:3f643748: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:01.338   517   597 I ImeTracker: com.lalocf.wifidriver:3f643748: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:02.271  3167  3167 I ImeTracker: com.lalocf.wifidriver:b16f6a0e: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:02.272   517   597 I ImeTracker: com.lalocf.wifidriver:b16f6a0e: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:02.274   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:02.276   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:02.866  3167  8392 I WifiDriver: oido con interfaz de escucha
+12-26 14:08:02.867  3167  8392 I WifiDriver: oido con interfaz de escucha
+12-26 14:08:03.208   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:03.209   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:03.211  3167  3167 I ImeTracker: com.lalocf.wifidriver:69de21e6: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:03.211   517   597 I ImeTracker: com.lalocf.wifidriver:69de21e6: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:04.147   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:04.148   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:04.149  3167  3167 I ImeTracker: com.lalocf.wifidriver:50042ef9: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:04.149   517  1769 I ImeTracker: com.lalocf.wifidriver:50042ef9: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:05.089   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:05.090   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:05.091  3167  3167 I ImeTracker: com.lalocf.wifidriver:8d8208b: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:05.092   517  1769 I ImeTracker: com.lalocf.wifidriver:8d8208b: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:05.325  3167  8392 I WifiDriver: el router anuncia 40 MHz, sabe 40
+12-26 14:08:05.325  3167  8392 I WifiDriver: el router anuncia 40 MHz, sabe 40
+12-26 14:08:06.032   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:06.033   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:06.034  3167  3167 I ImeTracker: com.lalocf.wifidriver:973d49d4: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:06.034   517   905 I ImeTracker: com.lalocf.wifidriver:973d49d4: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:06.976   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:06.976   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:06.977  3167  3167 I ImeTracker: com.lalocf.wifidriver:caac0348: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:06.978   517   597 I ImeTracker: com.lalocf.wifidriver:caac0348: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:07.918   517   597 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:07.919  3167  3167 I ImeTracker: com.lalocf.wifidriver:4584fe56: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:07.919   517   909 I ImeTracker: com.lalocf.wifidriver:4584fe56: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:07.919   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:08.863  3167  3167 I ImeTracker: com.lalocf.wifidriver:f3a4beeb: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:08.863   517   909 I ImeTracker: com.lalocf.wifidriver:f3a4beeb: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:08.881   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:08.885   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:09.822   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:09.822   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:09.823  3167  3167 I ImeTracker: com.lalocf.wifidriver:57a6c58d: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:09.823   517   905 I ImeTracker: com.lalocf.wifidriver:57a6c58d: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:11.720   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:11.738   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:12.203  3167  3167 I ImeTracker: com.lalocf.wifidriver:1c31a934: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:12.210   517   905 I ImeTracker: com.lalocf.wifidriver:1c31a934: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:12.356  3167  3167 I WifiDriver: no se oye a otros aparatos con este adaptador
+12-26 14:08:14.590  3167  4770 D SharedPreferencesImpl: Time required to fsync /data/user/0/com.lalocf.wifidriver/shared_prefs/cerebro.xml: [<1: 6, <2: 5, <4: 6, <8: 4, <16: 7, <32: 5, <64: 10, <128: 5, <256: 1, <512: 1, <1024: 1, <2048: 0, <4096: 0, <8192: 0, <16384: 0, >=16384: 0]
+12-26 14:08:14.616   517   996 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:14.617   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:14.885  3167  3167 I ImeTracker: com.lalocf.wifidriver:82091252: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:14.888   517  1769 I ImeTracker: com.lalocf.wifidriver:82091252: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:16.561   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:16.563   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:16.579  3167  3167 I ImeTracker: com.lalocf.wifidriver:66ad8139: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:16.579   517  1769 I ImeTracker: com.lalocf.wifidriver:66ad8139: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:17.514   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:17.516   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:17.516  3167  3167 I ImeTracker: com.lalocf.wifidriver:17f586fb: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:17.516   517  1937 I ImeTracker: com.lalocf.wifidriver:17f586fb: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:17.542   460  3456 I CameraService: CameraService::connect call (PID 3167 "com.lalocf.wifidriver", camera ID 1) and Camera API version 2
+12-26 14:08:17.542   460  3456 I Camera2ClientBase: Camera 1: Opened. Client: com.lalocf.wifidriver (PID 3167, UID 10192)
+12-26 14:08:18.637   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:18.658   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:18.915  3167  3167 I ImeTracker: com.lalocf.wifidriver:8ddad54e: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:18.916   517  1937 I ImeTracker: com.lalocf.wifidriver:8ddad54e: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:19.617   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:19.618   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:19.619  3167  3167 I ImeTracker: com.lalocf.wifidriver:f23fea7b: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:19.619   517  2019 I ImeTracker: com.lalocf.wifidriver:f23fea7b: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:20.556   517  2019 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:20.557  3167  3167 I ImeTracker: com.lalocf.wifidriver:e62ecbaf: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:20.557   517  1937 I ImeTracker: com.lalocf.wifidriver:e62ecbaf: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:20.557   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:20.570   517  2019 D ConnectivityService: requestNetwork for uid/pid:10192/3167 activeRequest: null callbackRequest: 233 [NetworkRequest [ REQUEST id=234, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.lalocf.wifidriver UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-26 14:08:20.571   517   755 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=234, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.lalocf.wifidriver UnderlyingNetworks: Null] ]
+12-26 14:08:20.571   517   755 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=234, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.lalocf.wifidriver UnderlyingNetworks: Null] ]
+12-26 14:08:20.572   517   755 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=234, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.lalocf.wifidriver UnderlyingNetworks: Null] ]
+12-26 14:08:20.606   517   553 I ActivityManager: Start proc 14187:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:3/u0i3 for  {com.lalocf.wifidriver/org.chromium.content.app.SandboxedProcessService0:3}
+12-26 14:08:20.909  3167  3167 I ImeTracker: com.lalocf.wifidriver:24de5a06: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:20.910   517  2019 I ImeTracker: com.lalocf.wifidriver:24de5a06: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:21.597   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:21.598   517  2019 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:22.536   517  2019 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:22.537   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:22.538  3167  3167 I ImeTracker: com.lalocf.wifidriver:c276e615: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:22.538   517   909 I ImeTracker: com.lalocf.wifidriver:c276e615: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:23.518   517  1937 W NotificationService: Toast already killed. pkg=com.lalocf.wifidriver token=android.os.BinderProxy@fcd5283
+12-26 14:08:23.577  3167  3167 I ImeTracker: com.lalocf.wifidriver:c1a9cc71: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:23.578   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:23.579   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:23.584   517  2019 I ImeTracker: com.lalocf.wifidriver:c1a9cc71: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:24.527   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:24.527   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:24.528  3167  3167 I ImeTracker: com.lalocf.wifidriver:11520abd: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:24.528   517  1937 I ImeTracker: com.lalocf.wifidriver:11520abd: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:24.885  3167  8392 I WifiDriver: busqueda terminada: 10 redes
+12-26 14:08:24.885  3167  8392 I WifiDriver: busqueda terminada: 10 redes
+12-26 14:08:25.469  3167  3167 I ImeTracker: com.lalocf.wifidriver:18df4f20: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:25.470   517   905 I ImeTracker: com.lalocf.wifidriver:18df4f20: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:25.470   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:25.471   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:26.408   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:26.409   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:26.410  3167  3167 I ImeTracker: com.lalocf.wifidriver:dd17f689: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:26.410   517   909 I ImeTracker: com.lalocf.wifidriver:dd17f689: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:27.645  3167  3167 I ImeTracker: com.lalocf.wifidriver:cd348b0d: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:27.674   517   909 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:27.689   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:27.692   517  1937 I ImeTracker: com.lalocf.wifidriver:cd348b0d: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:28.626   517  1937 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:28.626   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:28.628  3167  3167 I ImeTracker: com.lalocf.wifidriver:ac2ff02: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:28.628   517  2019 I ImeTracker: com.lalocf.wifidriver:ac2ff02: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:29.128   460  6173 I Camera2ClientBase: ~Camera2ClientBase: Client object's dtor for Camera Id 1 completed. Client was: com.lalocf.wifidriver (PID 3167, UID 10192)
+12-26 14:08:29.567   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:29.568   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:29.569  3167  3167 I ImeTracker: com.lalocf.wifidriver:ba4ac1fd: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:29.569   517   905 I ImeTracker: com.lalocf.wifidriver:ba4ac1fd: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:30.502   517   905 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:30.503   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:30.504  3167  3167 I ImeTracker: com.lalocf.wifidriver:d29fec45: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:30.504   517  1937 I ImeTracker: com.lalocf.wifidriver:d29fec45: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:31.454   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:31.454   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:31.455  3167  3167 I ImeTracker: com.lalocf.wifidriver:47258db8: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:31.455   517  1435 I ImeTracker: com.lalocf.wifidriver:47258db8: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:32.390  3167  3167 I ImeTracker: com.lalocf.wifidriver:ab4ae470: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:32.390   517   890 I ImeTracker: com.lalocf.wifidriver:ab4ae470: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:32.394   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:32.394   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:33.328   517  2505 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:33.328   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:33.329  3167  3167 I ImeTracker: com.lalocf.wifidriver:a266c586: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:33.329   517  1435 I ImeTracker: com.lalocf.wifidriver:a266c586: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:34.281  3167  3167 I ImeTracker: com.lalocf.wifidriver:83d95f9a: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:34.281   517  2605 I ImeTracker: com.lalocf.wifidriver:83d95f9a: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:34.286   517   890 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:34.286   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:35.222   517   890 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:35.222   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:35.223  3167  3167 I ImeTracker: com.lalocf.wifidriver:ce3c166d: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:35.224   517  2505 I ImeTracker: com.lalocf.wifidriver:ce3c166d: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:35.705  3167  3167 I WifiDriver: datos por el mundo: US, AU, MX, BR, DE, JP
+12-26 14:08:36.186   517   890 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:36.187   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:36.190  3167  3167 I ImeTracker: com.lalocf.wifidriver:c28d8cfb: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:36.190   517   890 I ImeTracker: com.lalocf.wifidriver:c28d8cfb: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:37.790   517   890 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:37.792   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:38.187  3167  3167 I ImeTracker: com.lalocf.wifidriver:50c72272: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:38.188   517   890 I ImeTracker: com.lalocf.wifidriver:50c72272: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:38.853   517   890 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:38.906   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:40.001   517   890 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:40.005   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:40.364  3167  3167 I ImeTracker: com.lalocf.wifidriver:256b22a2: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:40.386   517   890 I ImeTracker: com.lalocf.wifidriver:256b22a2: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:40.470  3167  3167 I ImeTracker: com.lalocf.wifidriver:53c12eda: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:40.470   517   890 I ImeTracker: com.lalocf.wifidriver:53c12eda: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:41.158   517   890 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:41.184   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:41.213  3167  3167 I ImeTracker: com.lalocf.wifidriver:f2f1dc22: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:41.213  3167  3167 I ImeTracker: com.lalocf.wifidriver:f2f1dc22: onFailed at PHASE_CLIENT_VIEW_SERVED
+12-26 14:08:41.579  1574  1574 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.lalocf.wifidriver fieldId=0 fieldName=null extras=null}, false)
+12-26 14:08:42.126  3167  3167 I ImeTracker: com.lalocf.wifidriver:83feb86f: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:42.126   517  2505 I ImeTracker: com.lalocf.wifidriver:83feb86f: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:42.130   517  1769 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:42.132   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:43.079   517  2605 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:43.084   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:43.085  3167  3167 I ImeTracker: com.lalocf.wifidriver:27bce21f: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-26 14:08:43.085   517   890 I ImeTracker: com.lalocf.wifidriver:27bce21f: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 14:08:43.177  1574  1574 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.lalocf.wifidriver fieldId=0 fieldName=null extras=null}, false)
+12-26 14:08:44.091   517  2605 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.lalocf.wifidriver/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 14:08:44.093   833   865 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{com.lalocf.wifidriver/com.lalocf.wifidriver.MainActivity}
+12-26 14:08:45.571  1574  1574 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x11(Uri) imeOptions=0x3 privateImeOptions=null actionName=SEARCH actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=non-empty label=null packageName=com.lalocf.wifidriver fieldId=-1 fieldName=null extras=null}, false)
+12-26 14:08:46.059  3167  8392 I WifiDriver: estado 0 codigo 4
+12-26 14:08:46.059  3167  8392 I WifiDriver: estado 0 codigo 4
+12-26 14:08:46.235   517   755 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=232, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.lalocf.wifidriver UnderlyingNetworks: Null] ]
+12-26 14:08:47.388  3167  3167 I WifiDriver: internet en uso: Wi-Fi sin nombre
+12-26 14:08:51.480  3167  3167 E FrameTracker: force finish cuj, time out: J<IME_INSETS_ANIMATION::1@0@com.lalocf.wifidriver>

@@ -1,0 +1,10 @@
+listo
+el router se baja a 20 MHz
+el router ofrece 40 MHz
+aparece una red gemela sin contraseña
+repetidor: b'Red de Lalo' 2437
+visita: DNS True
+visita: pagina de 928 bytes b'HTTP/1.1 200 OK'
+visitas listas
+repetidor apagado
+la red pide entrar en una pagina

@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <set name="puntos_Casa Lalo">
+        <string>aa:bb:cc:00:00:01</string>
+    </set>
+    <string name="router_Casa Lalo">{&quot;puerta&quot;:&quot;0a:0b:0c:0d:0e:0f&quot;,&quot;dns&quot;:&quot;192.168.50.1, 1.1.1.1&quot;,&quot;seg&quot;:&quot;WPA2&quot;}</string>
+    <string name="parejaJunta">1798268293185</string>
+    <set name="horasDias">
+        <string>2026-12-26</string>
+    </set>
+    <string name="diario">[{&quot;t&quot;:1798268317965,&quot;k&quot;:&quot;v&quot;,&quot;s&quot;:&quot;El adaptador empezó a repartir internet en «Red de Lalo».&quot;},{&quot;t&quot;:1798268282908,&quot;k&quot;:&quot;v&quot;,&quot;s&quot;:&quot;Desde Tablet de prueba: perfil Normal.&quot;},{&quot;t&quot;:1798268281806,&quot;k&quot;:&quot;v&quot;,&quot;s&quot;:&quot;Desde Tablet de prueba: perfil Jugar.&quot;},{&quot;t&quot;:1798268171623,&quot;k&quot;:&quot;v&quot;,&quot;s&quot;:&quot;Hay una red falsa con tu nombre. Otra «Casa Lalo» sin contraseña, en el canal 11 a -70 dBm. No te conectes a ella: es el truco para robar claves.&quot;},{&quot;t&quot;:1798267989765,&quot;k&quot;:&quot;a&quot;,&quot;s&quot;:&quot;Tu router reparte IPv6 pero no sale a internet: sigo solo con IPv4.&quot;}]</string>
+    <set name="sin6">
+        <string>2026-12-26 Casa Lalo</string>
+    </set>
+    <string name="puntosDesde_Casa Lalo">si</string>
+    <string name="parejaIp">127.0.0.1</string>
+    <int name="perfil" value="0" />
+    <string name="horas">[[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[1,26.954421997070312,0,0,0],[2,6.835040092468262,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]]</string>
+    <string name="modelo_Casa Lalo">ROUTER</string>
+    <string name="parejaNombre">Tablet de prueba</string>
+    <string name="gastoApp_20813">{&quot;com.google.android.inputmethod.latin&quot;:5604594,&quot;com.android.chrome&quot;:138837,&quot;com.google.android.gms&quot;:121599,&quot;com.google.android.googlequicksearchbox&quot;:53459}</string>
+    <string name="gusto_Casa Lalo">11743279,16762967,,4</string>
+    <string name="ordenes">[{&quot;i&quot;:1798268641399,&quot;s&quot;:5,&quot;n&quot;:0,&quot;t&quot;:&quot;&quot;,&quot;h&quot;:0,&quot;m&quot;:2,&quot;a&quot;:&quot;&quot;,&quot;p&quot;:true}]</string>
+    <string name="dias">{&quot;20807&quot;:[8.680000305175781,4.980000019073486,325],&quot;20808&quot;:[12.739999771118164,5.789999961853027,485],&quot;20809&quot;:[12.460000038146973,5.699999809265137,484],&quot;20810&quot;:[12.9399995803833,6.019999980926514,494],&quot;20811&quot;:[12.859999656677246,5.610000133514404,473],&quot;20812&quot;:[12.880000114440918,5.920000076293945,483],&quot;20813&quot;:[13.34000015258789,7.329999923706055,240]}</string>
+    <string name="modeloPorque_Casa Lalo">parece el de la compañía</string>
+    <string name="herrAbierto"></string>
+    <boolean name="fuenteDatos" value="false" />
+    <string name="modeloVisto_Casa Lalo">TORRE</string>
+    <string name="raro_Casa Lalo">[{&quot;i&quot;:&quot;gemela_de:ad:be:00:00:01&quot;,&quot;g&quot;:true,&quot;t&quot;:&quot;Hay una red falsa con tu nombre&quot;,&quot;x&quot;:&quot;Otra «Casa Lalo» sin contraseña, en el canal 11 a -70 dBm. No te conectes a ella: es el truco para robar claves.&quot;,&quot;c&quot;:1798268171622,&quot;b&quot;:&quot;de:ad:be:00:00:01&quot;}]</string>
+    <set name="repVistos">
+        <string>5a:11:22:33:44:01</string>
+        <string>5a:11:22:33:44:02</string>
+    </set>
+</map>

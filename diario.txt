@@ -1,0 +1,61 @@
+Performing Streamed Install
+Success
+BIEN  sin adaptador, muestra la red del teléfono o pide el adaptador
+BIEN  abre el diagnóstico de la conexión
+BIEN  muestra el dibujo en 3D
+BIEN  las 56 herramientas abren sin adaptador
+BIEN  Chrome navega antes de ponerle nada
+  red: Wi-Fi sin nombre
+BIEN  reconoce el internet del teléfono
+BIEN  sin internet solo en esa app
+BIEN  y las demás salen normal
+BIEN  frenada sí navega, pasando por la app
+BIEN  en otra red no lleva lo que se puso en la primera
+BIEN  y al regresar vuelve solo
+BIEN  y se le quita el freno
+BIEN  carga el firmware y lista las redes
+BIEN  avisa que la contraseña está mal
+BIEN  se conecta
+BIEN  dice que va en 40 MHz
+  20 MHz, intento 1: True
+BIEN  explica por qué el router se queda en 20 MHz
+BIEN  los grupos de Herramientas se abren
+BIEN  califica el día
+BIEN  arma la ciudad del día
+BIEN  dice con qué países se está hablando
+BIEN  conoce la red de siempre
+BIEN  descubre una red gemela
+BIEN  nota solo que se subió un piso
+BIEN  enlaza otro aparato con el código
+  estado: {'n': 'sdk_gphone64_x86_64', 'v': '1.0.0', 'fase': 'EN_LINEA', 'red': 'Casa Lalo', 'por': 'Adaptador', 'baja': 0, 'sube': 0, 'senal': -48, 'perfil': 0, 'anuncios': True, 'juego': '', 'net': 'Internet funcionando, 117 ms', 'pila': 100, 'cargando': True, 'grados': 47}
+BIEN  el otro ve cómo va este
+BIEN  y lo maneja
+BIEN  los dos quedan iguales (1 contraseña, 1 nombre)
+BIEN  no contesta sin la llave
+BIEN  no contesta con un mensaje repetido
+BIEN  y esta app también sabe preguntarle al otro
+BIEN  sincroniza con un toque
+BIEN  llegó la contraseña del otro
+BIEN  el repetidor recibe aparatos
+BIEN  una visita navega por el repetidor
+BIEN  cambia a los datos móviles
+BIEN  y navega por ellos
+BIEN  nota que la red pide entrar en una página
+BIEN  entra por su página y ya hay internet
+BIEN  el radar dice hacia dónde está el internet
+BIEN  el mapa de la casa encuentra el módem y dónde conviene
+BIEN  y el mapa se queda guardado
+BIEN  prueba la velocidad en un lugar
+BIEN  deja escoger el módem
+BIEN  abre el calendario
+BIEN  guarda una regla
+BIEN  el tráfico dice de qué internet es lo que se pone
+  tcp_rmem con red propia: 524288	1048576	2097152; solo adaptador, cada 6 s: ['16777216', '16777216', '16777216', '16777216', '16777216', '16777216']; rmem_max 262144
+BIEN  solo con el adaptador las páginas abren
+BIEN  el acelerador se enciende solo si la ventana es chica
+  58.425  3167  3167 I WifiDriver: ventana de Android: 1024 KB | 59.550  3167  3167 I WifiDriver: ventana de Android: 6144 KB
+BIEN  la descarga termina por la conexión acelerada
+BIEN  y llega idéntica (50331648 bytes)
+BIEN  las 56 herramientas abren con adaptador
+BIEN  sin cierres inesperados
+TODO BIEN
