@@ -70,6 +70,7 @@ object Afinador {
                 val queda = if (mejor.puntos > base.puntos * VENTAJA) mejor.radio else o
                 if (queda != puesta) { paso = "Dejando ${queda.nombre}"; queda.poner(); puesta = queda; reiniciar() }
                 elegida = queda; avance = 1f; Motor.anotar("afinador: queda ${queda.nombre}")
+                Archivos.guardar(Archivos.OTRO, "Afinar velocidad", if (queda == o) "Tus ajustes ya eran los mejores: ${o.nombre}" else "Quedó en ${queda.nombre}", medidas.map { it.radio.nombre to "↓ ${com.lalocf.wifidriver.ui.mbps(it.baja)}  ↑ ${com.lalocf.wifidriver.ui.mbps(it.sube)} Mbps, ping ${com.lalocf.wifidriver.ui.mseg(it.ping)}" }, red = Motor.estado.red)
             } catch (e: Exception) {
                 falla = if (e is Alto) e.message else e.message ?: "algo falló"; Motor.anotar("afinador: se detuvo, $e")
                 o.poner(); if (puesta != o) Motor.enPrincipal { DriverService.actual?.reiniciarPorAjustes() }

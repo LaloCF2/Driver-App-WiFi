@@ -147,7 +147,7 @@ class DnsPagina(c: Context, casa: Anfitrion) : Pagina(c, "DNS más rápido", cas
     init { parrafo("Pregunta páginas conocidas a cada uno, en tres rondas, y compara lo que tardan.", 4); cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(14))); b = c.boton("Comparar otra vez") { medir() }; cuerpo.addView(b, medidas(TODO, dp(50), arriba = dp(14))); parrafo("El que escojas se usa mientras estés conectado con el adaptador.", 10) }
     override fun alMostrar() = medir(); override fun alOcultar() { turno++ }
     private fun lista() = Ajustes.listaDns.dropLast(1).mapIndexed { i, d -> Triple(i, d.nombre, if (i == 0) Motor.estado.ip?.let { Ip.texto(it.dns1) } ?: "" else d.a) }.filter { it.third.isNotEmpty() }
-    private fun medir() { val yo = ++turno; val r = HashMap<Int, Pair<Float?, Int>>(); b.text = "Comparando…"; pintar(r); thread { val q = lista(); val v = HashMap<Int, ArrayList<Float?>>(); repeat(3) { q.forEach { (i, _, ip) -> if (yo != turno) return@thread; val y = Sondas.dns(ip, 6); v.getOrPut(i) { ArrayList() } += y.first; val x = Ping(v[i]!!).mediana to y.second; post { if (yo == turno) { r[i] = x; pintar(r) } } } }; post { if (yo == turno) b.text = "Comparar otra vez" } } }
+    private fun medir() { val yo = ++turno; val r = HashMap<Int, Pair<Float?, Int>>(); b.text = "Comparando…"; pintar(r); thread { val q = lista(); val v = HashMap<Int, ArrayList<Float?>>(); repeat(3) { q.forEach { (i, _, ip) -> if (yo != turno) return@thread; val y = Sondas.dns(ip, 6); v.getOrPut(i) { ArrayList() } += y.first; val x = Ping(v[i]!!).mediana to y.second; post { if (yo == turno) { r[i] = x; pintar(r) } } } }; post { if (yo == turno) { b.text = "Comparar otra vez"; val n = lista(); val m = r.filter { it.value.first != null }.minByOrNull { it.value.first!! }; if (m != null) Archivos.guardar(Archivos.OTRO, "DNS más rápido", "Ganó ${n.first { it.first == m.key }.second}: ${mseg(m.value.first)}", n.map { (i, a, ip) -> "$a ($ip)" to mseg(r[i]?.first) }) } } } }
     private fun pintar(r: Map<Int, Pair<Float?, Int>>) {
         l.vaciar(); l.addView(context.tarjeta { lista().sortedBy { r[it.first]?.first ?: 9999f }.forEach { (i, n, ip) -> addView(context.fila {
             setPadding(dp(18), dp(10), dp(10), dp(10)); minimumHeight = dp(60); val x = r[i]
@@ -163,11 +163,11 @@ class RutaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Ruta", casa::cerrar) 
     init { cuerpo.addView(destino); b = c.boton("Trazar", true) { trazar() }; cuerpo.addView(b, medidas(TODO, dp(52), arriba = dp(10))); cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(16))); parrafo("Cada renglón es un equipo por el que pasan tus datos. Donde el tiempo brinca y ya no baja, ahí está el retraso. Es normal que algunos no contesten.", 12) }
     override fun alOcultar() { turno++ }
     private fun trazar() {
-        val yo = ++turno; l.vaciar(); val t = context.tarjeta(); l.addView(t); b.text = "Trazando…"; val h = destino.text.toString().trim().removePrefix("https://").removePrefix("http://").substringBefore('/').ifEmpty { "google.com" }
-        thread { val r = runCatching { Sondas.ruta(h, { yo == turno }) { s -> post { if (yo == turno) t.addView(context.fila {
+        val yo = ++turno; l.vaciar(); val t = context.tarjeta(); l.addView(t); b.text = "Trazando…"; val saltos = java.util.Collections.synchronizedList(ArrayList<Pair<String, String>>()); val h = destino.text.toString().trim().removePrefix("https://").removePrefix("http://").substringBefore('/').ifEmpty { "google.com" }
+        thread { val r = runCatching { Sondas.ruta(h, { yo == turno }) { s -> saltos += "Salto ${s.n}" to if (s.ip == null) "No contesta" else "${s.nombre ?: s.ip}, ${mseg(s.ms)}"; post { if (yo == turno) t.addView(context.fila {
             setPadding(dp(18), dp(9), dp(18), dp(9)); addView(context.texto("${s.n}", 14f, Color.SUAVE).apply { fontFeatureSettings = "tnum" }, medidas(dp(30), JUSTO))
             addView(context.columna { addView(context.texto(s.ip ?: "No contesta", 15f, if (s.ip == null) Color.SUAVE else Color.TEXTO)); s.nombre?.let { addView(context.texto(it, 13f, Color.SUAVE)) } }, medidas(0, JUSTO, 1f, der = dp(8))); addView(context.texto(if (s.ip == null) "" else mseg(s.ms), 15f, colorPing(s.ms)).apply { fontFeatureSettings = "tnum" }) }.apply { entrar() }) } } }
-            post { if (yo == turno) { b.text = "Trazar"; if (r.isFailure || t.childCount == 0) t.addView(context.renglon("No se encontró $h", "")) } } }
+            post { if (yo == turno) { b.text = "Trazar"; if (r.isSuccess && saltos.isNotEmpty()) Archivos.guardar(Archivos.OTRO, "Ruta a $h", "${saltos.size} saltos", saltos.toList()); if (r.isFailure || t.childCount == 0) t.addView(context.renglon("No se encontró $h", "")) } } }
     }
 }
 
@@ -432,6 +432,8 @@ class DiagnosticoPagina(c: Context, casa: Anfitrion) : Pagina(c, "Revisar mi con
         if (baja) lineas += "Tu DNS va lento. El más rápido ahora es ${mejor!!.first.first} (${mejor.first.second}), ${mseg(mejor.second)}." to Color.AMBAR
         else lineas += "Tu DNS responde bien." to Color.VERDE
 
+        val peor = lineas.firstOrNull { it.second == Color.ROJO } ?: lineas.firstOrNull { it.second == Color.AMBAR }
+        Archivos.guardar(Archivos.REVISION, "Revisión de mi conexión", peor?.first ?: "Todo bien: hay internet, va estable y el DNS contesta.", listOf("Hasta tu router" to rRut.dato.text.toString(), "Internet" to rNet.dato.text.toString(), "Estabilidad" to rEst.dato.text.toString(), "DNS" to rDns.dato.text.toString()) + lineas.map { "Encontré" to it.first })
         tarjetaEn(resumen) { lineas.forEach { (t, col) -> addView(context.fila { setPadding(dp(16), dp(9), dp(16), dp(9))
             addView(context.texto("•", 15f, col), medidas(JUSTO, JUSTO, der = dp(10))); addView(context.texto(t, 15f, Color.TEXTO).apply { setLineSpacing(0f, 1.15f) }, medidas(0, JUSTO, 1f)) }) } }
 

@@ -49,10 +49,17 @@ object Detective {
         thread(name = "detective") {
             val r = runCatching { lugares[i].f() }; Motor.enPrincipal {
                 corriendo = false; val p = r.getOrNull()
-                if (p != null && vivo) { pistas.add(0, p); sigue = (i + 1) % lugares.size; Motor.anotar("detective: ${p.titulo}") } else if (vivo) { falla = "No se pudo revisar: ${r.exceptionOrNull()?.message ?: "falló la medición"}. Inténtalo otra vez."; Motor.anotar("detective: ${r.exceptionOrNull()}") }
+                if (p != null && vivo) { pistas.add(0, p); sigue = (i + 1) % lugares.size; archivar(i == 0); Motor.anotar("detective: ${p.titulo}") } else if (vivo) { falla = "No se pudo revisar: ${r.exceptionOrNull()?.message ?: "falló la medición"}. Inténtalo otra vez."; Motor.anotar("detective: ${r.exceptionOrNull()}") }
                 alTerminar()
             }
         }
+    }
+
+    /** Una vuelta completa es un solo archivo, que va creciendo con cada lugar. */
+    private var archivo = 0L; private var empezo = 0L
+    private fun archivar(primero: Boolean) {
+        if (primero || archivo == 0L) { archivo = Archivos.nuevoId(); empezo = System.currentTimeMillis() }; val v = pistas.toList().asReversed(); val f = v.filter { it.grado == 2 }
+        Archivos.guardar(Archivos.CAUSA, "¿Por qué cambió la velocidad?", if (f.isEmpty()) "Nada raro en ${v.size} de ${lugares.size} lugares" else f.joinToString(". ") { it.titulo }, v.flatMap { p -> listOf(lugares[p.lugar].nombre to "${p.titulo}. ${p.texto}") + p.datos }, empezo, System.currentTimeMillis(), Motor.estado.red, null, false, archivo)
     }
 
     // ---- los lugares ----

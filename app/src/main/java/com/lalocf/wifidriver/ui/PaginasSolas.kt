@@ -203,22 +203,23 @@ class DestinosPagina(c: Context, casa: Anfitrion, private val uid: Int, private 
 
 // ------------------------------------------------------------------ Apariencia
 class AparienciaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Apariencia", casa::cerrar) {
+    /** Una bolita con su nombre para los lectores de pantalla. */
+    private fun bola(n: String, col: Int, si: Boolean, borde: Int = 0, f: () -> Unit) = android.widget.FrameLayout(context).apply { contentDescription = n; isSelected = si; addView(View(context).apply { background = placa(col, dp(20).toFloat(), borde, dp(1)) }, android.widget.FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER)); if (si) addView(View(context).apply { background = placa(0, dp(24).toFloat(), Color.TEXTO, dp(2)) }, android.widget.FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER)); tocable(0, 24) { f() } }
+    private fun arcoiris(c0: Int, que: String, f: (Int) -> Unit) = context.fila { val m = View(context).apply { background = placa(c0, dp(14).toFloat()) }
+        addView(SeekBar(context).apply { max = 359; progress = Tema.matiz(c0).toInt(); splitTrack = false; contentDescription = que; thumbTintList = ColorStateList.valueOf(Color.TEXTO); progressDrawable = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, IntArray(13) { Tema.deMatiz(it * 30f) }).apply { cornerRadius = dp(6).toFloat(); setSize(-1, dp(12)) }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(s: SeekBar, v: Int, yo: Boolean) { m.background = placa(Tema.deMatiz(v.toFloat()), dp(14).toFloat()) }; override fun onStartTrackingTouch(s: SeekBar) {}; override fun onStopTrackingTouch(s: SeekBar) = f(Tema.deMatiz(s.progress.toFloat())) }) }, medidas(0, dp(48), 1f)); addView(m, medidas(dp(28), dp(28), izq = dp(6))) }
+    /** Un tema en chiquito: su fondo, una gráfica con sus dos colores y su nombre. */
+    private fun muestra(t: Tema.Completo, casa: Anfitrion, mio: Boolean) = context.columna { val f = Tema.tonos(t.fondo, t.color); val si = Tema.es(t); contentDescription = "Tema ${t.nombre}"; isSelected = si; setPadding(dp(12), dp(12), dp(12), dp(10)); addView(MuestraView(context, t, f), medidas(TODO, dp(54))); addView(context.texto(t.nombre, 14f, Color.TEXTO, si).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, medidas(TODO, JUSTO, arriba = dp(8)))
+        tocable(f[1], 18, if (si) t.color else f[3]) { Tema.poner(t); casa.repintar() }; if (mio) setOnLongClickListener { Hoja(context, "¿Quitar «${t.nombre}»?") { h -> addView(context.boton("Quitarlo", true) { h.dismiss(); Tema.mios = Tema.mios.filter { it.nombre != t.nombre }; casa.repintar() }, medidas(TODO, dp(50), arriba = dp(14))); addView(context.enlace("Mejor no") { h.dismiss() }, medidas(TODO, JUSTO)) }; true } }
+    private fun rejilla(v: List<Tema.Completo>, casa: Anfitrion, mios: Boolean) { val por = if (resources.configuration.screenWidthDp >= 600) 4 else 2; v.chunked(por).forEach { q -> cuerpo.addView(context.fila { q.forEachIndexed { i, t -> addView(muestra(t, casa, mios), medidas(0, JUSTO, 1f, izq = if (i == 0) 0 else dp(5), der = if (i == por - 1) 0 else dp(5))) }; repeat(por - q.size) { addView(View(context), medidas(0, 1, 1f, izq = dp(5), der = dp(5))) } }, medidas(TODO, JUSTO, abajo = dp(10))) } }
     init {
-        parrafo("El color cambia en toda la app y también en la luz del adaptador dibujado.", 4)
-        seccion("Color")
-        tarjeta { setPadding(dp(14), dp(16), dp(14), dp(16)); addView(c.fila { Tema.acentos.forEach { (n, col) -> val si = Tema.color == col
-            addView(android.widget.FrameLayout(c).apply { contentDescription = n; isSelected = si; addView(View(c).apply { background = placa(col, dp(20).toFloat()) }, android.widget.FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER)); if (si) addView(View(c).apply { background = placa(0, dp(24).toFloat(), Color.TEXTO, dp(2)) }, android.widget.FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER)); tocable(0, 24) { Tema.color = col; casa.repintar() } }, medidas(0, dp(48), 1f)) } })
-            addView(c.texto("A tu gusto", 14f, Color.SUAVE), medidas(TODO, JUSTO, arriba = dp(14), izq = dp(4)))
-            val muestra = View(c).apply { background = placa(Color.VERDE, dp(14).toFloat()) }
-            addView(c.fila {
-                addView(SeekBar(c).apply {
-                    max = 359; progress = Tema.matiz().toInt(); splitTrack = false; contentDescription = "Tono del color"; thumbTintList = ColorStateList.valueOf(Color.TEXTO)
-                    progressDrawable = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, IntArray(13) { Tema.deMatiz(it * 30f) }).apply { cornerRadius = dp(6).toFloat(); setSize(-1, dp(12)) }
-                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(s: SeekBar, v: Int, yo: Boolean) { muestra.background = placa(Tema.deMatiz(v.toFloat()), dp(14).toFloat()) }; override fun onStartTrackingTouch(s: SeekBar) {}; override fun onStopTrackingTouch(s: SeekBar) { Tema.color = Tema.deMatiz(s.progress.toFloat()); casa.repintar() } })
-                }, medidas(0, dp(48), 1f)); addView(muestra, medidas(dp(28), dp(28), izq = dp(6)))
-            })
-        }
-        seccion("Fondo"); tarjeta { addView(c.eleccion("Fondo de la app", "El negro puro apaga los pixeles en pantallas AMOLED y gasta menos batería.", listOf("Carbón", "Negro puro"), if (Tema.negro) 1 else 0) { Tema.negro = it == 1; casa.repintar() }) }
+        parrafo("Cambian toda la app, las gráficas y la luz del adaptador dibujado.", 4)
+        seccion("Temas"); rejilla(Tema.listos, casa, false)
+        val mios = Tema.mios; if (mios.isNotEmpty()) { seccion("Los tuyos"); rejilla(mios, casa, true); parrafo("Deja el dedo sobre uno para quitarlo.").textSize = 14f }
+        seccion("Color principal"); tarjeta { setPadding(dp(14), dp(16), dp(14), dp(12)); addView(c.fila { Tema.acentos.forEach { (n, col) -> addView(bola(n, col, Tema.color == col) { Tema.color = col; casa.repintar() }, medidas(0, dp(48), 1f)) } }); addView(arcoiris(Tema.color, "Tono del color") { Tema.color = it; casa.repintar() }, medidas(TODO, JUSTO, arriba = dp(8))) }
+        seccion("Color de la subida"); tarjeta { setPadding(dp(14), dp(14), dp(14), dp(12)); addView(c.fila { addView(bola("Subida automática", Tema.pareja(Tema.color, 0), Tema.otro == 0) { Tema.otro = 0; casa.repintar() }, medidas(dp(52), dp(48))); addView(arcoiris(PALETA[0], "Tono de la subida") { Tema.otro = it; casa.repintar() }, medidas(0, JUSTO, 1f, izq = dp(6))) }); addView(c.texto("La bolita escoge sola uno que combine.", 14f, Color.SUAVE), medidas(TODO, JUSTO, arriba = dp(4), izq = dp(4))) }
+        seccion("Fondo"); tarjeta { setPadding(dp(14), dp(14), dp(14), dp(12)); Tema.fondos.withIndex().chunked(4).forEach { q -> addView(c.fila { q.forEach { (i, f) -> val k = Tema.tonos(i); addView(c.columna { gravity = Gravity.CENTER_HORIZONTAL; addView(bola(f.nombre, k[1], Tema.fondo == i, k[3].let { if (i == 1) 0xFF3A403C.toInt() else it }) { Tema.fondo = i; casa.repintar() }, medidas(dp(52), dp(48))); addView(c.texto(f.nombre, 12f, if (Tema.fondo == i) Color.TEXTO else Color.SUAVE).apply { gravity = Gravity.CENTER; maxLines = 1; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, medidas(TODO, JUSTO, abajo = dp(8))) }, medidas(0, JUSTO, 1f)) } }) }; addView(c.texto("El negro puro apaga los pixeles en pantallas AMOLED y gasta menos pila.", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.12f) }, medidas(TODO, JUSTO, arriba = dp(4), izq = dp(4))) }
+        if ((Tema.listos + mios).none(Tema::es)) cuerpo.addView(c.boton("Guardar esta combinación", true) { Hoja(c, "¿Cómo le ponemos?", true) { h -> val n = c.campo("Mi tema"); addView(n, medidas(TODO, JUSTO, arriba = dp(12))); addView(c.boton("Guardar", true) { val s = n.text.toString().trim().take(20).ifEmpty { "Mi tema" }; Tema.mios = listOf(Tema.Completo(s, Tema.color, Tema.fondo, Tema.otro)) + Tema.mios.filter { it.nombre != s }; h.dismiss(); casa.repintar() }, medidas(TODO, dp(52), arriba = dp(14))) } }, medidas(TODO, dp(52), arriba = dp(16)))
         seccion("Movimiento y sonido"); tarjeta {
             addView(c.opcion(R.drawable.ic_antena, "Icono y entrada", "El icono de la app y la animación al abrirla") { casa.abrir(IconosPagina(c, casa)) })
             addView(c.interruptor("Animación al conectar", "Una onda sale del adaptador cuando entra a la red.", Mem.b("ondaConectar", true)) { Mem.pon("ondaConectar", it) })
@@ -231,6 +232,10 @@ class AparienciaPagina(c: Context, casa: Anfitrion) : Pagina(c, "Apariencia", ca
             addView(c.interruptor("Tu módem en el dibujo 3D", "Aparece junto al adaptador, con los datos viajando entre los dos.", Mem.b("modem3d", true)) { Mem.pon("modem3d", it) })
         }
     }
+}
+private class MuestraView(c: Context, private val t: Tema.Completo, private val f: IntArray) : View(c) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(cv: Canvas) { val r = dp(10).toFloat(); p.style = Paint.Style.FILL; p.color = f[0]; cv.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, p); val v = floatArrayOf(.35f, .55f, .42f, .8f, .62f, .95f, .7f); val a = (width - dp(20)) / v.size.toFloat(); v.forEachIndexed { i, x -> val h = (height - dp(16)) * x; p.color = if (i % 3 == 1) Tema.pareja(t.color, t.otro) else t.color; cv.drawRoundRect(dp(10) + i * a + a * .18f, height - dp(8) - h, dp(10) + (i + 1) * a - a * .18f, height - dp(8).toFloat(), dp(3).toFloat(), dp(3).toFloat(), p) } }
 }
 fun vibrarSuave(c: Context) { runCatching {
     val v = if (android.os.Build.VERSION.SDK_INT >= 31) c.getSystemService(android.os.VibratorManager::class.java).defaultVibrator else c.getSystemService(android.os.Vibrator::class.java)

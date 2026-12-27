@@ -71,8 +71,8 @@ object Cortes {
     /** El servicio lo llama tras cada revisión del internet. */
     @Synchronized fun reporte(bueno: Boolean) {
         acumular()
-        if (!bueno && !caido) { caido = true; eventos.addLast(longArrayOf(System.currentTimeMillis(), 0)); while (eventos.size > 60) eventos.removeFirst(); guardar() }
-        else if (bueno && caido) { caido = false; eventos.lastOrNull()?.let { it[1] = System.currentTimeMillis() }; guardar() }
+        if (!bueno && !caido) { caido = true; eventos.addLast(longArrayOf(System.currentTimeMillis(), 0)); while (eventos.size > 60) eventos.removeFirst(); guardar(); Avisos.internet(true, 0) }
+        else if (bueno && caido) { caido = false; val u = eventos.lastOrNull(); u?.let { it[1] = System.currentTimeMillis() }; guardar(); Avisos.internet(false, u?.let { it[1] - it[0] } ?: 0) }
     }
 
     private fun acumular() {

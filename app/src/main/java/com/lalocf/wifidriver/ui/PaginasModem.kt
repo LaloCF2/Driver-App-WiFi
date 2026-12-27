@@ -202,7 +202,8 @@ class QrPagina(c: Context, private val casa: Anfitrion, private val clave: Strin
     /** Con la pantalla a todo brillo la cámara lo lee a la primera. */
     private fun luz(x: Float) { (context as? android.app.Activity)?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = x } } }
 }
-class QrView(c: Context, private val m: Array<BooleanArray>) : View(c) {
+class QrView(c: Context, private var m: Array<BooleanArray>) : View(c) {
+    fun poner(x: Array<BooleanArray>) { m = x; invalidate() }
     private val p = Paint()
     init { background = placa(0xFFFFFFFF.toInt(), dp(24).toFloat()); setOnClickListener(null); isClickable = false }
     override fun onMeasure(w: Int, h: Int) { val a = minOf(MeasureSpec.getSize(w), dp(360)); setMeasuredDimension(MeasureSpec.getSize(w), a) }

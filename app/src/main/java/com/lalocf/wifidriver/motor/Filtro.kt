@@ -76,6 +76,8 @@ object Filtro {
     fun copiarReglas(de: String, a: String) { val e = p.edit(); p.all.keys.filter { it.startsWith("r2|$a|") }.forEach { e.remove(it) }; conRegla(de).forEach { (q, v) -> e.putInt(k(a, q), v) }; e.apply(); cambio() }
     fun quitarReglas(red: String) { val e = p.edit(); p.all.keys.filter { it.startsWith("r2|$red|") }.forEach { e.remove(it) }; e.apply(); cambio() }
     fun revisarServicio() = FiltroService.ajustar(app)
+    /** Cambió quién tiene freno sin que cambiaran las reglas guardadas. */
+    fun refrescar() { if (::app.isInitialized) cambio() }
     private fun cambio() { aplicar(); FiltroService.ajustar(app) }
     /** Hasta la 0.8.0 eran para todas las redes: se quedan en la primera a la que se conecte. */
     fun mudar(red: String) {
@@ -87,7 +89,7 @@ object Filtro {
     /** Las que hoy tienen freno o no salen, contando los horarios. */
     fun controladas(): Map<String, Int> {
         // De la regla de siempre y la del horario, manda la más estricta
-        val h = Horarios.activas(); val v = conRegla(); return (v.keys + h.keys).associateWith { q -> val a = v[q] ?: NORMAL; val b = h[q] ?: NORMAL; if (b > a and 15) b else a }.filterValues { it != NORMAL }
+        val h = Horarios.activas().toMutableMap(); Enfoque.controla().forEach { (q, m) -> h[q] = m }; val v = conRegla(); return (v.keys + h.keys).associateWith { q -> val a = v[q] ?: NORMAL; val b = h[q] ?: NORMAL; if (b > a and 15) b else a }.filterValues { it != NORMAL }
     }
 
     /** La persona puso un DNS privado fijo en Android: los nombres van cifrados y la lista no los ve. */

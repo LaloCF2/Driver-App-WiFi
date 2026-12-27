@@ -40,15 +40,16 @@ private val ES = Locale("es", "MX")
 // ------------------------------------------------------------------ Velocidad
 class VelocidadSeccion(c: Context, casa: Anfitrion) : Pagina(c, "Velocidad") {
     private val medidor = MedidorView(c); private val donde = c.texto("", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER }
-    private val boton: TextView; private val resultado = c.columna(); private val lista = c.columna(); private val elige = c.opcion(R.drawable.ic_mundo, "Servidor", "El más cercano") { elegir() }
-    private var prueba: PruebaVelocidad? = null; private var servidor: Servidor? = null; private var etapa = Etapa.LISTA
+    private val boton: TextView; private val resultado = c.columna(); private val lista = c.columna(); private val vivo = LineaView(c, 110, 0f, null, 2f) { "%.0f Mbps".format(it) }; private val serie = Serie(110); private val cajaVivo = c.columna { background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12)); visibility = GONE; addView(vivo, medidas(TODO, dp(96))) }; private val elige = c.opcion(R.drawable.ic_mundo, "Servidor", "El más cercano") { elegir() }
+    private var prueba: PruebaVelocidad? = null; private var servidor: Servidor? = null; private var etapa = Etapa.LISTA; private var gastado = 0L
 
     init {
         cuerpo.addView(medidor, medidas(TODO, dp(270))); cuerpo.addView(donde, medidas(TODO, JUSTO))
         boton = c.boton("Empezar prueba", true) { if (prueba == null) empezar() else { prueba?.cancelar(); boton().text = "Cancelando…" } }
         cuerpo.addView(boton, medidas(TODO, dp(54), arriba = dp(16)))
-        cuerpo.addView(resultado, medidas(TODO, JUSTO, arriba = dp(12)))
-        tarjeta(12) { addView(elige); addView(c.opcion(R.drawable.ic_ajustes, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa") { casa.abrir(AfinarPagina(c, casa)) }) }
+        cuerpo.addView(Segmentos(c, listOf("Completa", "Rápida"), Mem.n("pruebaRapida", 0)) { Mem.pon("pruebaRapida", it); Toast.makeText(c, if (it == 1) "Dura la mitad y gasta menos. Es un poco menos exacta" else "La más exacta. Con internet rápido gasta más datos", Toast.LENGTH_SHORT).show() }, medidas(TODO, JUSTO, arriba = dp(12)))
+        cuerpo.addView(cajaVivo, medidas(TODO, JUSTO, arriba = dp(12))); cuerpo.addView(resultado, medidas(TODO, JUSTO, arriba = dp(12)))
+        tarjeta(12) { addView(c.opcion(R.drawable.ic_lupa, "¿Por qué va lento?", "Encuentra al culpable en un minuto") { casa.abrir(LentoPagina(c, casa)) }); addView(c.opcion(R.drawable.ic_pulso, "Historial", "Tu velocidad por hora, día, semana y mes") { casa.abrir(HistorialPagina(c, casa)) }); addView(elige); addView(c.opcion(R.drawable.ic_ajustes, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa") { casa.abrir(AfinarPagina(c, casa)) }) }
         cuerpo.addView(lista, medidas(TODO, JUSTO)); pintarLista(); Resultado.guardados().firstOrNull()?.let { reposo() }
     }
     private fun boton() = boton
@@ -58,18 +59,18 @@ class VelocidadSeccion(c: Context, casa: Anfitrion) : Pagina(c, "Velocidad") {
 
     private fun empezar() {
         val red = Web.redActual(context); donde.text = "Se mide: $red"; if (red == "Sin conexión") { avisar("No hay internet para medir."); return }
-        resultado.vaciar(); boton.text = "Cancelar"; medidor.texto = null; keepScreenOn = true
+        resultado.vaciar(); boton.text = "Cancelar"; medidor.texto = null; keepScreenOn = true; serie.limpiar(); vivo.poner(); cajaVivo.visibility = VISIBLE
         prueba = PruebaVelocidad(servidor, red, { e, v, a -> post {
             if (prueba == null) return@post
             if (e != etapa) { etapa = e; medidor.poner(0f) }
             medidor.color = if (e == Etapa.SUBIDA) PALETA[0] else Color.VERDE; medidor.avance = a
             medidor.titulo = when (e) { Etapa.SERVIDOR -> "Buscando servidor"; Etapa.PING -> "Midiendo ping"; Etapa.BAJADA -> "Bajada"; Etapa.SUBIDA -> "Subida"; Etapa.LISTA -> "Terminado"; Etapa.FALLO -> "No se pudo" }
-            if (e == Etapa.BAJADA || e == Etapa.SUBIDA) medidor.poner(v) else medidor.invalidate()
+            if (e == Etapa.BAJADA || e == Etapa.SUBIDA) { medidor.poner(v); serie.mas(v); vivo.poner(LineaView.Trazo(serie.ultimos(110), medidor.color)) } else medidor.invalidate()
         } }, { r, falla -> post {
-            prueba = null; keepScreenOn = false; boton.text = "Empezar prueba"; etapa = Etapa.LISTA
+            gastado = prueba?.gastado ?: 0; prueba = null; keepScreenOn = false; cajaVivo.visibility = GONE; boton.text = "Empezar prueba"; etapa = Etapa.LISTA
             if (r != null) { medidor.titulo = "Bajada"; medidor.color = Color.VERDE; medidor.texto = mbps(r.bajada); medidor.poner(r.bajada); mostrar(r); pintarLista() }
             else { reposo(); if (falla.isNotEmpty()) avisar("No se pudo medir: $falla. Revisa que haya internet e inténtalo otra vez.") }
-        } }).also { it.empezar() }
+        } }, Mem.n("pruebaRapida", 0) == 1).also { it.empezar() }
     }
     private fun avisar(s: String) { resultado.vaciar(); resultado.addView(context.texto(s, 15f, Color.ROJO).apply { gravity = Gravity.CENTER }, medidas(TODO, JUSTO, arriba = dp(4))) }
 
@@ -87,8 +88,9 @@ class VelocidadSeccion(c: Context, casa: Anfitrion) : Pagina(c, "Velocidad") {
         resultado.addView(context.tarjeta {
             addView(context.renglon("Ping", mseg(r.ping), colorPing(r.ping))); addView(context.renglon("Variación del ping", mseg(r.variacion)))
             addView(context.renglon("Ping mientras descargas", mseg(r.conCarga), colorPing(r.conCarga)))
-            addView(context.renglon("Servidor", r.servidor)); if (r.proveedor.isNotEmpty()) addView(context.renglon("Tu internet", r.proveedor))
+            addView(context.renglon("Servidor", r.servidor)); if (r.proveedor.isNotEmpty()) addView(context.renglon("Tu internet", r.proveedor)); if (gastado > 0) addView(context.renglon("Gastó la prueba", tamano(gastado)))
         }, medidas(TODO, JUSTO, arriba = dp(10)))
+        comparar(r)?.let { (s, col) -> resultado.addView(context.texto(s, 16f, col, true).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(14), abajo = dp(4))) }
         fun alcanza(n: String, si: Boolean) = context.renglon(n, if (si) "Sí" else "Justo o no", if (si) Color.BIEN else Color.AMBAR)
         resultado.addView(context.tarjeta {
             addView(context.texto("Para qué te alcanza", 15f, Color.TEXTO, true).apply { setPadding(dp(18), dp(8), dp(18), dp(4)) })
@@ -97,6 +99,9 @@ class VelocidadSeccion(c: Context, casa: Anfitrion) : Pagina(c, "Velocidad") {
         if (sube > 60) resultado.addView(context.texto("El ping sube ${sube.toInt()} ms cuando se descarga algo. Para jugar, pausa descargas y actualizaciones" + (if (Ajustes.prioridad) "." else ", o prende «Juegos primero» en Ajustes."), 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(4), der = dp(4)))
         resultado.entrar()
     }
+    /** Contra lo que has medido antes en esa misma red. */
+    private fun comparar(r: Resultado): Pair<String, Int>? { val v = Resultado.guardados().filter { it.red == r.red && it.cuando < r.cuando }.map { it.bajada }.sorted(); if (v.size < 2) return null; val m = v[v.size / 2]; val p = ((r.bajada / m - 1) * 100).toInt()
+        return if (r.bajada > v.last()) "La mejor de tus ${v.size + 1} pruebas en esta red" to Color.BIEN else if (p > 12) "$p % más rápido que de costumbre" to Color.BIEN else if (p < -12) "${-p} % más lento que de costumbre" to Color.AMBAR else "Como de costumbre" to Color.TEXTO }
     private fun LinearLayout.texto2(s: String, t: Float, c: Int, n: Boolean = false) = context.texto(s, t, c, n).apply { maxLines = 1; fontFeatureSettings = "tnum" }
 
     private fun elegir() {
@@ -113,7 +118,7 @@ class VelocidadSeccion(c: Context, casa: Anfitrion) : Pagina(c, "Velocidad") {
         lista.addView(context.fila { addView(context.texto("Tus pruebas", 16f, Color.TEXTO, true), medidas(0, JUSTO, 1f, izq = dp(4))); addView(context.enlace("Borrar") { Resultado.guardar(emptyList()); pintarLista() }) }, medidas(TODO, JUSTO, arriba = dp(18)))
         val f = SimpleDateFormat("d MMM, h:mm a", ES)
         lista.addView(context.tarjeta { g.take(12).forEach { r -> addView(context.columna {
-            setPadding(dp(18), dp(10), dp(18), dp(10))
+            setPadding(dp(18), dp(10), dp(18), dp(10)); tocable(0, 14) { mostrar(r.also { gastado = 0 }); arriba() }
             addView(context.fila { addView(texto2("↓ ${mbps(r.bajada)}", 16f, Color.VERDE, true), medidas(0, JUSTO, 1f)); addView(texto2("↑ ${mbps(r.subida)}", 16f, PALETA[0], true), medidas(0, JUSTO, 1f)); addView(texto2("${r.ping.toInt()} ms", 16f, Color.TEXTO), medidas(JUSTO, JUSTO)) })
             addView(texto2("${f.format(Date(r.cuando))} · ${r.red}", 13f, Color.SUAVE), medidas(TODO, JUSTO, arriba = dp(2)))
         }) } })
@@ -231,7 +236,9 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
         cuerpo.isFocusableInTouchMode = true        // si no, el buscador agarra el foco y sale el teclado solo
         cuerpo.addView(hallado, medidas(TODO, JUSTO, arriba = dp(14))); cuerpo.addView(mano, medidas(TODO, JUSTO, arriba = dp(16), abajo = dp(14))); cuerpo.addView(dos, medidas(TODO, JUSTO))
         grupo(R.drawable.ic_pulso, "Mi conexión", "Cómo anda y qué le pasa",
+            u(R.drawable.ic_lupa, "¿Por qué va lento?", "Revisa todo el camino y te dice quién tiene la culpa", "lento tarda culpable velocidad causa") { LentoPagina(c, casa) },
             u(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", "diagnostico problema no sirve internet") { DiagnosticoPagina(c, casa) },
+            u(R.drawable.ic_velocidad, "Historial", "Velocidad, ping y señal por hora, día, semana y mes", "grafica historia antes") { HistorialPagina(c, casa) },
             u(R.drawable.ic_nota, "Calificación del día", "Del 0 al 10, y qué le bajó puntos", "nota puntos diario hoy") { NotaPagina(c, casa) },
             u(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", "latencia lag") { PingPagina(c, casa) },
             u(R.drawable.ic_lupa, "¿Por qué brinca el ping?", "Encuentra de dónde salen los brincos y los empareja", "lag picos saltos parejo inestable") { BrincosPagina(c, casa) },
@@ -247,6 +254,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_antena, "Frío o caliente", "Camina y vibra más mientras más cerca estés", "buscar encontrar modem perdido vibrar") { RastreoPagina(c, "tu internet", casa) { if (Motor.estado.fase == Fase.EN_LINEA) { Motor.medir(); Motor.estado.senal } else Enlaces.leer(c).senal } },
             u(R.drawable.ic_senal, "Señal en vivo", "Mueve el adaptador y ve dónde agarra mejor", "dbm antena") { SenalPagina(c, casa) },
             u(R.drawable.ic_mapa, "Mapa de señal", "Marca cada cuarto y ve dónde llega mejor", "casa plano cuartos") { MapaPagina(c, casa) },
+            u(R.drawable.ic_antena, "Hasta dónde llega", "Camina alejándote y mide el alcance en metros", "alcance distancia lejos rango") { AlcancePagina(c, casa) },
             u(R.drawable.ic_antes, "Antes y después", "Mide, mueve el adaptador y ve si ganaste", "comparar mover lugar") { AntesPagina(c, casa) },
             u(R.drawable.ic_antena, "¿Hay metal estorbando?", "Refrigeradores, tubos y bocinas tapan la señal", "iman magnetometro brujula campo") { MetalPagina(c, casa) })
         grupo(R.drawable.ic_cohete, "Más velocidad", "Afinar, sumar internet y descargas",
@@ -269,6 +277,8 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_camara, "Entrar con QR", "Apunta la cámara y el adaptador se conecta", "escanear codigo contrasena leer") { LectorQrPagina(c, casa) },
             u(R.drawable.ic_qr, "QR de tu red", "Para conectar a alguien sin dictar la clave", "contrasena compartir codigo clave wifi") { QrPagina(c, casa) },
             u(R.drawable.ic_dos, "Mi otro aparato", "Teléfono y tablet iguales, y uno maneja al otro", "sincronizar tablet s24 control remoto pareja") { ParejaPagina(c, casa) },
+            u(R.drawable.ic_qr, "Pasar mi configuración", "A tu otro aparato con la cámara, sin internet", "qr codigo ajustes tablet copiar") { PasarPagina(c, casa) },
+            u(R.drawable.ic_casa, "De visita", "Casas de otros: sus ajustes se ponen y se quitan solos", "visita casa ajena amigo familia") { VisitasPagina(c, casa) },
             u(R.drawable.ic_puerta, "Entrar a una red pública", "Plazas, hoteles y cafés que piden aceptar", "portal cautivo iniciar sesion hotel plaza") { PortalPagina(c, casa) },
             u(R.drawable.ic_llave, "Redes guardadas", "Contraseñas y copia para otro equipo", "contrasena clave respaldo") { ContrasenasPagina(c, casa) })
         grupo(R.drawable.ic_escudo, "Seguridad", "Colados, red falsa y anuncios",
@@ -277,6 +287,8 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_escudo, "Bloqueo de anuncios", "Cuántos lleva, qué bloqueó y qué dejar pasar", "publicidad rastreadores apuestas adultos virus lista") { AnunciosPagina(c, casa) },
             u(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", "prender computadora wol") { DespertarPagina(c, casa) })
         grupo(R.drawable.ic_embudo, "Apps y automático", "Quién gasta, límites, reglas y horarios",
+            u(R.drawable.ic_luna, "Concentración", "Deja sin internet a lo que te distrae, por un rato", "enfoque estudiar trabajar distraer bloquear pomodoro") { EnfoquePagina(c, casa) },
+            u(R.drawable.ic_campana, "Avisos", "Qué te aviso y a qué horas me callo", "notificacion alerta caida regreso silencio") { AvisosPagina(c, casa) },
             u(R.drawable.ic_embudo, "Tráfico por app", "Frénalas o córtalas; cada internet guarda lo suyo", "gasta bloquear app limite") { TraficoPagina(c, casa) },
             u(R.drawable.ic_consumo, "Datos usados", "Cuánto ha pasado por el adaptador cada día", "consumo gasto mb") { ConsumoPagina(c, casa) },
             u(R.drawable.ic_apps, "Apps que no usan el adaptador", "Las que salen por el internet del teléfono", "excluir fuera vpn") { AppsPagina(c, casa) },
@@ -290,14 +302,16 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
         grupo(R.drawable.ic_mundo, "Para ver", "El mundo, tu día en 3D, tablero y colores",
             u(R.drawable.ic_mundo, "Tus datos por el mundo", "Un globo 3D con rayos a cada país", "globo paises mapa servidores donde") { MundoPagina(c, casa) },
             u(R.drawable.ic_ciudad, "Tu día en 3D", "Una ciudad donde cada edificio es una hora", "ciudad horas edificios uso") { CiudadPagina(c, casa) },
-            u(R.drawable.ic_tablero, "Tablero", "Velocidad y ping en grande, para la tablet", "pantalla completa monitor dex") { TableroPagina(c, casa) },
+            u(R.drawable.ic_tablero, "Tablero", "Todo en grande, y graba tus descargas en un archivo", "pantalla completa monitor dex grabar sesion") { TableroPagina(c, casa) },
             u(R.drawable.ic_reloj, "Reposo", "Reloj, adaptador en 3D y velocidad", "protector pantalla tablet descanso") { ReposoPagina(c, casa) },
             u(R.drawable.ic_semana, "Tu semana", "Una tarjeta para presumir", "resumen imagen") { SemanaPagina(c, casa) },
             u(R.drawable.ic_cohete, "Récords", "Lo más rápido, el mejor ping y la racha sin cortes", "mejor marca maximo historia") { RecordsPagina(c, casa) },
             u(R.drawable.ic_casa, "Acomodar el inicio", "Qué tarjetas salen, en qué orden y tus fijas", "ordenar quitar fijar tarjetas personalizar") { InicioPagina(c, casa) },
             u(R.drawable.ic_paleta, "Icono y entrada", "Cambia el icono de la app y su animación", "icono logo animacion abrir") { IconosPagina(c, casa) },
             u(R.drawable.ic_paleta, "Apariencia", "Colores, fondo, animación y sonidos", "tema negro color vibrar sonido") { AparienciaPagina(c, casa) })
-        grupo(R.drawable.ic_registro, "Cuidar la app", "Copias, pila, ajustes de antes y reportes",
+        grupo(R.drawable.ic_registro, "Cuidar la app", "Archivos, copias, pila y ajustes de antes",
+            u(R.drawable.ic_diario, "Mis investigaciones", "Todo lo que has medido y grabado, en archivos", "grabaciones guardado historial copia zip excel csv") { ArchivosPagina(c, casa) },
+            u(R.drawable.ic_info, "Glosario", "Qué quiere decir cada palabra rara", "diccionario significado terminos ayuda dbm ping") { GlosarioPagina(c, casa) },
             u(R.drawable.ic_luna, "Que Samsung no la duerma", "Revisa la pila y quita lo que la cierra", "bateria optimizacion suspender segundo plano cierra") { EnergiaPagina(c, casa) },
             u(R.drawable.ic_antes, "Punto de regreso", "Vuelve a los ajustes de cuando todo iba bien", "restaurar deshacer ajustes guardar") { RegresoPagina(c, casa) },
             u(R.drawable.ic_copiar, "Copia completa", "Contraseñas, mapas, reglas, historial y colores", "respaldo guardar exportar cambiar telefono") { CopiaPagina(c, casa) },
@@ -321,7 +335,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
         if (r.isEmpty()) hallado.addView(context.texto("No hay ninguna herramienta con «${t.trim()}». Prueba con otra palabra.", 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }, medidas(TODO, JUSTO, izq = dp(4)))
         else hallado.addView(context.tarjeta { r.forEach { x -> addView(context.opcion(x.icono, x.titulo, x.nota) { context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0); usa(x) }) } })
     }
-    private companion object { val DE_INICIO = listOf("Revisar mi conexión", "Radar", "Repetidor", "Calificación del día") }
+    private companion object { val DE_INICIO = listOf("¿Por qué va lento?", "Tablero", "Radar", "Repetidor") }
 }
 
 // ------------------------------------------------------------------ Ajustes
@@ -376,10 +390,10 @@ class AjustesSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "Ajust
         }
         }; dos.grupo { seccion("App")
         tarjeta {
-            addView(c.opcion(R.drawable.ic_paleta, "Apariencia", Tema.acentos.firstOrNull { it.second == Tema.color }?.first ?: "Color a tu gusto") { casa.abrir(AparienciaPagina(c, casa)) })
+            addView(c.opcion(R.drawable.ic_paleta, "Apariencia", (Tema.mios + Tema.listos).firstOrNull(Tema::es)?.let { "Tema ${it.nombre}" } ?: "Colores a tu gusto") { casa.abrir(AparienciaPagina(c, casa)) })
             addView(c.opcion(R.drawable.ic_casa, "Acomodar el inicio", "Qué tarjetas salen y en qué orden") { casa.abrir(InicioPagina(c, casa)) }); addView(c.opcion(R.drawable.ic_antes, "Punto de regreso", Regreso.fotos().size.let { if (it == 0) "Guarda cómo está todo ahora" else if (it == 1) "1 guardado" else "$it guardados" }) { casa.abrir(RegresoPagina(c, casa)) })
             addView(c.opcion(R.drawable.ic_copiar, "Copia completa", "Todo lo tuyo en un archivo") { casa.abrir(CopiaPagina(c, casa)) }); addView(c.opcion(R.drawable.ic_diario, "Lo que hace sola", listOfNotNull(if (Medico.activo) "Se arregla" else null, if (Calor.cuidar) "Cuida el calor" else null).joinToString(" · ").ifEmpty { "Apagado" }) { casa.abrir(DiarioPagina(c, casa)) })
-            addView(c.interruptor("Avisarme de equipos nuevos", "Mientras usas el adaptador, te aviso si se conecta un aparato que no había visto.", Ajustes.avisarEquipos) { Ajustes.avisarEquipos = it })
+            addView(c.opcion(R.drawable.ic_campana, "Avisos", if (Avisos.silencio) "Con horas de silencio" else "Qué te aviso y cuándo me callo") { casa.abrir(AvisosPagina(c, casa)) }); addView(c.opcion(R.drawable.ic_diario, "Mis investigaciones", "Todo lo medido y grabado, en archivos") { casa.abrir(ArchivosPagina(c, casa)) })
             addView(c.interruptor("Velocidad en la notificación", "Muestra cuánto baja y sube en este momento.", Ajustes.velocidadEnAviso) { Ajustes.velocidadEnAviso = it })
         }
         }

@@ -33,7 +33,7 @@ class FiltroService : VpnService() {
     /** Las apps que pasan por aquí completas porque en esta red tienen freno o no salen. Vacío: solo se atienden los nombres. */
     @Volatile private var apps: Set<String> = emptySet()
     private val mano = Handler(Looper.getMainLooper()); private val ex = Executors.newFixedThreadPool(8) { Thread(it, "dns").apply { isDaemon = true } }
-    private val latido = object : Runnable { override fun run() { Filtro.latido(); Horarios.revisar(); mano.postDelayed(this, 10_000) } }
+    private val latido = object : Runnable { override fun run() { Filtro.latido(); Horarios.revisar(); Enfoque.revisar(); mano.postDelayed(this, 10_000) } }
 
     override fun onCreate() { super.onCreate(); actual = this; Ajustes.iniciar(this); Filtro.iniciar(this) }
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {

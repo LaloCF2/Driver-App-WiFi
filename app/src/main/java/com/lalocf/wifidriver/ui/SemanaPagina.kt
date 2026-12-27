@@ -45,7 +45,7 @@ class SemanaView(c: Context, private val s: Semana) : View(c) {
     private fun fase(t: Float, de: Float, a: Float): Float { val x = ((t - de) / (a - de)).coerceIn(0f, 1f); return 1 - (1 - x) * (1 - x) * (1 - x) }
     private fun letra(cv: Canvas, s: String, x: Float, y: Float, tam: Float, col: Int, fuerte: Boolean, a: Float = 1f, centro: Paint.Align = Paint.Align.LEFT) { p.shader = null; p.style = Paint.Style.FILL; p.typeface = if (fuerte) medio else normal; p.textSize = tam; p.textAlign = centro; p.color = col; p.alpha = (a * 255).toInt(); cv.drawText(s, x, y, p); p.alpha = 255 }
     private fun tarjeta(cv: Canvas, t: Float) {
-        val ac = Color.VERDE; cv.drawColor(if (Tema.negro) 0xFF050605.toInt() else 0xFF101412.toInt())
+        val ac = Color.VERDE; cv.drawColor(if (Tema.fondo == 0) 0xFF101412.toInt() else if (Tema.negro) 0xFF050605.toInt() else Color.FONDO)
         p.style = Paint.Style.FILL; p.shader = RadialGradient(860f, 210f, 760f, intArrayOf(ac and 0xFFFFFF or (0x4A shl 24), ac and 0xFFFFFF), null, Shader.TileMode.CLAMP); cv.drawRect(0f, 0f, 1080f, 1350f, p); p.shader = null
         antena(cv, fase(t, 0f, .5f))
         val a = fase(t, 0f, .3f); letra(cv, "Mi semana", 80f, 150f + 30 * (1 - a), 64f, Color.TEXTO, true, a); letra(cv, s.fechas, 80f, 206f + 30 * (1 - a), 36f, Color.SUAVE, false, a)

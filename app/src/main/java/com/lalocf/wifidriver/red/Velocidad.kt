@@ -72,8 +72,11 @@ object Servidores {
 enum class Etapa { SERVIDOR, PING, BAJADA, SUBIDA, LISTA, FALLO }
 
 /** Mide como las páginas de velocidad: varias descargas a la vez, descartando el arranque. */
-class PruebaVelocidad(private val fijo: Servidor?, private val red: String, private val aviso: (Etapa, Float, Float) -> Unit, private val fin: (Resultado?, String) -> Unit) {
+class PruebaVelocidad(private val fijo: Servidor?, private val red: String, private val aviso: (Etapa, Float, Float) -> Unit, private val fin: (Resultado?, String) -> Unit, private val rapida: Boolean = false) {
     @Volatile private var sigue = true
+    private val trazo = LinkedHashMap<Etapa, ArrayList<Float>>(); private val gasto = AtomicLong(); private val desde = System.currentTimeMillis()
+    /** Lo que gastó la prueba, en bytes. */
+    val gastado get() = gasto.get()
     fun cancelar() { sigue = false }
 
     fun empezar() = thread(name = "velocidad") {
@@ -82,16 +85,25 @@ class PruebaVelocidad(private val fijo: Servidor?, private val red: String, priv
             val s = fijo ?: Servidores.cercanos().firstOrNull() ?: throw java.io.IOException("ningún servidor contestó")
             aviso(Etapa.PING, 0f, 0f)
             val prov = runCatching { proveedor(s) }.getOrDefault("")
-            val v = pings(s, 20); if (v.isEmpty()) throw java.io.IOException("el servidor no contestó")
+            val v = pings(s, if (rapida) 10 else 20); if (v.isEmpty()) throw java.io.IOException("el servidor no contestó")
             val ping = v.sorted()[v.size / 2]; val vari = v.zipWithNext { a, b -> abs(a - b) }.average().toFloat().let { if (it.isNaN()) 0f else it }
             val carga = java.util.Collections.synchronizedList(mutableListOf<Float>())
-            val baja = medir(Etapa.BAJADA, 6, s, carga); val sube = if (sigue) medir(Etapa.SUBIDA, 4, s, carga) else 0f
+            val baja = medir(Etapa.BAJADA, 6, s, carga, if (rapida) 6_000 else 11_000); val sube = if (sigue) medir(Etapa.SUBIDA, 4, s, carga, if (rapida) 5_000 else 11_000) else 0f
             if (!sigue) { fin(null, ""); return@thread }
             if (baja <= 0f) throw java.io.IOException("no llegaron datos")
             val con = synchronized(carga) { if (carga.isEmpty()) ping else carga.sorted()[carga.size / 2] }
             val r = Resultado(System.currentTimeMillis(), baja, sube, ping, vari, con, s.nombre, red, prov)
-            Resultado.guardar(listOf(r) + Resultado.guardados()); com.lalocf.wifidriver.motor.Caja.olvidarPrueba(); aviso(Etapa.LISTA, sube, 1f); fin(r, "")
+            Resultado.guardar(listOf(r) + Resultado.guardados()); com.lalocf.wifidriver.motor.Caja.olvidarPrueba(); com.lalocf.wifidriver.motor.Visitas.prueba(r); runCatching { archivar(r) }; aviso(Etapa.LISTA, sube, 1f); fin(r, "")
         } catch (e: Exception) { Motor.anotar("prueba de velocidad: $e"); aviso(Etapa.FALLO, 0f, 0f); fin(null, if (sigue) e.message ?: "falló la conexión" else "") }
+    }
+
+    /** La prueba completa, con lo que dio cada momento, queda en un archivo. */
+    private fun archivar(r: Resultado) {
+        val b = trazo[Etapa.BAJADA].orEmpty(); val s = trazo[Etapa.SUBIDA].orEmpty(); val hueco = { n: Int -> List(n) { Float.NaN } }
+        val u = com.lalocf.wifidriver.motor.Curva(.2f, listOf("bajada_mbps", "subida_mbps"), listOf((b + hueco(s.size)).toFloatArray(), (hueco(b.size) + s).toFloatArray())); fun n(x: Float) = com.lalocf.wifidriver.ui.mbps(x) + " Mbps"
+        fun m(x: Float) = com.lalocf.wifidriver.ui.mseg(x)
+        com.lalocf.wifidriver.motor.Archivos.guardar(com.lalocf.wifidriver.motor.Archivos.VELOCIDAD, "Prueba en ${r.red.substringAfter("Adaptador · ")}", "↓ ${n(r.bajada)}  ↑ ${n(r.subida)}  ping ${m(r.ping)}",
+            listOf("Bajada" to n(r.bajada), "Subida" to n(r.subida), "Ping" to m(r.ping), "Variación del ping" to m(r.variacion), "Ping mientras descargas" to m(r.conCarga), "Servidor" to r.servidor, "Tu internet" to r.proveedor, "Se midió por" to r.red, "Tipo" to if (rapida) "Rápida" else "Completa", "Gastó" to com.lalocf.wifidriver.ui.tamano(gastado)).filter { it.second.isNotEmpty() }, desde, System.currentTimeMillis(), r.red.substringAfter("Adaptador · "), u)
     }
 
     /** Solo lo necesario para comparar: bajada, subida y ping con carga. Null si no llegó nada. */
@@ -128,15 +140,15 @@ class PruebaVelocidad(private val fijo: Servidor?, private val red: String, priv
         val otro = thread(name = "pingcarga") { Thread.sleep(2500); while (vivo.get() && sigue) { carga += pings(s, 1); Thread.sleep(250) } }
         // Al subir, lo que la app ya escribió puede seguir esperando en el teléfono: cuenta lo que de verdad salió
         fun cuenta(): Long = if (e == Etapa.SUBIDA) TrafficStats.getUidTxBytes(uid).let { if (it > 0) it else propios.get() } else propios.get()
-        val t0 = SystemClock.elapsedRealtime(); var ta = t0; var ba = cuenta(); var tb = 0L; var b0 = 0L; var suave = 0f; val tramos = ArrayList<Float>()
+        val t0 = SystemClock.elapsedRealtime(); var ta = t0; var ba = cuenta(); val inicio = ba; var tb = 0L; var b0 = 0L; var suave = 0f; val tramos = ArrayList<Float>()
         while (sigue && SystemClock.elapsedRealtime() < fin) {
             Thread.sleep(200); val t = SystemClock.elapsedRealtime(); val b = cuenta()
-            val x = (b - ba) * 8f / 1000f / (t - ta).coerceAtLeast(1); ta = t; ba = b; suave = if (suave == 0f) x else suave * .7f + x * .3f
+            val x = (b - ba) * 8f / 1000f / (t - ta).coerceAtLeast(1); trazo.getOrPut(e) { ArrayList() } += x; ta = t; ba = b; suave = if (suave == 0f) x else suave * .7f + x * .3f
             if (tb > 0) tramos += x; if (tb == 0L && t - t0 > 2500) { tb = t; b0 = b }
             aviso(e, if (tb > 0 && t > tb + 1500) (b - b0) * 8f / 1000f / (t - tb) * .5f + suave * .5f else suave, (t - t0) / dura.toFloat())
         }
         vivo.set(false); val r = if (tramos.size >= 12) Medir.parejo(tramos) else if (tb == 0L || ta <= tb) suave else (ba - b0) * 8f / 1000f / (ta - tb)
-        h.forEach { it.join(1500) }; otro.join(1500); return r
+        gasto.addAndGet(ba - inicio); h.forEach { it.join(1500) }; otro.join(1500); return r
     }
 
     private fun proveedor(s: Servidor): String {

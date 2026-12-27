@@ -52,6 +52,8 @@ class BrincosPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Por 
         otro.join(1500); if (viva !== yo) error("parada"); if (a.size < 15) error("se perdió la conexión"); return Brincos.Tramo(synchronized(m) { m.toList() }, a, carga)
     }
     private fun listo(q: Brincos.Resultado) {
+        fun d(a: Ping, k: Int) = "${mseg(a.mediana)}, el peor ${mseg(a.malo)}, $k ${if (k == 1) "brinco" else "brincos"}"
+        Archivos.guardar(Archivos.PING, "¿Por qué brinca el ping?", q.causa?.let { "${it.titulo}. ${it.hacer}" } ?: "Va parejo: en ese rato casi no hubo brincos.", listOf("Como estaba" to d(q.sin, q.brincosSin.size), "Con ping parejo" to d(q.con, q.brincosCon.size), "Hasta tu módem" to "${mseg(q.modem.mediana)}, el peor ${mseg(q.modem.malo)}") + q.brincosSin.groupBy { it.causa }.map { (k, v) -> k.titulo to "${v.size} de ${q.brincosSin.size} brincos" }, System.currentTimeMillis() - 93_000, System.currentTimeMillis(), Motor.estado.red, Curva(1f, listOf("ping_ms", "ping_modem_ms"), listOf(si.ultimos(90), sm.ultimos(90))))
         titulo.text = q.causa?.titulo ?: "Va parejo"; sub.text = q.causa?.hacer ?: "En este rato casi no hubo brincos. Si vuelven, corre la prueba en ese momento."; sub.setTextColor(if (q.causa == null) Color.BIEN else Color.SUAVE)
         r.vaciar(); r.addView(context.tarjeta {
             fun f(n: String, a: Ping, k: Int) { addView(context.renglon(n, "${mseg(a.mediana)}  ·  peor ${mseg(a.malo)}  ·  $k ${if (k == 1) "brinco" else "brincos"}")) }

@@ -55,6 +55,11 @@ object Respaldo {
     val uriTodo: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/copia-completa.wifidriver")
     fun semana(c: Context) = File(c.cacheDir, "mi-semana.png")
     val uriSemana: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/mi-semana.png")
+    fun zip(c: Context) = File(c.cacheDir, "investigaciones-wifi-driver.zip")
+    val uriZip: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/investigaciones-wifi-driver.zip")
+    fun investigacion(c: Context, csv: Boolean) = File(c.cacheDir, if (csv) "investigacion.csv" else "investigacion.txt")
+    val uriCsv: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/investigacion.csv")
+    val uriTexto: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/investigacion.txt")
     fun reporte(c: Context) = File(c.cacheDir, "reporte-de-internet.pdf")
     val uriReporte: Uri = Uri.parse("content://com.lalocf.wifidriver.copia/reporte-de-internet.pdf")
 }
@@ -62,8 +67,8 @@ object Respaldo {
 /** Deja que la hoja de compartir de Android lea la copia, la tarjeta de la semana o el reporte, y nada más. */
 class CopiaProvider : ContentProvider() {
     override fun onCreate() = true
-    private fun cual(u: Uri): File? = when (u) { Respaldo.uri -> Respaldo.archivo(context!!); Respaldo.uriTodo -> Respaldo.todo(context!!); Respaldo.uriSemana -> Respaldo.semana(context!!); Respaldo.uriReporte -> Respaldo.reporte(context!!); else -> null }
-    override fun getType(u: Uri) = if (u == Respaldo.uriSemana) "image/png" else if (u == Respaldo.uriReporte) "application/pdf" else "application/octet-stream"
+    private fun cual(u: Uri): File? = when (u) { Respaldo.uri -> Respaldo.archivo(context!!); Respaldo.uriTodo -> Respaldo.todo(context!!); Respaldo.uriSemana -> Respaldo.semana(context!!); Respaldo.uriReporte -> Respaldo.reporte(context!!); Respaldo.uriZip -> Respaldo.zip(context!!); Respaldo.uriCsv -> Respaldo.investigacion(context!!, true); Respaldo.uriTexto -> Respaldo.investigacion(context!!, false); else -> null }
+    override fun getType(u: Uri) = if (u == Respaldo.uriZip) "application/zip" else if (u == Respaldo.uriCsv) "text/csv" else if (u == Respaldo.uriTexto) "text/plain" else if (u == Respaldo.uriSemana) "image/png" else if (u == Respaldo.uriReporte) "application/pdf" else "application/octet-stream"
     override fun query(u: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?) = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { cual(u)?.let { addRow(arrayOf<Any>(it.name, it.length())) } }
     override fun openFile(u: Uri, modo: String): ParcelFileDescriptor { val f = cual(u); if (f == null || modo != "r") throw java.io.FileNotFoundException(); return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY) }
     override fun insert(u: Uri, v: ContentValues?) = null

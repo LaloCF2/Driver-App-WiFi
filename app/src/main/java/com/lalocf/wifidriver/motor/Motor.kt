@@ -257,6 +257,12 @@ object Motor {
     fun topes(s: String) = nativeShareCaps(s.toByteArray())
     /** Ping parejo: cada [ms] sin tráfico va un paquete chiquito. 0: no. */
     fun latido(ms: Int) = nativeBeat(ms)
+    /** A quién del repetidor se atiende primero y cuánto se reparten los demás mientras. Vacío: a nadie. */
+    fun primero(mac: String, kbps: Int) = nativeSharePriority(if (mac.length != 17) null else mac.split(':').map { it.toInt(16).toByte() }.toByteArray(), kbps)
+    /** Si ahora mismo los demás están cediendo. */
+    fun ceden() = nativeShareYields()
+    private external fun nativeSharePriority(mac: ByteArray?, kbps: Int)
+    private external fun nativeShareYields(): Boolean
     fun dejarDeRepartir() = nativeShareEnd()
     fun sacar(mac: String) = nativeShareKick(mac.split(':').map { it.toInt(16).toByte() }.toByteArray())
     fun vetados(macs: String) = nativeShareBlock(macs.toByteArray())

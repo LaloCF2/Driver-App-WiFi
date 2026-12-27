@@ -147,7 +147,7 @@ class CompararPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Por
         if (!fin) return
         val otro = orden.getOrNull(1); val parejo = otro != null && nota(otro.second) - nota(gana.second) < 6
         val t = when { otro == null -> "Solo tienes una conexión para medir. Prende también el Wi-Fi o los datos del teléfono y repite."; parejo -> "Van casi igual. Usa la que no gaste tus datos."; else -> "Juega por: ${gana.first.nombre}." }
-        l.addView(context.texto(t, 17f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; entrar() }, medidas(TODO, JUSTO, arriba = dp(16)))
+        Archivos.guardar(Archivos.OTRO, "¿Por dónde juego mejor?", t, r.map { (x, p) -> x.nombre to "${mseg(p.mediana)}, varía ${mseg(p.variacion)}, se pierde ${"%.0f".format(p.perdidos)} %" } + (juego?.let { listOf("Juego" to it.second.nombre) } ?: emptyList())); l.addView(context.texto(t, 17f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; entrar() }, medidas(TODO, JUSTO, arriba = dp(16)))
         val j = juego ?: return; val k = j.first.packageName; val quiereFuera = gana.first.red != null
         if (otro == null || parejo || Motor.estado.fase != Fase.EN_LINEA || (k in Ajustes.fuera) == quiereFuera) return
         l.addView(context.boton(if (quiereFuera) "Usar el internet del teléfono para ${j.second.nombre}" else "Usar el adaptador para ${j.second.nombre}", true) {

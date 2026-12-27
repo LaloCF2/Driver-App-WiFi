@@ -246,6 +246,8 @@ JNIEXPORT jstring F(nativeShareList)(JNIEnv *e, jobject self) { (void)self; char
 JNIEXPORT jint F(nativeShareState)(JNIEnv *e, jobject self) { (void)e; (void)self; return viva ? drv_ap_como() : 0; }
 JNIEXPORT void F(nativeShareWay)(JNIEnv *e, jobject self, jint sale, jint dns) { (void)e; (void)self; por = sale; dns_ajeno = (uint32_t)dns; }
 JNIEXPORT void F(nativeShareCaps)(JNIEnv *e, jobject self, jbyteArray a) { (void)self; size_t n; char *b = text(e, a, &n); if (b) ap_topes(b); free(b); }
+JNIEXPORT void F(nativeSharePriority)(JNIEnv *e, jobject self, jbyteArray mac, jint kbps) { (void)self; uint8_t m[6]; bool hay = mac && (*e)->GetArrayLength(e, mac) == 6; if (hay) (*e)->GetByteArrayRegion(e, mac, 0, 6, (jbyte *)m); ap_prioridad(hay ? m : NULL, kbps); }
+JNIEXPORT jboolean F(nativeShareYields)(JNIEnv *e, jobject self) { (void)e; (void)self; return ap_cediendo(); }
 JNIEXPORT void F(nativeBeat)(JNIEnv *e, jobject self, jint cada) { (void)e; (void)self; drv_latido(cada); }
 JNIEXPORT void F(nativeDns)(JNIEnv *e, jobject self, jint ip) { (void)e; (void)self; suma_dns((uint32_t)ip); }
 JNIEXPORT void F(nativeBackup)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; suma_respaldo(on); }

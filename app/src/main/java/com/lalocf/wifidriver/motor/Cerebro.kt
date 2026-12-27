@@ -86,7 +86,7 @@ object Juego {
     /** Cada segundo, en el hilo principal. */
     fun segundo() {
         val quiere = (auto && Perfil.actual != Perfil.DESCARGAR) || Perfil.actual == Perfil.JUGAR
-        if (Motor.estado.fase != Fase.EN_LINEA || !quiere || uids.isEmpty()) { if (jugando != null) termino(); if (puesto) poner(false); return }
+        if (Motor.estado.fase != Fase.EN_LINEA || !quiere || uids.isEmpty()) { if (jugando != null) termino(); if (puesto) poner(false); cede(); return }
         val t = SystemClock.elapsedRealtime(); val g = Motor.gastos().filter { it.uid in uids }.maxByOrNull { it.juegoPs * 1000L + it.porSegundo }
         val activo = g != null && (g.juegoPs >= 8 || (Perfil.actual == Perfil.JUGAR && g.porSegundo > 2_000))
         seguidos = if (activo) seguidos + 1 else 0; if (activo) visto = t
@@ -98,7 +98,11 @@ object Juego {
             if (t - visto > 15_000) termino()
         }
         if (Perfil.actual == Perfil.JUGAR && !puesto) poner(true) else if (Perfil.actual != Perfil.JUGAR && jugando == null && puesto) poner(false)
+        cede()
     }
+    /** Si un aparato del repetidor va primero, este teléfono también le deja lugar. */
+    private var cedio = false
+    private fun cede() { if (puesto) { cedio = false; return }; val si = Prioridad.cediendo; if (si != cedio) { cedio = si; Motor.juego(IntArray(0), if (si) Prioridad.tope() else 0) } }
     private fun termino() { val min = (SystemClock.elapsedRealtime() - desde) / 60_000; Diario.anotar(Diario.JUEGO, if (min > 0) "Terminaste de jugar, fueron $min min." else "Terminaste de jugar."); jugando = null; seguidos = 0; if (Perfil.actual != Perfil.JUGAR) poner(false); DriverService.actual?.refrescarAviso(); Motor.avisar() }
     /** El último servidor con el que habló ese juego. */
     fun servidor(paquete: String) = Mem.s("srv_$paquete")
@@ -154,7 +158,7 @@ object Calor {
         grados = Motor.informacion()["temperatura"]?.toIntOrNull() ?: 0; if (!cuidar || grados == 0) return
         val antes = db; val n = when { grados >= 90 -> 6; grados >= 80 -> maxOf(3, if (grados >= 86) db else 0); grados < 72 -> 0; else -> db }
         if (n == antes) return
-        poner(n); Diario.anotar(Diario.CALOR, if (n > antes) "El adaptador llegó a $grados °C: le bajé la potencia para que no se trabe." else if (n == 0) "Ya se enfrió ($grados °C): potencia normal otra vez." else "Va bajando ($grados °C).")
+        poner(n); Diario.anotar(Diario.CALOR, if (n > antes) "El adaptador llegó a $grados °C: le bajé la potencia para que no se trabe." else if (n == 0) "Ya se enfrió ($grados °C): potencia normal otra vez." else "Va bajando ($grados °C)."); Avisos.calor(grados)
     }
     fun olvidar() { db = 0; grados = 0 }
 }
@@ -269,7 +273,7 @@ object Horas {
         if (midiendo || t - ultimo < cada || Afinador.corriendo || e.bajadaPs + e.subidaPs > 400_000) return       // con algo descargando el ping no dice nada
         ultimo = t; midiendo = true
         thread(name = "horas") { try {
-            val r = Medir.ping("1.1.1.1", 12, 250); if (r.mediana == null) return@thread
+            val r = Medir.ping("1.1.1.1", 12, 250); if (r.mediana == null) return@thread; Avisos.ping(r.mediana)
             var mb: Float? = null; if (medirVelocidad && Juego.jugando == null && t - ultimaBaja > 3_500_000) { ultimaBaja = t; mb = Medir.bajadaCorta(6_000_000) }
             fun mezcla(a: Float, b: Float, n: Int) = a + (b - a) / minOf(n + 1, 40)
             synchronized(this) { val c = celdas()[ahora()]; c.ping = mezcla(c.ping, r.mediana, c.n); c.perdida = mezcla(c.perdida, r.perdidos, c.n); c.n++; if (mb != null) { c.baja = mezcla(c.baja, mb, c.nBaja); c.nBaja++ } }

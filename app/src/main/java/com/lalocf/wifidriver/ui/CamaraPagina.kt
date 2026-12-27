@@ -133,7 +133,7 @@ class CapaSenal(c: Context) : View(c) {
 // ------------------------------------------------------------------ Entrar con QR
 /** Lee el QR de una red y conecta el adaptador. */
 @SuppressLint("ViewConstructor")
-class LectorQrPagina(c: Context, private val casa: Anfitrion, private val alLeer: ((String) -> Boolean)? = null) : Pagina(c, if (alLeer == null) "Entrar con QR" else "Escanear código", casa::cerrar, tope = 4000) {
+class LectorQrPagina(c: Context, private val casa: Anfitrion, private val seguido: ((String) -> String?)? = null, private val alLeer: ((String) -> Boolean)? = null) : Pagina(c, if (alLeer == null && seguido == null) "Entrar con QR" else "Escanear código", casa::cerrar, tope = 4000) {
     private val lector = MultiFormatReader().apply { setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE), DecodeHintType.TRY_HARDER to true)) }; @Volatile private var listo = false; private var viva = false; private var saltos = 0
     private val cam = CamaraView(c, ::cuadro) { texto(it) }; private val pie = c.texto("Apunta al código", 17f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; background = placa(0xCC0C0E0D.toInt(), dp(20).toFloat()); setPadding(dp(18), dp(12), dp(18), dp(12)) }
     private fun texto(s: String) { pie.text = s }
@@ -143,11 +143,13 @@ class LectorQrPagina(c: Context, private val casa: Anfitrion, private val alLeer
     override fun alMostrar() { viva = true; listo = false; casa.permisos(Manifest.permission.CAMERA) { ok -> if (ok) { if (viva) cam.empezar() } else texto("Hace falta tu permiso para usar la cámara") } }
     override fun alOcultar() { viva = false; cam.parar() }
     private fun cuadro(b: ByteArray, w: Int, h: Int, r: Int) {
-        if (listo || saltos++ % 2 == 1) return
+        if (listo || seguido == null && saltos++ % 2 == 1) return
         val s = runCatching { lector.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(b, r, h, 0, 0, w, h, false)))).text }.getOrNull(); lector.reset(); if (s != null) { listo = true; post { leido(s) } }
     }
     private fun leido(s: String) {
         if (!viva) return
+        // Varios códigos que se turnan: se sigue leyendo hasta que quien los junta diga que ya
+        if (seguido != null) { val d = seguido.invoke(s); if (d != null) { texto(d); listo = false }; return }
         vibrarSuave(context); if (alLeer != null) { if (!alLeer.invoke(s)) { texto("Ese código no es de la otra app"); postDelayed({ listo = false }, 1500) }; return }
         val w = QrRed.leer(s); if (w == null) { texto(if (s.startsWith("http")) "Es una página, no una red" else "Ese código no es de una red Wi-Fi"); postDelayed({ listo = false }, 1800); return }
         if (w.empresa) { texto("«${w.nombre}» pide usuario y contraseña de empresa. El adaptador no maneja esas redes"); postDelayed({ listo = false }, 3000); return }

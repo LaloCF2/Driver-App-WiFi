@@ -33,6 +33,10 @@ La red de invitados lleva una contraseña que se vence sola y solo deja ver inte
 
 El radar se calibra poniendo un aparato a un metro, junta lo que oyen el adaptador, el Wi-Fi y el Bluetooth del teléfono, y con la tablet enlazada ve a los mismos aparatos desde dos lugares. También: copia completa cifrada, punto de regreso, récords, inicio que se acomoda, seis iconos, cuánta pila gasta el adaptador y un aviso si el ahorro de batería puede cerrar la app.
 
+«¿Por qué va lento?» revisa en un minuto todo el camino, del teléfono a los sitios, y dice quién tiene la culpa y qué hacer. El historial dibuja velocidad, ping y señal por hora, día, semana y mes. El tablero enseña hasta 18 datos y **graba** sesiones segundo por segundo, a mano o solas cuando una app descarga fuerte. Cada grabación, prueba y diagnóstico queda en un archivo: se comparten como texto, tabla o ZIP, van en la copia completa y hay una copia diaria en Descargas.
+
+En el repetidor un aparato puede ir primero: mientras usa la red, los demás se reparten lo que se les deje. También: alcance en metros, concentración, avisos con horas de silencio, ajustes para casas de visita, pasar la configuración con códigos QR sin internet, glosario y temas propios.
+
 El radar solo mide qué tan fuerte llega la señal de los aparatos de tu propia red y los anuncios Bluetooth de alrededor. No lee lo que mandan ni guarda por dónde anduvo nadie, y las distancias son aproximadas.
 
 En Ajustes: ancho de canal, generación, potencia, ahorro de energía, prioridad para juegos, DNS, MTU, apps que no usan el adaptador y copia cifrada de contraseñas.

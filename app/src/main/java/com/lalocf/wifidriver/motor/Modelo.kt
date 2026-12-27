@@ -61,7 +61,7 @@ object ModemDatos {
 
     /** Prueba las formas en que varios módems portátiles lo dicen sin pedir contraseña. Null si este no. Fuera del hilo principal. */
     fun leer(): Lectura? {
-        val p = Motor.estado.ip?.let { Ip.texto(it.puerta) } ?: return null; val v = listOf(::zte, ::huawei).firstNotNullOfOrNull { f -> runCatching { f(p) }.getOrNull()?.takeIf { !it.vacia } }; if (v != null) ultima = v; return v
+        val p = Motor.estado.ip?.let { Ip.texto(it.puerta) } ?: return null; val v = listOf(::zte, ::huawei).firstNotNullOfOrNull { f -> runCatching { f(p) }.getOrNull()?.takeIf { !it.vacia } }; if (v != null) { ultima = v; if (v.bateria != null) Mem.pon("modemPila_${Motor.estado.red}", true) }; return v
     }
     private fun pide(u: String, cab: Map<String, String> = emptyMap()): String { val c = Web.abrir(u, 2500); cab.forEach { (k, x) -> c.setRequestProperty(k, x) }; return try { if (c.responseCode != 200) throw java.io.IOException("${c.responseCode}"); c.inputStream.bufferedReader().use { it.readText().take(20_000) } } finally { c.disconnect() } }
     private fun zte(p: String): Lectura {

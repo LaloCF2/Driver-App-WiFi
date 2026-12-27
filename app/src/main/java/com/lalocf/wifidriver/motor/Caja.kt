@@ -21,13 +21,13 @@ object Caja {
         fun linea() = "$t,${"%.2f,%.2f,%.2f,%.0f".format(java.util.Locale.ROOT, tope, media, sube, ping)},$senal,$canal,$ancho,$enlace,$calor,$encendido,${if (vuelo) 1 else 0},${red.replace(',', ' ').replace('\n', ' ')}\n"
         companion object { fun de(s: String): Minuto? = s.split(',', limit = 13).takeIf { it.size == 13 }?.let { v -> runCatching { Minuto(v[0].toLong(), v[1].toFloat(), v[2].toFloat(), v[3].toFloat(), v[4].toFloat(), v[5].toInt(), v[6].toInt(), v[7].toInt(), v[8].toInt(), v[9].toInt(), v[10].toLong(), v[11] == "1", v[12]) }.getOrNull() } }
     }
-    private const val DIAS = 14L; private const val LARGO = 8            // segundos seguidos que cuentan como velocidad de verdad
+    private const val DIAS = 14L; private const val GUARDA = 31L; private const val LARGO = 8            // segundos seguidos que cuentan como velocidad de verdad
     private lateinit var f: File
     fun iniciar(c: Context) { if (!::f.isInitialized) f = File(c.applicationContext.filesDir, "caja.csv") }
     /** Todo lo escrito. Fuera del hilo principal. */
     @Synchronized fun leer(red: String? = null): List<Minuto> = if (!f.exists()) emptyList() else f.useLines { l -> l.mapNotNull(Minuto::de).filter { red == null || it.red == red }.toList() }
     @Synchronized private fun escribir(m: Minuto) {
-        if (f.length() > 2_500_000) { val desde = m.t - DIAS * 86_400_000; val q = f.readLines().filter { (it.substringBefore(',').toLongOrNull() ?: 0) >= desde }.takeLast(20_160); f.writeText(q.joinToString("\n", postfix = "\n")) }
+        if (f.length() > 4_600_000) { val desde = m.t - GUARDA * 86_400_000; val q = f.readLines().filter { (it.substringBefore(',').toLongOrNull() ?: 0) >= desde }.takeLast(44_640); f.writeText(q.joinToString("\n", postfix = "\n")) }
         f.appendText(m.linea())
     }
     @Synchronized fun borrar() { f.delete(); Mem.pon("momentos", null as String?); Mem.p.all.keys.filter { it.startsWith("topes_") }.forEach { Mem.pon(it, null as String?) }; topes = null }
@@ -141,8 +141,8 @@ object Paquete {
     /** Cada minuto: avisa una vez al 80 % y otra al acabarse. */
     fun revisar(avisar: (String, String) -> Unit) {
         if (!puesto) return
-        val p = usados() / (gb * 1024); val n = if (p >= 1f) 2 else if (p >= .8f) 1 else 0; val clave = inicio().toInt(); if (Mem.n("planAvisoDe", 0) != clave) { Mem.pon("planAvisoDe", clave); Mem.pon("planAviso", 0) }
-        if (n > Mem.n("planAviso", 0)) { Mem.pon("planAviso", n); avisar(if (n == 2) "Según mi cuenta, se acabó tu paquete" else "Llevas el 80 % de tu paquete", if (n == 2) "Se renueva en ${dias()} días" else "Quedan ${"%.1f".format(quedan() / 1024)} GB para ${dias()} días") }
+        val p = usados() / (gb * 1024); val n = if (p >= 1f) 2 else if (p >= Avisos.paquete / 100f) 1 else 0; val clave = inicio().toInt(); if (Mem.n("planAvisoDe", 0) != clave) { Mem.pon("planAvisoDe", clave); Mem.pon("planAviso", 0) }
+        if (n > Mem.n("planAviso", 0)) { Mem.pon("planAviso", n); avisar(if (n == 2) "Según mi cuenta, se acabó tu paquete" else "Llevas el ${Avisos.paquete} % de tu paquete", if (n == 2) "Se renueva en ${dias()} días" else "Quedan ${"%.1f".format(quedan() / 1024)} GB para ${dias()} días") }
     }
 }
 

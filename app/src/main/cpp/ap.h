@@ -44,3 +44,6 @@ void ap_bloqueados(const char *macs);                                           
 size_t ap_lista(char *b, size_t cap);                                              /* mac|ip|senal|estado|bajada|subida|segundos|quieto|nombre en hex|gastado del tope|1 si ya se lo acabo */
 /* Un renglon por aparato: mac kbps megas gastado. kbps o megas 0: sin tope. gastado: bytes que ya llevaba; -1: empieza de cero. La mac ff:ff:ff:ff:ff:ff es "los demas" */
 void ap_topes(const char *s);
+/* Mientras este aparato use la red, los demas se reparten resto_kbps en cada sentido. mac NULL: nadie */
+void ap_prioridad(const uint8_t *mac, int resto_kbps);
+bool ap_cediendo(void);                                                            /* si ahora mismo los demas estan cediendo */

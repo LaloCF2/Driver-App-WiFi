@@ -129,7 +129,7 @@ object Repetidor {
     }
     private var pide = 0
     private fun lanzar(dos: Boolean) {
-        junto = dos; listo = false; RedTelefono.pedir(app, "repetidor", conDatos); Motor.vetados(vetados.joinToString("\n")); if (!dos) Relevo.apagar(); if (Mem.s("repDia") != hoy()) { Mem.pon("repDia", hoy()); Mem.pon("repGastado", emptySet()) }; mandarTopes()
+        junto = dos; listo = false; RedTelefono.pedir(app, "repetidor", conDatos); Motor.vetados(vetados.joinToString("\n")); if (!dos) Relevo.apagar(); if (Mem.s("repDia") != hoy()) { Mem.pon("repDia", hoy()); Mem.pon("repGastado", emptySet()) }; mandarTopes(); Prioridad.mandar()
         val n = nombreEnUso.toByteArray(); val k = claveEnUso(); val mhz = 2407 + 5 * canalEnUso(); val aparte = Invitados.activa; val s = sale; val yo = ++pide; Motor.trabajo.execute { Motor.repartir(n, k, mhz, RedTelefono.numero(10, 41, 7, 1), dos, aparte, s); Motor.enPrincipal { via() } }
         if (dos) { mano.removeCallbacks(mira); intentos = 0; mano.postDelayed(mira, 400) } else mano.postDelayed({ if (pedido && !arranco && yo == pide) fin() }, 15_000)
         Motor.avisar()
@@ -179,7 +179,7 @@ object Repetidor {
             val v = Motor.visitas().lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size >= 11 }?.let { p -> Visita(p[0], p[1], p[2].toInt(), p[3] == "1", p[4].toLong(), p[5].toLong(), p[6].toLong(), p[7].toLong(), runCatching { String(p[8].chunked(2).map { it.toInt(16).toByte() }.toByteArray(), Charsets.UTF_8) }.getOrDefault(""), p[9].toLong(), p[10] == "1") } }.toList()
             val t = SystemClock.elapsedRealtime(); val b = v.sumOf { it.baja }; val s = v.sumOf { it.sube }; if (t0 > 0 && b >= antes.first && s >= antes.second) { bajaPs = (b - antes.first) * 1000 / (t - t0); subePs = (s - antes.second) * 1000 / (t - t0) }; antes = b to s; t0 = t
             v.filter { it.acabado && visitas.any { x -> x.mac == it.mac && !x.acabado } }.forEach { DriverService.actual?.avisar("${it.nombre.ifEmpty { "Un aparato" }} se acabó sus megas", "Si quieres darle más, toca su nombre en el repetidor.") }
-            visitas = v; gastos(v, t); val vistos = Mem.lista("repVistos"); val nuevos = v.filter { it.dentro && it.segundos > 3 && it.mac !in vistos }
+            visitas = v; gastos(v, t); Prioridad.revisar(); val vistos = Mem.lista("repVistos"); val nuevos = v.filter { it.dentro && it.segundos > 3 && it.mac !in vistos }
             if (nuevos.isNotEmpty()) { Mem.pon("repVistos", vistos + nuevos.map { it.mac }); nuevos.forEach { DriverService.actual?.avisar("${it.nombre.ifEmpty { "Un aparato" }} entró a tu red «$nombreEnUso»", "Si no lo conoces, ábrelo y sácalo.") } }
             if (Invitados.activa && Invitados.vencida()) { Diario.anotar(Diario.AVISO, "Se acabó el tiempo de la red de invitados."); DriverService.actual?.avisar("Se cerró la red de invitados", "Su contraseña ya no sirve."); apagar(); return }
             Motor.avisar(); mano.postDelayed(this, 1000)

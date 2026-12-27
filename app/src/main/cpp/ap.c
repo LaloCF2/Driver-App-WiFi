@@ -165,8 +165,23 @@ void ap_tick(void) {
 /* ---------- topes ---------- */
 static struct tope *tope_de(const u8 m[6]) { for (int i = 0; i < n_tp; i++) if (!memcmp(tp[i].mac, m, 6)) return &tp[i]; return NULL; }
 static bool acabado(const struct tope *q) { return q && q->cuota && q->usado >= q->cuota; }
+/* Prioridad: mientras el escogido use la red, los demas se reparten "resto" kbps en cada sentido */
+static struct { u8 mac[6]; bool hay; int resto, n; int64_t desde, visto, t[2]; double cubo[2]; } vip;
+static bool usando(int64_t t) { return vip.hay && vip.visto && t - vip.visto < 3000; }
+/* con mx. Ocho paquetes en un segundo ya es usarla: un juego manda pocos y chicos, y un telefono guardado, casi ninguno */
+static bool cede(const u8 m[6], int sentido, size_t n) {
+    if (!vip.hay) return true;
+    int64_t t = e.ahora(); if (!memcmp(m, vip.mac, 6)) { if (t - vip.desde >= 1000) { vip.desde = t; vip.n = 0; } if (++vip.n >= 8) vip.visto = t; return true; }
+    if (!usando(t)) return true;
+    double v = vip.resto * .125, tope = v * 120 > 12000 ? v * 120 : 12000, *c = &vip.cubo[sentido]; *c = vip.t[sentido] ? *c + (double)(t - vip.t[sentido]) * v : tope; if (*c > tope) *c = tope; vip.t[sentido] = t;
+    if (n > 80 && *c < 0) return false;         /* los acuses y las preguntas de nombres pasan siempre */
+    *c -= (double)n; if (*c < -3000) *c = -3000; return true;
+}
+void ap_prioridad(const uint8_t *mac, int resto_kbps) { pthread_mutex_lock(&mx); bool otra = !mac || !vip.hay || memcmp(mac, vip.mac, 6); if (otra) memset(&vip, 0, sizeof vip); if (mac) { memcpy(vip.mac, mac, 6); vip.hay = true; vip.resto = resto_kbps > 64 ? resto_kbps : 64; } pthread_mutex_unlock(&mx); }
+bool ap_cediendo(void) { pthread_mutex_lock(&mx); bool r2 = on && usando(e.ahora()); pthread_mutex_unlock(&mx); return r2; }
 /* con mx. sentido 0: baja, 1: sube. Lo que no cabe se tira: la conexion se acomoda sola a esa velocidad */
 static bool pasa(const u8 m[6], int sentido, size_t n) {
+    if (!cede(m, sentido, n)) return false;
     struct tope *q = tope_de(m); if (!q) { if (!general || n_tp == 64) return true; q = &tp[n_tp++]; memset(q, 0, sizeof *q); memcpy(q->mac, m, 6); q->kbps = general; }
     if (acabado(q)) return false;
     if (q->kbps) { double v = q->kbps * .125, tope = v * 250 > 24000 ? v * 250 : 24000; int64_t t = e.ahora(); q->cubo[sentido] = q->t[sentido] ? q->cubo[sentido] + (double)(t - q->t[sentido]) * v : tope; if (q->cubo[sentido] > tope) q->cubo[sentido] = tope; q->t[sentido] = t;
