@@ -203,7 +203,7 @@ class FrentePagina(c: Context, casa: Anfitrion, a: Long, b: Long) : Pagina(c, "F
 @SuppressLint("SetTextI18n", "ViewConstructor")
 class TardaPagina(c: Context, casa: Anfitrion) : Pagina(c, "¿Cuánto va a tardar?", casa::cerrar) {
     private val campo = c.campoNumero("500", Mem.s("tardaPesa") ?: ""); private var gigas = Mem.b("tardaGB", false); private val num = c.texto("", 44f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; includeFontPadding = false; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }; private val sub = c.texto("", 16f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.18f) }; private val r = c.columna()
-    private var normal = 0f; private var deSiempre = true; private var mejor = 0f; private var hora = -1; private var peor = 0f
+    private var normal = 0f; private var deSiempre = true; private var mejor = 0f; private var hora = -1
     init {
         parrafo("¿Cuánto pesa lo que quieres bajar?", 4)
         cuerpo.addView(c.fila { addView(campo, medidas(0, JUSTO, 1f, der = dp(10))); addView(Segmentos(c, listOf("MB", "GB"), if (gigas) 1 else 0) { gigas = it == 1; Mem.pon("tardaGB", gigas); pintar() }, medidas(dp(140), JUSTO)) }, medidas(TODO, JUSTO, arriba = dp(12)))
@@ -214,12 +214,12 @@ class TardaPagina(c: Context, casa: Anfitrion) : Pagina(c, "¿Cuánto va a tarda
     override fun alMostrar() { thread { val v = Caja.leer(Motor.estado.red.ifEmpty { null }); val h = Caja.porHora(v); val n = Caja.normal(); val p = com.lalocf.wifidriver.red.Resultado.guardados().firstOrNull()?.bajada ?: 0f
         // Sin pruebas de velocidad todavía hay de dónde: el último «¿Por qué va lento?» o lo que ya se ha descargado
         val otra = if (n > 0 || p > 0) 0f else Archivos.todos().firstOrNull { it.tipo == Archivos.LENTO }?.datos?.firstOrNull { it.first == "Velocidad" }?.second?.substringBefore(" ")?.toFloatOrNull() ?: h.filterNotNull().maxOrNull() ?: 0f
-        post { deSiempre = n > 0; normal = if (n > 0) n else if (p > 0) p else otra; val b = h.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }; mejor = b?.value ?: 0f; hora = b?.index ?: -1; peor = h.filterNotNull().minOrNull() ?: 0f; pintar() } } }
+        post { deSiempre = n > 0; normal = if (n > 0) n else if (p > 0) p else otra; val b = h.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }; mejor = b?.value ?: 0f; hora = b?.index ?: -1; pintar() } } }
     private fun dura(mb: Float, vel: Float) = (mb * 8 / vel).toLong().coerceAtLeast(1).let { if (it < 600) Grabacion.justo(it) else tiempo(it) }
     private fun pintar() { r.vaciar(); val x = campo.text.toString().replace(',', '.').toFloatOrNull() ?: 0f; val mb = x * if (gigas) 1024 else 1
         if (normal <= 0) { num.text = "—"; sub.text = "Todavía no sé qué velocidad te da tu internet. Haz una prueba de velocidad y regresa."; return }
         if (mb <= 0) { num.text = "—"; sub.text = "Escribe el peso. Lo dice la página donde lo vas a bajar."; return }
         num.text = dura(mb, normal); sub.text = (if (deSiempre) "a tu velocidad de siempre" else "a la velocidad que te medí la última vez") + ", ${mbps(normal)} Mbps"
-        r.addView(context.tarjeta { if (hora >= 0 && mejor > normal * 1.15f) addView(context.renglon("A tu mejor hora, como a las ${if (hora % 12 == 0) 12 else hora % 12} ${if (hora < 12) "am" else "pm"}", dura(mb, mejor), Color.BIEN)); if (peor > 0 && peor < normal * .8f) addView(context.renglon("En tu peor hora", dura(mb, peor), Color.AMBAR))
+        r.addView(context.tarjeta { if (hora >= 0 && mejor > normal * 1.15f) addView(context.renglon("A tu mejor hora, como a las ${if (hora % 12 == 0) 12 else hora % 12} ${if (hora < 12) "am" else "pm"}", dura(mb, mejor), Color.BIEN))
             addView(context.renglon("Baja por segundo", "${"%.1f".format(normal / 8)} MB")); if (Paquete.puesto) { val q = Paquete.quedan(); addView(context.renglon("De lo que te queda", if (q <= 0) "Ya no te quedan GB" else if (mb > q) "No te alcanza: quedan ${"%.1f".format(q / 1024)} GB" else "Usa el ${"%.0f".format(mb / q * 100)} %", if (mb > q) Color.ROJO else Color.TEXTO)) } }) }
 }

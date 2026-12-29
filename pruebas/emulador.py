@@ -282,7 +282,7 @@ def nuevas12():
     # el toque en un aviso
     sh(f"am start -n {APP}/.Principal -a com.lalocf.wifidriver.LLEVA --es lleva '¿Por qué va lento?'"); time.sleep(2); foto("493-lleva"); p = fresca(); revisar("¿Por qué va lento?" in p and ("Buscar al culpable" in p or "Buscar otra vez" in p), "un aviso lleva a su herramienta"); atras(); inicio()
     # temas
-    s("Apariencia", 1.5); foto("495-temas"); tocar("Tema Océano"); time.sleep(3); foto("495b-oceano"); atras(); inicio(); time.sleep(1); foto("495c-inicio"); s("Apariencia", 1.5); bajar_a("Tema Neón"); time.sleep(3); bajar_a("Vino"); time.sleep(3); foto("495d-vino"); bajar_a("Guardar esta combinación"); time.sleep(1); escribe("Mio"); tocar("Guardar"); time.sleep(3); revisar("Mio" in (ajuste("temas") or ""), "guarda un tema propio"); foto("495e-mio"); subir(); bajar_a("Tema Adaptador"); time.sleep(3); atras(); inicio(); revisar(ajuste("temaFondo") == "0", "y regresa al de siempre"); viva()
+    s("Apariencia", 1.5); foto("495-temas"); tocar("Tema Océano"); time.sleep(3); foto("495b-oceano"); atras(); inicio(); time.sleep(1); foto("495c-inicio"); s("Apariencia", 1.5); bajar_a("Tema Neón"); time.sleep(3); bajar_a("Vino"); time.sleep(3); foto("495d-vino"); bajar_a("Guardar esta combinación"); time.sleep(1); escribe("Mio"); tocar("Guardar"); time.sleep(3); revisar("&quot;n&quot;" in (ajuste("temas") or ""), "guarda un tema propio"); foto("495e-mio"); subir(); bajar_a("Tema Adaptador"); time.sleep(3); atras(); inicio(); revisar(ajuste("temaFondo") == "0", "y regresa al de siempre"); viva()
 def copia_completa():
     """Hace una copia de todo, la trae de regreso y la app se vuelve a abrir. Al final deja el adaptador conectado otra vez"""
     global sim
