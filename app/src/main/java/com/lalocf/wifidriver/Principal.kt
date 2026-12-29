@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.lalocf.wifidriver.motor.Adaptador
 import com.lalocf.wifidriver.motor.Ajustes
+import com.lalocf.wifidriver.motor.Avisos
 import com.lalocf.wifidriver.motor.Consumo
 import com.lalocf.wifidriver.motor.Historial
 import com.lalocf.wifidriver.red.Respaldo
@@ -156,7 +157,15 @@ class Principal : Activity(), Anfitrion {
         i.action = null; mano.post { if (pila.lastOrNull() is DescargasPagina) { if (u == null) return@post; cerrar() }; abrir(DescargasPagina(this, this, u)) }; return true
     }
 
+    /** El toque en un aviso: abre la herramienta que lo resuelve. Solo reconoce las que la app usa en sus avisos. */
+    private fun lleva(i: Intent?) {
+        if (i?.action != LLEVA) return
+        i.action = null; val t = i.getStringExtra("lleva") ?: return; if (t != "Tu paquete" && Avisos.TODOS.none { it.lleva == t }) return
+        mano.post { while (pila.isNotEmpty()) cerrar(); herramientas().abrir(t) }
+    }
+
     private fun simulador(i: Intent?): Boolean {
+        lleva(i)
         if (BuildConfig.DEBUG) com.lalocf.wifidriver.red.Falso.modo = i?.getIntExtra("falso", 0) ?: 0
         if (BuildConfig.DEBUG) i?.getStringExtra("herramienta")?.let { t -> while (pila.isNotEmpty()) cerrar(); if (parte != 3) ir(3); (secciones[3] as? HerramientasSeccion)?.abrir(t); return true }
         if (BuildConfig.DEBUG && i?.hasExtra("normal") == true) { Caja.dePrueba = i.getIntExtra("normal", 0).toFloat(); if (Caja.dePrueba == 0f) Caja.corte(); return true }
@@ -588,6 +597,7 @@ class Principal : Activity(), Anfitrion {
         private const val VPN_FILTRO = 9
         /** Viene del botón de los ajustes rápidos. */
         const val ENCENDER = "com.lalocf.wifidriver.ENCENDER"
+        const val LLEVA = "com.lalocf.wifidriver.LLEVA"
         private const val COPIA = 8
         const val DESCARGAS = "com.lalocf.wifidriver.DESCARGAS"
     }

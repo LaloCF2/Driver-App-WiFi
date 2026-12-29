@@ -18,13 +18,13 @@ import com.lalocf.wifidriver.motor.Mem
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class GraficaView(c: Context, private val alTocar: (Int?) -> Unit = {}) : View(c) {
     class Traza(val datos: FloatArray, val color: Int, val relleno: Boolean = true)
-    private var trazas: List<Traza> = emptyList(); private var columnas = false; private var piso: Float? = 0f; private var rotulo: (Float) -> String = { "" }; private var abajo: (Int) -> String? = { null }; private var marcas: List<Int> = emptyList()
+    private var trazas: List<Traza> = emptyList(); private var columnas = false; private var piso: Float? = 0f; private var rotulo: (Float) -> String = { "" }; private var abajo: (Int) -> String? = { null }; private var marcas: List<Int> = emptyList(); private var notas: List<Pair<Int, String>> = emptyList()
     private var entra = 1f; private var sel = -1; private var anima: ValueAnimator? = null; private val ruta = Path(); private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = c.resources.displayMetrics.scaledDensity * 12f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
     private val n get() = trazas.firstOrNull()?.datos?.size ?: 0
     /** [pie]: qué se escribe debajo de cada punto, o null. [cortes]: ratos en los que se fue el internet. */
-    fun poner(v: List<Traza>, columnas: Boolean = false, piso: Float? = 0f, cortes: List<Int> = emptyList(), rotulo: (Float) -> String, pie: (Int) -> String?) {
-        trazas = v; this.columnas = columnas; this.piso = piso; marcas = cortes; this.rotulo = rotulo; abajo = pie; sel = -1; alTocar(null); anima?.cancel()
+    fun poner(v: List<Traza>, columnas: Boolean = false, piso: Float? = 0f, cortes: List<Int> = emptyList(), notas: List<Pair<Int, String>> = emptyList(), rotulo: (Float) -> String, pie: (Int) -> String?) {
+        trazas = v; this.columnas = columnas; this.piso = piso; marcas = cortes; this.notas = notas; this.rotulo = rotulo; abajo = pie; sel = -1; alTocar(null); anima?.cancel()
         if (ValueAnimator.areAnimatorsEnabled()) anima = ValueAnimator.ofFloat(0f, 1f).apply { duration = 560; interpolator = android.view.animation.DecelerateInterpolator(2f); addUpdateListener { entra = it.animatedValue as Float; invalidate() }; start() } else { entra = 1f; invalidate() }
     }
     private fun alfa(c: Int, a: Int) = c and 0xFFFFFF or (a shl 24)
@@ -44,6 +44,8 @@ class GraficaView(c: Context, private val alTocar: (Int?) -> Unit = {}) : View(c
             p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.strokeJoin = Paint.Join.ROUND; p.strokeCap = Paint.Cap.ROUND; p.color = s.color; cv.drawPath(ruta, p)
             if (s.relleno) { ruta.lineTo(x(i - 1), aba); ruta.lineTo(x(ini), aba); ruta.close(); p.style = Paint.Style.FILL; p.shader = LinearGradient(0f, arr, 0f, aba, alfa(s.color, 66), alfa(s.color, 0), Shader.TileMode.CLAMP); cv.drawPath(ruta, p); p.shader = null }
         } }
+        // Los momentos marcados, numerados como en la lista
+        notas.forEachIndexed { k, (i, _) -> val q = x(i.coerceIn(0, n - 1)); p.shader = null; p.style = Paint.Style.FILL; p.color = Color.AMBAR; cv.drawRect(q - 1, arr, q + 1, aba, p); val r = dp(9).toFloat(); val cx = q.coerceIn(r, width - r); cv.drawCircle(cx, arr + r, r, p); t.color = Color.FONDO; t.textAlign = Paint.Align.CENTER; cv.drawText("${k + 1}", cx, arr + r + t.textSize * .36f, t) }
         var libre = -1f; for (i in 0 until n) { val s = abajo(i) ?: continue; val w = t.measureText(s); val cx = x(i).coerceIn(w / 2, width - w / 2); if (cx - w / 2 < libre) continue; t.textAlign = Paint.Align.CENTER; t.color = Color.SUAVE; cv.drawText(s, cx, height - dp(3).toFloat(), t); libre = cx + w / 2 + dp(10) }
         if (sel in 0 until n) { if (!columnas) { p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.color = Color.SUAVE; cv.drawLine(x(sel), arr, x(sel), aba, p); trazas.forEach { s -> s.datos[sel].let { v -> if (!v.isNaN()) { p.style = Paint.Style.FILL; p.color = Color.PIEZA; cv.drawCircle(x(sel), y(v), dp(6).toFloat(), p); p.color = s.color; cv.drawCircle(x(sel), y(v), dp(4).toFloat(), p) } } } } }
     }

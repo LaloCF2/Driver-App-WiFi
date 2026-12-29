@@ -318,11 +318,12 @@ class DriverService : VpnService() {
     }
     fun avisarVuelo(mbps: Float, normal: Float) { if (Perfil.callado || Avisos.callado()) return; getSystemService(NotificationManager::class.java).notify(77, Notification.Builder(this, VUELO).setSmallIcon(R.drawable.ic_cohete).setContentTitle("¡Va volando! ${mbps.toInt()} Mbps").setContentText("Lo normal son ${normal.toInt()}. No le muevas al módem: ya guardé cómo está todo.").setAutoCancel(true).setContentIntent(abrirApp()).setColor(com.lalocf.wifidriver.ui.Color.VERDE).build()) }
     private var nAviso = 100
-    private fun avisarVigilado(titulo: String, texto: String) {
+    private fun avisarVigilado(titulo: String, texto: String, lleva: String? = null) {
         if (Perfil.callado || Avisos.callado()) return
-        getSystemService(NotificationManager::class.java).notify(nAviso++ % 20 + 100, Notification.Builder(this, VIGILADOS).setSmallIcon(R.drawable.ic_equipos).setContentTitle(titulo).setContentText(texto).setAutoCancel(true).setContentIntent(abrirApp()).setColor(com.lalocf.wifidriver.ui.Color.VERDE).build())
+        getSystemService(NotificationManager::class.java).notify(nAviso++ % 20 + 100, Notification.Builder(this, VIGILADOS).setSmallIcon(R.drawable.ic_equipos).setContentTitle(titulo).setContentText(texto).setStyle(Notification.BigTextStyle().bigText(texto)).setAutoCancel(true).setContentIntent(if (lleva == null) abrirApp() else abrirEn(lleva)).setColor(com.lalocf.wifidriver.ui.Color.VERDE).build())
     }
-    fun avisar(titulo: String, texto: String) = avisarVigilado(titulo, texto)
+    /** [lleva]: la herramienta que se abre al tocar el aviso. */
+    fun avisar(titulo: String, texto: String, lleva: String? = null) = avisarVigilado(titulo, texto, lleva)
     private fun avisarIntrusos(nuevos: List<String>) {
         if (Perfil.callado || Avisos.callado()) return
         val titulo = if (nuevos.size == 1) "Un equipo nuevo se conectó a tu red" else "${nuevos.size} equipos nuevos se conectaron a tu red"
@@ -425,6 +426,7 @@ class DriverService : VpnService() {
     }
 
     // ---- notificación ----
+    private fun abrirEn(t: String) = PendingIntent.getActivity(this, 1000 + (t.hashCode() and 0xffff), Intent(this, Principal::class.java).setAction(Principal.LLEVA).putExtra("lleva", t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     private fun abrirApp() = PendingIntent.getActivity(this, 0, Intent(this, Principal::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
 
     private fun aviso(): Notification {

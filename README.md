@@ -35,6 +35,8 @@ El radar se calibra poniendo un aparato a un metro, junta lo que oyen el adaptad
 
 «¿Por qué va lento?» revisa en un minuto todo el camino, del teléfono a los sitios, y dice quién tiene la culpa y qué hacer. El historial dibuja velocidad, ping y señal por hora, día, semana y mes. El tablero enseña hasta 18 datos y **graba** sesiones segundo por segundo, a mano o solas cuando una app descarga fuerte. Cada grabación, prueba y diagnóstico queda en un archivo: se comparten como texto, tabla o ZIP, van en la copia completa y hay una copia diaria en Descargas.
 
+Mientras graba se puede **marcar un momento** («se trabó»), y sale numerado en la gráfica. Dos investigaciones se pueden poner **frente a frente**, encimadas desde su arranque. «¿Cuánto va a tardar?» calcula una descarga con la velocidad que de verdad ha dado esa red. Al tocar un aviso se abre la herramienta que lo resuelve.
+
 En el repetidor un aparato puede ir primero: mientras usa la red, los demás se reparten lo que se les deje. También: alcance en metros, concentración, avisos con horas de silencio, ajustes para casas de visita, pasar la configuración con códigos QR sin internet, glosario y temas propios.
 
 El radar solo mide qué tan fuerte llega la señal de los aparatos de tu propia red y los anuncios Bluetooth de alrededor. No lee lo que mandan ni guarda por dónde anduvo nadie, y las distancias son aproximadas.

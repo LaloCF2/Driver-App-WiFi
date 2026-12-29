@@ -262,6 +262,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_velocidad, "Afinar velocidad", "Encuentra los ajustes que más dan en tu casa", "optimizar mejorar rapido") { AfinarPagina(c, casa) },
             u(R.drawable.ic_suma, "Sumar dos internet", "El adaptador y el del teléfono a la vez", "juntar dos wifi datos") { SumaPagina(c, casa) },
             u(R.drawable.ic_canales, "20 o 40 MHz", "Por qué va en ese ancho y cómo subirlo", "canal ancho banda") { AnchoPagina(c, casa) },
+            u(R.drawable.ic_reloj, "¿Cuánto va a tardar?", "Pon lo que pesa y te dice el tiempo de verdad", "tiempo descarga calcular megas gigas") { TardaPagina(c, casa) },
             u(R.drawable.ic_bajar, "Descargas", "Con varias conexiones, pausa y a buena hora", "bajar archivo enlace gestor noche") { DescargasPagina(c, casa) })
         grupo(R.drawable.ic_modem, "Mi módem", "Velocidad, paquete, batería y cómo se ve",
             u(R.drawable.ic_modem, "Tu módem", "Cómo va, cuánto lleva encendido y cuándo ha volado", "caja negra candado velocidad rapido bait mifi portatil") { ModemPagina(c, casa) },

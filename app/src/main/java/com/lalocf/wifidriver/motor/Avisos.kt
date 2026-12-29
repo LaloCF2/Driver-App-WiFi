@@ -7,15 +7,15 @@ import java.time.LocalTime
 
 /** Qué avisa la app y a qué horas se queda callada. Cada aviso se prende o se apaga por separado y ninguno se repite seguido. */
 object Avisos {
-    class Aviso(val id: String, val nombre: String, val nota: String, val cada: Long)
+    class Aviso(val id: String, val nombre: String, val nota: String, val cada: Long, val lleva: String)
     const val RED = "red"; const val LENTO = "lento"; const val PING = "ping"; const val CALOR = "calor"; const val MODEM = "modem"; const val SENAL = "senal"
     val TODOS = listOf(
-        Aviso(RED, "Se fue o regresó el internet", "Y cuánto duró caído.", 0),
-        Aviso(LENTO, "Va mucho más lento de lo normal", "Cuando una descarga va a menos de la mitad.", 6 * 3_600_000L),
-        Aviso(PING, "El ping se puso malo", "Si lleva un rato muy arriba de lo de siempre.", 3 * 3_600_000L),
-        Aviso(SENAL, "La señal está floja", "El adaptador quedó lejos o algo le estorba.", 6 * 3_600_000L),
-        Aviso(CALOR, "El adaptador está muy caliente", "Arriba de 90 °C.", 3_600_000L),
-        Aviso(MODEM, "Al módem le queda poca pila", "Solo si tu módem dice cuánta tiene.", 2 * 3_600_000L))
+        Aviso(RED, "Se fue o regresó el internet", "Y cuánto duró caído.", 0, "Revisar mi conexión"),
+        Aviso(LENTO, "Va mucho más lento de lo normal", "Cuando una descarga va a menos de la mitad.", 6 * 3_600_000L, "¿Por qué va lento?"),
+        Aviso(PING, "El ping se puso malo", "Si lleva un rato muy arriba de lo de siempre.", 3 * 3_600_000L, "¿Por qué brinca el ping?"),
+        Aviso(SENAL, "La señal está floja", "El adaptador quedó lejos o algo le estorba.", 6 * 3_600_000L, "Señal en vivo"),
+        Aviso(CALOR, "El adaptador está muy caliente", "Arriba de 90 °C.", 3_600_000L, "Toda la información"),
+        Aviso(MODEM, "Al módem le queda poca pila", "Solo si tu módem dice cuánta tiene.", 2 * 3_600_000L, "Batería y señal del módem"))
     fun puesto(id: String) = Mem.b("avisa_$id", true)
     fun poner(id: String, si: Boolean) = Mem.pon("avisa_$id", si)
     /** Desde cuánto del paquete se avisa, en porciento. */
@@ -30,7 +30,7 @@ object Avisos {
     private val ultimo = HashMap<String, Long>()
     private fun mandar(id: String, titulo: String, texto: String) {
         val a = TODOS.first { it.id == id }; val t = SystemClock.elapsedRealtime(); if (!puesto(id) || t - (ultimo[id] ?: -a.cada - 1) < a.cada) return
-        ultimo[id] = t; Motor.anotar("aviso: $titulo"); Motor.enPrincipal { DriverService.actual?.avisar(titulo, texto) }
+        ultimo[id] = t; Motor.anotar("aviso: $titulo"); Motor.enPrincipal { DriverService.actual?.avisar(titulo, texto, a.lleva) }
     }
 
     // ---- lo que se vigila ----
@@ -44,7 +44,7 @@ object Avisos {
     }
     private var lentos = 0
     /** Cada segundo, con una descarga en curso: solo entonces la velocidad dice algo. */
-    fun descarga(mb: Float) { val n = Caja.normal(); lentos = if (n >= 2f && mb < n * .45f) lentos + 1 else 0; if (lentos == 60) mandar(LENTO, "Va más lento de lo normal", "Esta descarga va a ${mbps(mb)} Mbps y lo normal son ${mbps(n)}. «¿Por qué va lento?» te dice quién tiene la culpa.") }
+    fun descarga(mb: Float) { val n = Caja.normal(); lentos = if (n >= 2f && mb < n * .45f) lentos + 1 else 0; if (lentos == 60) mandar(LENTO, "Va más lento de lo normal", "Esta descarga va a ${mbps(mb)} Mbps y lo normal son ${mbps(n)}. Toca para buscar al culpable.") }
     fun sinDescarga() { lentos = 0 }
     private var malos = 0; private var usual = 0f
     /** Cada cinco minutos, con la red tranquila. */

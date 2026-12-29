@@ -139,10 +139,10 @@ object Paquete {
     /** Para cuántos días alcanza al paso que va. Null si apenas empezó. */
     fun alcanza(): Int? { val d = LocalDate.now().toEpochDay() - inicio(); val u = usados(); return if (d < 1 || u < 50) null else (quedan() / (u / (d + 1))).toInt() }
     /** Cada minuto: avisa una vez al 80 % y otra al acabarse. */
-    fun revisar(avisar: (String, String) -> Unit) {
+    fun revisar(avisar: (String, String, String?) -> Unit) {
         if (!puesto) return
         val p = usados() / (gb * 1024); val n = if (p >= 1f) 2 else if (p >= Avisos.paquete / 100f) 1 else 0; val clave = inicio().toInt(); if (Mem.n("planAvisoDe", 0) != clave) { Mem.pon("planAvisoDe", clave); Mem.pon("planAviso", 0) }
-        if (n > Mem.n("planAviso", 0)) { Mem.pon("planAviso", n); avisar(if (n == 2) "Según mi cuenta, se acabó tu paquete" else "Llevas el ${Avisos.paquete} % de tu paquete", if (n == 2) "Se renueva en ${dias()} días" else "Quedan ${"%.1f".format(quedan() / 1024)} GB para ${dias()} días") }
+        if (n > Mem.n("planAviso", 0)) { Mem.pon("planAviso", n); avisar(if (n == 2) "Según mi cuenta, se acabó tu paquete" else "Llevas el ${Avisos.paquete} % de tu paquete", if (n == 2) "Se renueva en ${dias()} días" else "Quedan ${"%.1f".format(quedan() / 1024)} GB para ${dias()} días", "Tu paquete") }
     }
 }
 

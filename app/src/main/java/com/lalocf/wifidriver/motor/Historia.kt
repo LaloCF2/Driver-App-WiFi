@@ -31,7 +31,7 @@ object Historia {
     /** Lo que salta a la vista, en una frase. */
     fun frase(d: Datos): String? {
         val v = d.rapido.withIndex().filter { !it.value.isNaN() && it.value > .5f }; if (v.size < 3) return null
-        val m = v.maxByOrNull { it.value }!!; val p = d.ping.withIndex().filter { !it.value.isNaN() }.maxByOrNull { it.value }; fun cuando(i: Int): String { val x = Instant.ofEpochMilli(d.hora(i)).atZone(ZoneId.systemDefault()); val f = when (d.lapso) { Lapso.MES -> "EEEE d"; Lapso.SEMANA -> "EEEE, h a"; else -> "h:mm a" }; return x.format(java.time.format.DateTimeFormatter.ofPattern(f, java.util.Locale("es", "MX"))).replace("a. m.", "am").replace("p. m.", "pm") }
+        val m = v.maxByOrNull { it.value }!!; val p = d.ping.withIndex().filter { !it.value.isNaN() }.maxByOrNull { it.value }; fun cuando(i: Int): String { val x = Instant.ofEpochMilli(d.hora(i)).atZone(ZoneId.systemDefault()); val f = when (d.lapso) { Lapso.MES -> "EEEE d"; Lapso.SEMANA -> "EEEE, h a"; else -> "h:mm a" }; return horaCorta(x.format(java.time.format.DateTimeFormatter.ofPattern(f, java.util.Locale("es", "MX")))) }
         val a = if (d.lapso == Lapso.MES || d.lapso == Lapso.SEMANA) "el" else "a las"
         return "Lo más rápido fue $a ${cuando(m.index)}" + (if (p != null && p.value > 100) ", y el peor ping $a ${cuando(p.index)}." else ".")
     }

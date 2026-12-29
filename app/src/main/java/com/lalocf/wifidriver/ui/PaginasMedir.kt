@@ -18,7 +18,7 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 private val MX = Locale("es", "MX")
-private fun f(p: String, t: Long): String = SimpleDateFormat(p, MX).format(Date(t)).replace("a. m.", "am").replace("p. m.", "pm")
+private fun f(p: String, t: Long): String = horaCorta(SimpleDateFormat(p, MX).format(Date(t)))
 
 // ------------------------------------------------------------------ Historial
 /** La velocidad, el ping y la señal en el tiempo. Se recorre con el dedo. */
@@ -46,7 +46,7 @@ class HistorialPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Hist
         val d = datos ?: return; val s = serie(d); val col = if (que == 1) PALETA[0] else Color.VERDE; despues.visibility = if (atras > 0) VISIBLE else INVISIBLE
         titulo.text = when (d.lapso) { Historia.Lapso.HORA -> if (atras == 0) "La última hora" else f("h:mm a", d.desde) + " a " + f("h:mm a", d.hora(d.lapso.pedazos)); Historia.Lapso.DIA -> if (atras == 0) "Las últimas 24 horas" else f("EEEE d", d.desde); else -> f("d MMM", d.desde).replace(".", "") + " al " + f("d MMM", d.hora(d.lapso.pedazos - 1)).replace(".", "") }
         val v = ArrayList<GraficaView.Traza>(); if (que == 0 && d.lapso != Historia.Lapso.MES) v += GraficaView.Traza(d.sube, PALETA[0], false); v.add(0, GraficaView.Traza(s, col))
-        g.poner(v, d.lapso == Historia.Lapso.MES, if (que == 2) null else 0f, d.cortes, { dice(it) }) { pie(d, it) }; g.contentDescription = "Gráfica de ${listOf("velocidad", "ping", "señal")[que]}"
+        g.poner(v, d.lapso == Historia.Lapso.MES, if (que == 2) null else 0f, d.cortes, rotulo = { dice(it) }) { pie(d, it) }; g.contentDescription = "Gráfica de ${listOf("velocidad", "ping", "señal")[que]}"
         ver(null); resumen.vaciar(); val x = s.filter { !it.isNaN() && (que != 0 || it > .1f) }.sorted()
         if (x.isEmpty()) { resumen.addView(context.nota("Aquí no hay mediciones. Se van juntando mientras usas el adaptador."), medidas(TODO, JUSTO, izq = dp(4))); return }
         resumen.addView(context.fila { fun caja(n: String, t: String, c: Int, i: Int) = addView(context.columna { background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(14), dp(12), dp(10), dp(12)); addView(context.texto(n, 14f, Color.SUAVE)); addView(context.texto(t, 18f, c, true).apply { maxLines = 1; fontFeatureSettings = "tnum" }, medidas(TODO, JUSTO, arriba = dp(2))) }, medidas(0, JUSTO, 1f, izq = if (i == 0) 0 else dp(5), der = if (i == 2) 0 else dp(5)))
@@ -144,8 +144,8 @@ class ArchivoPagina(c: Context, private val casa: Anfitrion, private val cualId:
         caja.addView(c.fila { addView(c.icono(iconoDe(x.tipo), Color.VERDE, 26), medidas(dp(26), dp(26), der = dp(14))); addView(c.columna { addView(c.texto(x.nombre, 22f, Color.TEXTO, true)); addView(c.texto(Archivos.TIPOS[x.tipo] ?: "", 14f, Color.SUAVE)) }, medidas(0, JUSTO, 1f)); addView(c.enlace("Nombre") { nombrar() }) }, medidas(TODO, JUSTO, arriba = dp(6), izq = dp(4)))
         if (x.resumen.isNotEmpty()) caja.addView(c.texto(x.resumen, 16f, Color.TEXTO).apply { setLineSpacing(0f, 1.18f) }, medidas(TODO, JUSTO, arriba = dp(14), izq = dp(4), der = dp(4)))
         u?.let { grafica(x, it) }
-        caja.addView(c.tarjeta { addView(c.renglon("Empezó", f("d MMM, h:mm:ss a", x.desde))); if (x.hasta - x.desde > 1500) addView(c.renglon("Terminó", f("d MMM, h:mm:ss a", x.hasta))); if (x.red.isNotEmpty()) addView(c.renglon("Red", x.red)); x.datos.forEach { (n, v) -> if (v.length > 46) addView(c.columna { setPadding(dp(18), dp(10), dp(18), dp(10)); addView(c.texto(n, 14f, Color.SUAVE)); addView(c.texto(v, 15f).apply { setLineSpacing(0f, 1.15f); setTextIsSelectable(true) }, medidas(TODO, JUSTO, arriba = dp(2))) }) else addView(c.renglon(n, v)) } }, medidas(TODO, JUSTO, arriba = dp(16)))
-        caja.addView(c.boton("Compartir", true) { compartir() }, medidas(TODO, dp(54), arriba = dp(16))); caja.addView(c.enlace("Borrar") { Hoja(c, "¿Borrar «${x.nombre}»?") { h -> addView(c.nota("No se puede recuperar, salvo que esté en una copia."), medidas(TODO, JUSTO, arriba = dp(6))); addView(c.boton("Borrar", true) { h.dismiss(); Archivos.borrar(listOf(cualId)); casa.cerrar() }, medidas(TODO, dp(50), arriba = dp(16))); addView(c.enlace("Mejor no") { h.dismiss() }, medidas(TODO, JUSTO)) } }, medidas(TODO, JUSTO, arriba = dp(6))); caja.enCascada()
+        caja.addView(c.tarjeta { addView(c.renglon("Empezó", f("d MMM, h:mm:ss a", x.desde))); if (x.hasta - x.desde > 1500) addView(c.renglon("Terminó", f("d MMM, h:mm:ss a", x.hasta))); if (x.red.isNotEmpty()) addView(c.renglon("Red", x.red)); if (x.marcas.isNotEmpty()) x.marcas.forEachIndexed { i, (t, m) -> addView(c.renglon("${i + 1}. $m", f("h:mm:ss a", t), Color.AMBAR)) }; x.datos.forEach { (n, v) -> if (v.length > 46) addView(c.columna { setPadding(dp(18), dp(10), dp(18), dp(10)); addView(c.texto(n, 14f, Color.SUAVE)); addView(c.texto(v, 15f).apply { setLineSpacing(0f, 1.15f); setTextIsSelectable(true) }, medidas(TODO, JUSTO, arriba = dp(2))) }) else addView(c.renglon(n, v)) } }, medidas(TODO, JUSTO, arriba = dp(16)))
+        caja.addView(c.fila { addView(c.boton("Comparar") { casa.abrir(EscogeOtraPagina(c, casa, x)) }, medidas(0, dp(54), 1f, der = dp(5))); addView(c.boton("Compartir", true) { compartir() }, medidas(0, dp(54), 1f, izq = dp(5))) }, medidas(TODO, JUSTO, arriba = dp(16))); caja.addView(c.enlace("Borrar") { Hoja(c, "¿Borrar «${x.nombre}»?") { h -> addView(c.nota("No se puede recuperar, salvo que esté en una copia."), medidas(TODO, JUSTO, arriba = dp(6))); addView(c.boton("Borrar", true) { h.dismiss(); Archivos.borrar(listOf(cualId)); casa.cerrar() }, medidas(TODO, dp(50), arriba = dp(16))); addView(c.enlace("Mejor no") { h.dismiss() }, medidas(TODO, JUSTO)) } }, medidas(TODO, JUSTO, arriba = dp(6))); caja.enCascada()
     }
     private fun grafica(x: Archivo, z: Curva) {
         val c = context; val metros = x.tipo == Archivos.ALCANCE; val nombres = listOf("bajada_mbps" to "Velocidad", "ping_ms" to "Ping", "senal_dbm" to "Señal").filter { (k, _) -> z.de(k)?.count { !it.isNaN() }?.let { it > 1 } == true }; if (nombres.isEmpty()) return
@@ -153,10 +153,70 @@ class ArchivoPagina(c: Context, private val casa: Anfitrion, private val cualId:
         fun dice(k: String, v: Float) = when { v.isNaN() -> "sin dato"; k == "ping_ms" -> mseg(v); k == "senal_dbm" -> "${v.toInt()} dBm"; else -> "${mbps(v)} Mbps" }
         fun donde(i: Int): String = if (metros) "a ${"%.0f".format(z.de("metros")?.getOrNull(i) ?: 0f)} m" else f("h:mm:ss a", x.desde + (i * z.cada * 1000).toLong())
         val g = GraficaView(c) { i -> num.text = if (i == null) "Desliza el dedo para ver cada momento" else "${dice(cual, z.de(cual)!![i])}, ${donde(i)}" }
-        fun pon() { val v = arrayListOf(GraficaView.Traza(z.de(cual)!!, if (cual == "ping_ms") PALETA[0] else Color.VERDE)); if (cual == "bajada_mbps") z.de("subida_mbps")?.let { v += GraficaView.Traza(it, PALETA[0], false) }; val cada = (z.n / 4).coerceAtLeast(1); g.poner(v, false, if (cual == "senal_dbm") null else 0f, emptyList(), { dice(cual, it) }) { i -> if (i % cada == 0) donde(i).replace(Regex(":\\d\\d (am|pm)"), " $1").removePrefix("a ") else null } }
+        fun pon() { val v = arrayListOf(GraficaView.Traza(z.de(cual)!!, if (cual == "ping_ms") PALETA[0] else Color.VERDE)); if (cual == "bajada_mbps") z.de("subida_mbps")?.let { v += GraficaView.Traza(it, PALETA[0], false) }; val cada = (z.n / 4).coerceAtLeast(1); g.poner(v, false, if (cual == "senal_dbm") null else 0f, emptyList(), x.marcas.map { (t, m) -> ((t - x.desde) / (z.cada * 1000)).toInt() to m }, { dice(cual, it) }) { i -> if (i % cada == 0) donde(i).replace(Regex(":\\d\\d (am|pm)"), " $1").removePrefix("a ") else null } }
         caja.addView(c.tarjeta { setPadding(dp(14), dp(14), dp(14), dp(12)); if (nombres.size > 1) addView(Segmentos(c, nombres.map { it.second }, 0) { cual = nombres[it].first; pon() }, medidas(TODO, JUSTO, abajo = dp(12))); addView(g, medidas(TODO, dp(210))); addView(num, medidas(TODO, JUSTO, arriba = dp(8))) }, medidas(TODO, JUSTO, arriba = dp(16))); pon()
     }
-    private fun nombrar() { val x = a ?: return; Hoja(context, "¿Cómo le ponemos?", true) { h -> val n = context.campo("Nombre", x.nombre); addView(n, medidas(TODO, JUSTO, arriba = dp(12))); addView(context.boton("Guardar", true) { val s = n.text.toString().trim(); if (s.isNotEmpty()) { a = x.con(s); Archivos.renombrar(cualId, s); pintar() }; h.dismiss() }, medidas(TODO, dp(52), arriba = dp(14))) } }
+    private fun nombrar() { val x = a ?: return; Hoja(context, "¿Cómo le ponemos?", true) { h -> val n = context.campo("Nombre", x.nombre).apply { setSelectAllOnFocus(true) }; addView(n, medidas(TODO, JUSTO, arriba = dp(12))); addView(context.boton("Guardar", true) { val s = n.text.toString().trim(); if (s.isNotEmpty()) { a = x.con(s); Archivos.renombrar(cualId, s); pintar() }; h.dismiss() }, medidas(TODO, dp(52), arriba = dp(14))) } }
     private fun compartir() { val x = a ?: return; val z = u; val app = context.applicationContext; fun va(csv: Boolean) { thread { val si = runCatching { Respaldo.investigacion(app, csv).writeText(if (csv) Archivos.csv(x, z!!) else Archivos.texto(x)) }.isSuccess; post { if (si) mandar(context, if (csv) Respaldo.uriCsv else Respaldo.uriTexto, if (csv) "text/csv" else "text/plain", x.nombre) } } }
         if (z == null) { va(false); return }; Hoja(context, "Compartir como…") { h -> addView(context.opcion(R.drawable.ic_nota, "Resumen", "Un texto con todos los datos") { h.dismiss(); va(false) }); addView(context.opcion(R.drawable.ic_tablero, "Tabla para Excel", "${z.n} mediciones, cada una con su hora") { h.dismiss(); va(true) }) } }
+}
+
+/** Con cuál compararla: primero las de la misma clase. */
+@SuppressLint("ViewConstructor")
+class EscogeOtraPagina(c: Context, private val casa: Anfitrion, private val a: Archivo) : Pagina(c, "¿Con cuál la comparo?", casa::cerrar) {
+    init { thread { val v = Archivos.todos().filter { it.id != a.id && it.tipo == a.tipo }.take(80); post {
+        if (v.isEmpty()) parrafo("Todavía no hay otra de «${(Archivos.TIPOS[a.tipo] ?: "este tipo").lowercase()}». Cuando tengas dos, aquí las pones frente a frente.", 10) else tarjeta(6) { v.forEach { b -> addView(c.opcion(iconoDe(b.tipo), b.nombre, "${f("EEE d MMM, h:mm a", b.desde).replace(".", "")} · ${b.resumen}") { casa.cerrar(); casa.abrir(FrentePagina(c, casa, a.id, b.id)) }.apply { findViewWithTag<TextView>("nota")?.apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END } }) } } } } }
+}
+/** Dos investigaciones encimadas desde el mismo arranque, y sus datos frente a frente. */
+@SuppressLint("SetTextI18n", "ViewConstructor")
+class FrentePagina(c: Context, casa: Anfitrion, a: Long, b: Long) : Pagina(c, "Frente a frente", casa::cerrar) {
+    private val otro = PALETA[0]
+    init { thread { val x = Archivos.leer(a); val y = Archivos.leer(b); post { if (x == null || y == null) parrafo("Una de las dos ya no está.", 10) else pintar(x.first, x.second, y.first, y.second) } } }
+    private fun pintar(x: Archivo, u: Curva?, y: Archivo, w: Curva?) {
+        val c = context; fun quien(q: Archivo, col: Int) = c.columna { background = placa(Color.PIEZA, dp(18).toFloat()); setPadding(dp(14), dp(12), dp(12), dp(12)); addView(View(c).apply { background = placa(col, dp(3).toFloat()) }, medidas(dp(28), dp(5), abajo = dp(8))); addView(c.texto(q.nombre, 16f, Color.TEXTO, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }); addView(c.texto(f("d MMM, h:mm a", q.desde).replace(".", ""), 14f, Color.SUAVE), medidas(TODO, JUSTO, arriba = dp(2))) }
+        cuerpo.addView(c.fila { gravity = Gravity.TOP; addView(quien(x, Color.VERDE), medidas(0, JUSTO, 1f, der = dp(5))); addView(quien(y, otro), medidas(0, JUSTO, 1f, izq = dp(5))) }, medidas(TODO, JUSTO, arriba = dp(6)))
+        if (u != null && w != null && "metros" !in u.columnas) curva(u, w) else if (u != null && w != null) curva(u, w, true)
+        // Solo lo que las dos tienen; lo demás no se puede comparar
+        val m = y.datos.toMap(); val filas = x.datos.filter { it.first in m && it.second.length <= 40 && (m[it.first]?.length ?: 99) <= 40 }; if (filas.isEmpty()) { parrafo("No tienen datos en común.", 14); return }
+        tarjeta(14) { filas.forEach { (k, v) -> val o = m[k]!!; val g = gana(k, v, o); addView(c.columna { setPadding(dp(18), dp(9), dp(18), dp(9)); addView(c.texto(k, 14f, Color.SUAVE)); addView(c.fila { addView(c.texto(v, 16f, if (g > 0) Color.BIEN else Color.TEXTO, g > 0).apply { fontFeatureSettings = "tnum" }, medidas(0, JUSTO, 1f, der = dp(8))); addView(c.texto(o, 16f, if (g < 0) Color.BIEN else Color.TEXTO, g < 0).apply { fontFeatureSettings = "tnum" }, medidas(0, JUSTO, 1f, izq = dp(8))) }, medidas(TODO, JUSTO, arriba = dp(2))) }) } }
+        parrafo("En verde, la que salió mejor. Diferencias chicas son normales entre una medición y otra.", 14).textSize = 14f; cuerpo.enCascada()
+    }
+    /** 1 si gana la primera, -1 la segunda, 0 si no se puede decir o van casi iguales. */
+    private fun gana(k: String, a: String, b: String): Int { val n = k.lowercase(); val menos = "ping" in n || "variación" in n || "dns" in n || "tarda" in n; val mas = "mbps" in a.lowercase() && "mbps" in b.lowercase() || "señal" == n; if (!menos && !mas || "normal" in n || "enlace" in n) return 0
+        fun num(s: String) = Regex("-?[0-9]+(\\.[0-9]+)?").find(s)?.value?.toFloatOrNull()
+        val x = num(a) ?: return 0; val y = num(b) ?: return 0; if (kotlin.math.abs(x - y) < maxOf(kotlin.math.abs(x), kotlin.math.abs(y)) * .06f) return 0; return if ((x > y) != menos) 1 else -1 }
+    private fun curva(u: Curva, w: Curva, metros: Boolean = false) {
+        val c = context; val hay = listOf("bajada_mbps" to "Velocidad", "ping_ms" to "Ping", "senal_dbm" to "Señal").filter { (k, _) -> listOf(u, w).all { z -> z.de(k)?.count { !it.isNaN() }?.let { it > 1 } == true } }; if (hay.isEmpty()) return
+        val paso = maxOf(u.cada, w.cada); val n = maxOf(u.n * u.cada, w.n * w.cada).div(paso).toInt().coerceIn(2, 1800); var cual = hay[0].first; val num = c.texto("", 15f, Color.SUAVE).apply { fontFeatureSettings = "tnum" }
+        /** Las dos con el mismo paso, contando desde que cada una empezó. */
+        fun parejo(z: Curva) = z.de(cual)!!.let { v -> FloatArray(n) { i -> val k = (i * paso / z.cada).toInt(); if (metros) v.getOrElse(i) { Float.NaN } else v.getOrElse(k) { Float.NaN } } }
+        fun dice(v: Float) = when { v.isNaN() -> "nada"; cual == "ping_ms" -> mseg(v); cual == "senal_dbm" -> "${v.toInt()} dBm"; else -> "${mbps(v)} Mbps" }
+        fun a(i: Int) = if (metros) "$i m" else (i * paso).toInt().let { if (it < 60) "$it s" else "${it / 60}:${"%02d".format(it % 60)}" }
+        var p = parejo(u); var q = parejo(w); val g = GraficaView(c) { i -> num.text = if (i == null) "Desliza el dedo para comparar cada momento" else "${dice(p[i])} contra ${dice(q[i])}, a ${a(i)}" }
+        fun pon() { p = parejo(u); q = parejo(w); val cada = (n / 4).coerceAtLeast(1); g.poner(listOf(GraficaView.Traza(p, Color.VERDE, false), GraficaView.Traza(q, otro, false)), false, if (cual == "senal_dbm") null else 0f, rotulo = { dice(it) }) { i -> if (i % cada == 0) a(i) else null } }
+        tarjeta(12) { setPadding(dp(14), dp(14), dp(14), dp(12)); if (hay.size > 1) addView(Segmentos(c, hay.map { it.second }, 0) { cual = hay[it].first; pon() }, medidas(TODO, JUSTO, abajo = dp(12))); addView(g, medidas(TODO, dp(210))); addView(num, medidas(TODO, JUSTO, arriba = dp(8))) }; pon()
+    }
+}
+
+// ------------------------------------------------------------------ Cuánto va a tardar
+/** Lo que tarda un archivo con la velocidad que de verdad da tu internet. */
+@SuppressLint("SetTextI18n", "ViewConstructor")
+class TardaPagina(c: Context, casa: Anfitrion) : Pagina(c, "¿Cuánto va a tardar?", casa::cerrar) {
+    private val campo = c.campoNumero("500", Mem.s("tardaPesa") ?: ""); private var gigas = Mem.b("tardaGB", false); private val num = c.texto("", 44f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; includeFontPadding = false; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }; private val sub = c.texto("", 16f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.18f) }; private val r = c.columna()
+    private var normal = 0f; private var mejor = 0f; private var hora = -1; private var peor = 0f
+    init {
+        parrafo("¿Cuánto pesa lo que quieres bajar?", 4)
+        cuerpo.addView(c.fila { addView(campo, medidas(0, JUSTO, 1f, der = dp(10))); addView(Segmentos(c, listOf("MB", "GB"), if (gigas) 1 else 0) { gigas = it == 1; Mem.pon("tardaGB", gigas); pintar() }, medidas(dp(140), JUSTO)) }, medidas(TODO, JUSTO, arriba = dp(12)))
+        cuerpo.addView(num, medidas(TODO, JUSTO, arriba = dp(34))); cuerpo.addView(sub, medidas(TODO, JUSTO, arriba = dp(8), izq = dp(8), der = dp(8))); cuerpo.addView(r, medidas(TODO, JUSTO, arriba = dp(10)))
+        parrafo("Sale de lo que tu internet ha dado de verdad, no de lo que prometen. Si el sitio es lento, tarda más: eso no lo decide tu red.", 16).textSize = 14f
+        campo.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: android.text.Editable?) { Mem.pon("tardaPesa", s.toString()); pintar() } })
+    }
+    override fun alMostrar() { thread { val v = Caja.leer(Motor.estado.red.ifEmpty { null }); val h = Caja.porHora(v); val n = Caja.normal(); val p = com.lalocf.wifidriver.red.Resultado.guardados().firstOrNull()?.bajada ?: 0f; post { normal = if (n > 0) n else p; val b = h.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }; mejor = b?.value ?: 0f; hora = b?.index ?: -1; peor = h.filterNotNull().minOrNull() ?: 0f; pintar() } } }
+    private fun dura(mb: Float, vel: Float) = tiempo((mb * 8 / vel).toLong().coerceAtLeast(1))
+    private fun pintar() { r.vaciar(); val x = campo.text.toString().replace(',', '.').toFloatOrNull() ?: 0f; val mb = x * if (gigas) 1024 else 1
+        if (normal <= 0) { num.text = "—"; sub.text = "Todavía no sé qué velocidad te da tu internet. Haz una prueba de velocidad y regresa."; return }
+        if (mb <= 0) { num.text = "—"; sub.text = "Escribe el peso. Lo dice la página donde lo vas a bajar."; return }
+        num.text = dura(mb, normal); sub.text = "a tu velocidad de siempre, ${mbps(normal)} Mbps"
+        r.addView(context.tarjeta { if (hora >= 0 && mejor > normal * 1.15f) addView(context.renglon("A tu mejor hora, como a las ${if (hora % 12 == 0) 12 else hora % 12} ${if (hora < 12) "am" else "pm"}", dura(mb, mejor), Color.BIEN)); if (peor > 0 && peor < normal * .8f) addView(context.renglon("En tu peor hora", dura(mb, peor), Color.AMBAR))
+            addView(context.renglon("Baja por segundo", "${"%.1f".format(normal / 8)} MB")); if (Paquete.puesto) { val q = Paquete.quedan(); addView(context.renglon("De lo que te queda", if (q <= 0) "Ya no te quedan GB" else if (mb > q) "No te alcanza: quedan ${"%.1f".format(q / 1024)} GB" else "Usa el ${"%.0f".format(mb / q * 100)} %", if (mb > q) Color.ROJO else Color.TEXTO)) } }) }
 }

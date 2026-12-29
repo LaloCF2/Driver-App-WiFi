@@ -15,6 +15,9 @@ import java.util.concurrent.Executors
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+/** «3:05 p. m.» se queda en «3:05 pm», traiga el espacio que traiga. */
+fun horaCorta(s: String) = s.replace(Regex("([ap])\\.[\\s\\u00a0\\u202f]*m\\."), "$1m")
+
 /** Mediciones seguidas: una columna por cosa medida, una cada [cada] segundos. NaN: no hubo dato. */
 class Curva(val cada: Float, val columnas: List<String>, val v: List<FloatArray>) {
     val n get() = v.firstOrNull()?.size ?: 0
@@ -26,10 +29,10 @@ class Curva(val cada: Float, val columnas: List<String>, val v: List<FloatArray>
 }
 
 /** Una investigación guardada. [solo]: la guardó la app por su cuenta. */
-class Archivo(val id: Long, val tipo: String, val nombre: String, val desde: Long, val hasta: Long, val red: String, val resumen: String, val datos: List<Pair<String, String>>, val solo: Boolean, val conCurva: Boolean) {
-    fun json(): JSONObject = JSONObject().put("id", id).put("t", tipo).put("n", nombre).put("d", desde).put("h", hasta).put("r", red).put("s", resumen).put("x", JSONArray().apply { datos.forEach { put(JSONArray().put(it.first).put(it.second)) } }).put("solo", solo).put("curva", conCurva)
-    fun con(n: String) = Archivo(id, tipo, n, desde, hasta, red, resumen, datos, false, conCurva)
-    companion object { fun de(o: JSONObject) = Archivo(o.getLong("id"), o.getString("t"), o.getString("n"), o.getLong("d"), o.getLong("h"), o.optString("r"), o.optString("s"), o.getJSONArray("x").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { x -> x.getString(0) to x.getString(1) } } }, o.optBoolean("solo"), o.optBoolean("curva")) }
+class Archivo(val id: Long, val tipo: String, val nombre: String, val desde: Long, val hasta: Long, val red: String, val resumen: String, val datos: List<Pair<String, String>>, val solo: Boolean, val conCurva: Boolean, val marcas: List<Pair<Long, String>> = emptyList()) {
+    fun json(): JSONObject = JSONObject().put("id", id).put("t", tipo).put("n", nombre).put("d", desde).put("h", hasta).put("r", red).put("s", resumen).put("x", JSONArray().apply { datos.forEach { put(JSONArray().put(it.first).put(it.second)) } }).put("solo", solo).put("curva", conCurva).also { o -> if (marcas.isNotEmpty()) o.put("m", JSONArray().apply { marcas.forEach { put(JSONArray().put(it.first).put(it.second)) } }) }
+    fun con(n: String) = Archivo(id, tipo, n, desde, hasta, red, resumen, datos, false, conCurva, marcas)
+    companion object { fun de(o: JSONObject) = Archivo(o.getLong("id"), o.getString("t"), o.getString("n"), o.getLong("d"), o.getLong("h"), o.optString("r"), o.optString("s"), o.getJSONArray("x").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { x -> x.getString(0) to x.getString(1) } } }, o.optBoolean("solo"), o.optBoolean("curva"), o.optJSONArray("m")?.let { a -> (0 until a.length()).map { a.getJSONArray(it).let { x -> x.getLong(0) to x.getString(1) } } } ?: emptyList()) }
 }
 
 /**
@@ -50,8 +53,8 @@ object Archivos {
     private var ultimo = 0L
     @Synchronized fun nuevoId(): Long { ultimo = maxOf(System.currentTimeMillis(), ultimo + 1); return ultimo }
     /** Se escribe aparte. Con un [id] de antes, lo cambia. */
-    fun guardar(tipo: String, nombre: String, resumen: String, datos: List<Pair<String, String>>, desde: Long = System.currentTimeMillis(), hasta: Long = System.currentTimeMillis(), red: String = Donde.nombre(), curva: Curva? = null, solo: Boolean = false, id: Long = nuevoId()): Long {
-        val a = Archivo(id, tipo, nombre.trim().take(60).ifEmpty { TIPOS[tipo] ?: "Sin nombre" }, desde, hasta, red, resumen, datos, solo, curva != null && curva.n > 1)
+    fun guardar(tipo: String, nombre: String, resumen: String, datos: List<Pair<String, String>>, desde: Long = System.currentTimeMillis(), hasta: Long = System.currentTimeMillis(), red: String = Donde.nombre(), curva: Curva? = null, solo: Boolean = false, id: Long = nuevoId(), marcas: List<Pair<Long, String>> = emptyList()): Long {
+        val a = Archivo(id, tipo, nombre.trim().take(60).ifEmpty { TIPOS[tipo] ?: "Sin nombre" }, desde, hasta, red, resumen, datos, solo, curva != null && curva.n > 1, marcas)
         cola.execute { runCatching { escribir(a, if (a.conCurva) curva!!.json().toString() else null); recorta(); avisa() }.onFailure { Motor.anotar("archivos: $it") } }
         return id
     }
@@ -71,13 +74,14 @@ object Archivos {
 
     // ---- para llevar ----
     private val MX = Locale("es", "MX")
-    fun fecha(t: Long): String = SimpleDateFormat("d 'de' MMMM 'de' yyyy, h:mm:ss a", MX).format(Date(t))
+    fun fecha(t: Long): String = horaCorta(SimpleDateFormat("d 'de' MMMM 'de' yyyy, h:mm:ss a", MX).format(Date(t)))
     fun texto(a: Archivo) = buildString {
         append(a.nombre).append('\n').append(TIPOS[a.tipo] ?: "Investigación").append(" · WiFi Driver\n\n"); append("Empezó: ").append(fecha(a.desde)).append('\n'); if (a.hasta - a.desde > 1000) append("Terminó: ").append(fecha(a.hasta)).append('\n'); if (a.red.isNotEmpty()) append("Red: ").append(a.red).append('\n')
         if (a.resumen.isNotEmpty()) append('\n').append(a.resumen).append('\n'); if (a.datos.isNotEmpty()) append('\n'); a.datos.forEach { (k, v) -> append(k).append(": ").append(v).append('\n') }
+        if (a.marcas.isNotEmpty()) { append("\nMomentos marcados\n"); a.marcas.forEach { (t, m) -> append(fecha(t)).append(": ").append(m).append('\n') } }
     }
     /** Para abrirlo en Excel o en Hojas de cálculo: una fila por medición, con su hora. */
-    fun csv(a: Archivo, c: Curva): String { val h = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT); return buildString { append("hora,").append(c.columnas.joinToString(",")).append('\n'); for (i in 0 until c.n) { append(h.format(Date(a.desde + (i * c.cada * 1000).toLong()))); c.v.forEach { x -> append(','); x.getOrElse(i) { Float.NaN }.let { if (!it.isNaN()) append("%.2f".format(Locale.ROOT, it)) } }; append('\n') } } }
+    fun csv(a: Archivo, c: Curva): String { val h = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT); return buildString { val con = a.marcas.isNotEmpty(); append("hora,").append(c.columnas.joinToString(",")).append(if (con) ",marca\n" else "\n"); for (i in 0 until c.n) { append(h.format(Date(a.desde + (i * c.cada * 1000).toLong()))); c.v.forEach { x -> append(','); x.getOrElse(i) { Float.NaN }.let { if (!it.isNaN()) append("%.2f".format(Locale.ROOT, it)) } }; if (con) { val t0 = a.desde + (i * c.cada * 1000).toLong(); val t1 = t0 + (c.cada * 1000).toLong(); append(',').append(a.marcas.filter { it.first in t0 until t1 }.joinToString(" / ") { it.second.replace(',', ' ').replace('"', ' ') }) }; append('\n') } } }
     fun nombreDe(a: Archivo) = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(a.desde)) + " " + a.nombre.map { if (it.isLetterOrDigit() || it in " -_.") it else ' ' }.joinToString("").replace(Regex(" +"), " ").trim().ifEmpty { "sin nombre" }
     /** Todo en un ZIP que se abre en cualquier lado, con la historia por minuto. No lleva contraseñas. Fuera del hilo principal. */
     fun zip(salida: java.io.OutputStream) = cola.submit { ZipOutputStream(salida.buffered()).use { z ->

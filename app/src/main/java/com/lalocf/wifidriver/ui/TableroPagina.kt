@@ -46,7 +46,7 @@ class TableroPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Tabler
     private val r = object : Runnable { override fun run() { if (!viva) return; latido(); postDelayed(this, 1000) } }
     init {
         cabeza.addView(c.enlace("Grabar") { toca() }.also { graba = it }); cabeza.addView(c.icono(R.drawable.ic_puntos, Color.TEXTO).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = "Opciones del tablero"; tocable(0, 24) { opciones() } }, medidas(dp(48), dp(48), der = dp(8)))
-        punto.background = placa(Color.ROJO, dp(6).toFloat()); franja.apply { background = placa(Color.PIEZA, dp(16).toFloat()); setPadding(dp(16), dp(6), dp(6), dp(6)); visibility = GONE; addView(punto, medidas(dp(11), dp(11), der = dp(12))); addView(dice, medidas(0, JUSTO, 1f)); addView(c.enlace("Terminar") { terminar() }) }
+        punto.background = placa(Color.ROJO, dp(6).toFloat()); franja.apply { background = placa(Color.PIEZA, dp(16).toFloat()); setPadding(dp(16), dp(6), dp(6), dp(6)); visibility = GONE; addView(punto, medidas(dp(11), dp(11), der = dp(12))); addView(dice, medidas(0, JUSTO, 1f)); addView(c.icono(R.drawable.ic_marca, Color.AMBAR).apply { setPadding(dp(11), dp(11), dp(11), dp(11)); contentDescription = "Marcar este momento"; tocable(0, 24) { marcar() } }, medidas(dp(46), dp(46))); addView(c.enlace("Terminar") { terminar() }) }
         cuerpo.setPadding(dp(16), 0, dp(16), dp(16)); cuerpo.addView(franja, medidas(TODO, JUSTO, abajo = dp(8))); cuerpo.addView(v, medidas(TODO, 0, 1f))
     }
     override fun alMostrar() {
@@ -64,16 +64,20 @@ class TableroPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Tabler
             bajo0 = b; subio0 = s; t0 = t; v.red = Web.redActual(context)
         }
         v.apps = if (on) Motor.gastos().filter { it.porSegundo > 3_000 }.sortedByDescending { it.porSegundo }.take(3).map { Apps.de(context, it.uid) to it.porSegundo } else emptyList(); v.latido(on)
-        val s = Grabacion.sesion; graba.visibility = if (s?.manual == true) GONE else VISIBLE; franja.visibility = if (s != null) VISIBLE else GONE; franja.getChildAt(2).visibility = if (s?.manual == true) VISIBLE else GONE
+        val s = Grabacion.sesion; graba.visibility = if (s?.manual == true) GONE else VISIBLE; franja.visibility = if (s != null) VISIBLE else GONE; franja.getChildAt(3).visibility = if (s?.manual == true) VISIBLE else GONE
         if (s != null) { dice.text = "${if (s.manual) "Grabando" else "Grabando sola"} ${tiempo(s.segundos)} · ${tamano(s.bajo)}" + (s.nombre ?: Grabacion.quienBaja(s))?.let { " · $it" }.orEmpty(); punto.animate().alpha(if (punto.alpha > .6f) .25f else 1f).setDuration(700).start() }
         // Una que se grabó sola acaba de terminar: se dice cuál, para abrirla de una vez
         val antes = vista; vista = s?.id; if (antes != null && s == null && terminada != antes) { terminada = antes; postDelayed({ thread { val a = Archivos.leer(antes)?.first; post { if (viva && a != null) Toast.makeText(context, "Se guardó «${a.nombre}»: ${a.resumen}", Toast.LENGTH_LONG).show() } } }, 400) }
     }
     private var terminada = 0L
+    /** La hora se toma al tocar; qué pasó se dice después. */
+    private fun marcar() { val t = System.currentTimeMillis(); vibrarSuave(context); Hoja(context, "¿Qué pasó ${horaCorta(java.text.SimpleDateFormat("h:mm:ss a", java.util.Locale("es", "MX")).format(java.util.Date(t)))}?") { h -> fun pon(s: String) { h.dismiss(); if (Grabacion.sesion == null) Toast.makeText(context, "La grabación ya había terminado", Toast.LENGTH_SHORT).show() else Grabacion.marcar(t, s); v.invalidate() }
+            listOf("Se trabó", "Subió el ping", "Se puso rápido", "Cambié de lugar").chunked(2).forEach { q -> addView(context.fila { q.forEachIndexed { i, s -> addView(context.boton(s) { pon(s) }, medidas(0, dp(50), 1f, izq = if (i == 0) 0 else dp(5), der = if (i == 0) dp(5) else 0)) } }, medidas(TODO, JUSTO, arriba = dp(10))) }
+            val n = context.campo("Otra cosa…"); addView(n, medidas(TODO, JUSTO, arriba = dp(14))); addView(context.boton("Marcar", true) { pon(n.text.toString().trim().ifEmpty { "Marca" }) }, medidas(TODO, dp(52), arriba = dp(12))) } }
     private fun toca() { Grabacion.empezar(); vibrarSuave(context); latido(); if (Motor.estado.fase != Fase.EN_LINEA) Toast.makeText(context, "Sin el adaptador graba mientras veas el tablero, y no puede saber qué app es", Toast.LENGTH_LONG).show() }
     private fun terminar() {
         val s = Grabacion.sesion ?: return; val sugiere = s.nombre ?: Grabacion.quienBaja(s) ?: "Grabación"
-        Hoja(context, "¿Cómo le ponemos?") { h -> val n = context.campo("Nombre", sugiere); addView(context.nota("${tiempo(s.segundos)}, bajó ${tamano(s.bajo)}." + if (s.nombre == null && sugiere != "Grabación") " $sugiere fue la que más descargó." else ""), medidas(TODO, JUSTO, arriba = dp(4))); addView(n, medidas(TODO, JUSTO, arriba = dp(14)))
+        Hoja(context, "¿Cómo le ponemos?") { h -> val n = context.campo("Nombre", sugiere).apply { setSelectAllOnFocus(true) }; addView(context.nota("${tiempo(s.segundos)}, bajó ${tamano(s.bajo)}." + if (s.nombre == null && sugiere != "Grabación") " $sugiere fue la que más descargó." else ""), medidas(TODO, JUSTO, arriba = dp(4))); addView(n, medidas(TODO, JUSTO, arriba = dp(14)))
             addView(context.boton("Guardar", true) { h.dismiss(); val id = Grabacion.terminar(n.text.toString().trim().ifEmpty { sugiere }); terminada = id ?: 0; latido(); if (id != null) { vibrarSuave(context); casa.abrir(ArchivoPagina(context, casa, id)) } }, medidas(TODO, dp(52), arriba = dp(16)))
             addView(context.fila { gravity = Gravity.CENTER; addView(context.enlace("Seguir grabando") { h.dismiss() }); addView(context.enlace("Tirarla") { h.dismiss(); terminada = s.id; Grabacion.tirar(); latido() }) }, medidas(TODO, JUSTO, arriba = dp(6))) }
     }
@@ -120,7 +124,7 @@ class TableroView(c: Context) : View(c) {
         fun linea(x: FloatArray, c: Int, llena: Boolean) { if (x.size < 2) return; ruta.reset(); val paso = w / 299f; val x0 = w - (x.size - 1) * paso; x.forEachIndexed { i, v -> if (i == 0) ruta.moveTo(x0, y(v)) else ruta.lineTo(x0 + i * paso, y(v)) }; p.shader = null; p.style = Paint.Style.STROKE; p.strokeJoin = Paint.Join.ROUND; p.strokeWidth = max(dp(2).toFloat(), h * .003f); p.color = c; cv.drawPath(ruta, p); if (llena) { ruta.lineTo(w, yb); ruta.lineTo(x0, yb); ruta.close(); p.style = Paint.Style.FILL; p.shader = LinearGradient(0f, ya, 0f, yb, c and 0xFFFFFF or 0x44000000, c and 0xFFFFFF, Shader.TileMode.CLAMP); cv.drawPath(ruta, p); p.shader = null } }
         linea(s, PALETA[0], false); linea(d, Color.VERDE, true); t(cv, "%.0f Mbps".format(techo), 0f, ya - dp(5), dp(12).toFloat(), Color.SUAVE); t(cv, "últimos 5 minutos", w, ya - dp(5), dp(12).toFloat(), Color.SUAVE, al = Paint.Align.RIGHT)
         // Lo que se está grabando se marca en la gráfica, desde donde empezó
-        Grabacion.sesion?.let { q -> val x0 = (w - q.segundos * w / 299f).coerceAtLeast(0f); p.style = Paint.Style.FILL; p.color = Color.ROJO and 0xFFFFFF or (0x1C shl 24); cv.drawRect(x0, ya, w, yb, p); p.color = Color.ROJO; cv.drawRect(x0, ya, x0 + dp(2), yb, p) }
+        Grabacion.sesion?.let { q -> val x0 = (w - q.segundos * w / 299f).coerceAtLeast(0f); p.style = Paint.Style.FILL; p.color = Color.ROJO and 0xFFFFFF or (0x1C shl 24); cv.drawRect(x0, ya, w, yb, p); p.color = Color.ROJO; cv.drawRect(x0, ya, x0 + dp(2), yb, p); p.color = Color.AMBAR; val yo = System.currentTimeMillis(); q.marcas.forEach { (t, _) -> val x = w - (yo - t) / 1000f * w / 299f; if (x > 0) { cv.drawRect(x - 1, ya, x + 1, yb, p); cv.drawCircle(x, ya + dp(5), dp(5).toFloat(), p) } } }
         if (visto != b) postInvalidateOnAnimation()
     }
 }

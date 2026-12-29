@@ -303,7 +303,7 @@ def visitas():
     while red and not state.get("dead"):       # la tablet se acerca y se aleja, para el radar
         k += 1; a.senal = -45 - abs(k % 40 - 20); b.senal = -67; time.sleep(.5)
         for c in (a, b): c.dato(MAC, 0x800, cliente.ip4(c.ip, c.gw, 1, b"\0\0\0\0\0\0\0\0"))
-        if red["junto"]: b.dato(MAC, 0x800, cliente.ip4(b.ip, bytes([8, 8, 8, 8]), 1, b"\x08\0\xf7\xff\0\0\0\0"))
+        if red and red["junto"]: b.dato(MAC, 0x800, cliente.ip4(b.ip, bytes([8, 8, 8, 8]), 1, b"\x08\0\xf7\xff\0\0\0\0"))
 def on_msg_ap(nm, p):
     """Ordenes del modo repetidor. True: ya se contesto"""
     global red

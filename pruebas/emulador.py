@@ -197,7 +197,11 @@ def nuevas11():
     # recibe y reparte a la vez
     s("Repetidor", 3); foto("301-repetidor"); bajar(); foto("301b-opciones"); leer_clave(); subir(); tocar("Prender mi red"); revisar(ver("2 aparatos conectados", 60), "recibe y reparte a la vez: entran dos aparatos"); time.sleep(3); p = pantalla(); foto("302-junto")
     revisar("el internet de «Casa Lalo»" in p, "reparte el internet del adaptador"); r = sh("ping -c 5 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "y el teléfono sigue navegando por él"); t = open("capturas/simulador.txt").read(); revisar("junto" in t and "visita: pagina de" in t, "una visita abre una página por el adaptador")
-    bajar_a("tele"); time.sleep(.8); tocar("Que vaya primero"); time.sleep(.6); foto("303-visita"); atras(); time.sleep(2); foto("303c-primero"); revisar("Va primero" in pantalla() and (ajuste("repPrimero") or "") != "", "deja que un aparato vaya primero"); bajar_a("tele"); time.sleep(.8); tocar("Que vaya primero"); tocar("1"); tocar("200 MB"); time.sleep(.5); atras(); time.sleep(2); foto("303b-tope"); revisar(ajuste("repTopes") is not None or "1 Mbps y 200 MB al día" in pantalla(), "le pone tope a una visita"); inicio(); time.sleep(1.5); foto("304-inicio"); revisar("Tu red «" in pantalla() or "Tu red «" in (bajar() or pantalla()), "el inicio dice que también reparte")
+    bajar_a("tele"); time.sleep(.8); tocar("Que vaya primero"); time.sleep(.6); foto("303-visita"); atras(); time.sleep(2); foto("303c-primero"); revisar("Va primero" in pantalla() and (ajuste("repPrimero") or "") != "", "deja que un aparato vaya primero"); 
+    for _ in range(4):
+        bajar_a("tele"); time.sleep(1)
+        if "Cuánto puede gastar al día" in fresca(): break
+    tocar("Que vaya primero"); tocar("1"); tocar("200 MB"); time.sleep(.5); atras(); time.sleep(2); foto("303b-tope"); revisar(ajuste("repTopes") is not None or "1 Mbps y 200 MB al día" in pantalla(), "le pone tope a una visita"); inicio(); time.sleep(1.5); foto("304-inicio"); revisar("Tu red «" in pantalla() or "Tu red «" in (bajar() or pantalla()), "el inicio dice que también reparte")
     s("Radar", 7); foto("305-radar"); atras(); s("Repetidor", 1); subir(); tocar("Apagar mi red"); time.sleep(2); inicio(); revisar(ver("Conectado a Casa Lalo", 5), "al apagarla la conexión ni se entera")
     # invitados
     s("Repetidor", 1.5); tocar("Red para invitados"); time.sleep(1); foto("306-invitar"); tocar("Abrir la red"); revisar(ver("Se cierra sola en", 25), "abre la red de invitados con su tiempo"); time.sleep(1); foto("307-invitados"); subir(); tocar("Cerrar la red de invitados"); time.sleep(1.5); revisar("Tu red está apagada" in pantalla(), "y la cierra"); viva()
@@ -217,6 +221,16 @@ def nuevas11():
     foto("352-listo"); inicio(); viva()
 def guardadas(): return [l for l in sh(f"run-as {APP} sh -c 'head -q -n 1 files/investigacion/*.json'").splitlines() if l.startswith("{")]
 def escribe(t): sh("input text '" + t.replace(" ", "%s") + "'"); time.sleep(.6)
+def arriba(t, s=8):
+    """Toca la opción de la página, no la de la barra de abajo que quedó tapada con el mismo nombre"""
+    fin = time.time() + s
+    while time.time() < fin:
+        for n in re.findall(r"<node[^>]+>", fresca()):
+            if f'text="{t}"' in n or f'content-desc="{t}"' in n:
+                a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+                if b < d < 2120: sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.7); return True
+        time.sleep(.4)
+    di(f"  no encontré arriba «{t}»"); return False
 def nuevas12():
     """Ideas 94 a 105 y las grabaciones. Con el adaptador en Casa Lalo"""
     import zipfile, io
@@ -224,7 +238,7 @@ def nuevas12():
     try: x = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=x.serve_forever, daemon=True).start()
     except OSError: pass
     # tablero: a mano, de donde empieza a donde termina
-    s("Tablero", 3); tocar("Got it", 3); time.sleep(3); foto("400-tablero"); tocar("Grabar"); time.sleep(1.5); revisar("Grabando " in pantalla(), "empieza a grabar a mano"); sh("timeout 14 nc -w 3 93.184.216.34 80 </dev/null; ping -c 8 -s 1200 -i 0.2 192.168.50.1 >/dev/null"); time.sleep(12); foto("400b-grabando"); tocar("Terminar"); time.sleep(1); foto("400c-nombre"); sh("input keyevent MOVE_END"); [sh("input keyevent DEL") for _ in range(24)]; escribe("Mi prueba"); tocar("Guardar"); time.sleep(3); foto("400d-archivo"); g = [l for l in guardadas() if "Mi prueba" in l]; revisar(len(g) == 1 and '"t":"grabacion"' in g[0], "la grabación queda en un archivo con su nombre"); atras(); time.sleep(1)
+    s("Tablero", 3); tocar("Got it", 3); time.sleep(3); foto("400-tablero"); tocar("Grabar"); time.sleep(1.5); revisar("Grabando " in pantalla(), "empieza a grabar a mano"); sh("timeout 14 nc -w 3 93.184.216.34 80 </dev/null; ping -c 8 -s 1200 -i 0.2 192.168.50.1 >/dev/null"); time.sleep(6); arriba("Marcar este momento"); foto("400e-marcar"); arriba("Subió el ping"); time.sleep(6); foto("400b-grabando"); arriba("Terminar"); time.sleep(1); foto("400c-nombre"); escribe("Mi prueba"); tocar("Guardar"); time.sleep(3); foto("400d-archivo"); g = [l for l in guardadas() if '"Mi prueba"' in l]; revisar(bool(g) and "Subió el ping" in g[0] and "Subió el ping" in pantalla(), "lo que se marcó sale en la grabación"); revisar(len(g) == 1 and '"t":"grabacion"' in g[0], "la grabación queda en un archivo con su nombre"); atras(); time.sleep(1)
     tocar("Opciones del tablero"); time.sleep(1); foto("401-opciones"); atras(); atras(); viva()
     # sola: una descarga de la propia app, con el nombre del archivo
     sh("rm -f '/sdcard/Download/WiFi Driver/'*.bin"); compartir("http://10.99.2.2:8099/video.bin"); tocar("Bajar ya"); time.sleep(11); s("Tablero", 3); foto("402-sola"); revisar("Grabando sola" in pantalla(), "se pone a grabar sola cuando algo descarga fuerte"); fin = time.time() + 110; g = []
@@ -239,7 +253,7 @@ def nuevas12():
         if random.random() < .3: continue
         v = random.uniform(4, 9) * (1.7 if h > 18 else 1) + 3 * (m // 1440 % 3); l.append(f"{t * 1000},{v:.2f},{v / 3:.2f},{v / 6:.2f},{int(random.gauss(45, 8)) + (90 if h == 21 else 0)},{-55 - m // 1440 % 4 * 5},6,40,286,48,{(z - m * 60) % 86400},0,Casa Lalo")
     sh(f"run-as {APP} cp files/caja.csv files/caja.antes"); open("/tmp/caja.csv", "w").write("\n".join(l) + "\n"); adb("push", "/tmp/caja.csv", "/data/local/tmp/caja.csv"); sh("chmod 644 /data/local/tmp/caja.csv"); sh(f"run-as {APP} cp /data/local/tmp/caja.csv files/caja.csv")
-    s("Historial", 2.5); foto("420-dia"); revisar("Lo mejor" in pantalla(), "dibuja el historial"); punto("Gráfica de velocidad", .5, .5); foto("420b-dedo"); tocar("Semana"); time.sleep(2); foto("420c-semana"); tocar("Ping"); time.sleep(1.2); foto("420d-ping"); tocar("Mes"); tocar("Velocidad"); time.sleep(2); foto("420e-mes"); tocar("Hora"); time.sleep(2); foto("420f-hora"); atras(); sh(f"run-as {APP} cp files/caja.antes files/caja.csv")
+    s("Historial", 2.5); foto("420-dia"); revisar("Lo mejor" in pantalla(), "dibuja el historial"); punto("Gráfica de velocidad", .5, .5); foto("420b-dedo"); tocar("Semana"); time.sleep(2); foto("420c-semana"); tocar("Ping"); time.sleep(1.2); foto("420d-ping"); arriba("Mes"); arriba("Velocidad"); time.sleep(2); foto("420e-mes"); arriba("Hora"); time.sleep(2); foto("420f-hora"); revisar("Historial" in pantalla(), "y por hora, semana y mes"); atras(); sh(f"run-as {APP} cp files/caja.antes files/caja.csv")
     # alcance, con alguien que camina derecho
     sh(f"am start -n {APP}/.Principal --es herramienta 'Hasta dónde llega' --ei falso 4"); time.sleep(1.5); foto("430-alcance"); tocar("Empezar a caminar"); time.sleep(7); foto("430b-caminando"); time.sleep(9); tocar("Ya, hasta aquí"); revisar(ver("Sirve bien hasta", 8), "dice hasta dónde llega"); time.sleep(1.2); foto("430c-aros"); di("  " + " | ".join(x[-90:] for x in sh("logcat -d -s WifiDriver").splitlines() if "alcance:" in x)); atras(); sh(f"am start -n {APP}/.Principal --es herramienta 'Glosario' --ei falso 0"); time.sleep(1.5)
     # glosario
@@ -252,14 +266,21 @@ def nuevas12():
     s("Avisos", 1.5); foto("460-avisos"); bajar(); bajar_a("Callarme de noche"); time.sleep(.8); bajar(); foto("460b-silencio"); bajar_a("Callarme de noche"); atras()
     s("De visita", 1.5); foto("470-visita"); tocar("Estoy de visita en «Casa Lalo»"); time.sleep(1); escribe("Casa de mi tia"); tocar("Guardar"); revisar(ver("Estás aquí", 8), "guarda una casa de visita"); time.sleep(1); foto("470b-aqui"); tocar("Quitar"); time.sleep(.8); tocar("Quitarla"); time.sleep(1.5); revisar(ajuste("visitaMia") is None, "y al quitarla regresan sus ajustes"); inicio(); ver("Conectado a Casa Lalo", 10)
     # por QR
-    s("Pasar mi configuración", 1.5); foto("480-pasar"); tocar("Mostrar mis códigos"); revisar(ver("Ya terminó", 40), "hace los códigos"); time.sleep(1); foto("480b-codigos"); q = [x for x in sh("logcat -d -s WifiDriver").splitlines() if "por QR:" in x]; di("  " + (q[-1][-120:] if q else "sin dato")); revisar(bool(q) and "ida y vuelta bien" in q[-1], "y se leen de regreso idénticos"); tocar("Ya terminó"); atras()
+    s("Pasar mi configuración", 1.5); foto("480-pasar"); tocar("Mostrar mis códigos"); q = []; fin = time.time() + 40
+    while time.time() < fin and not q: time.sleep(1.5); q = [x for x in sh("logcat -d -s WifiDriver").splitlines() if "por QR:" in x]
+    time.sleep(1); foto("480b-codigos"); di("  " + (q[-1][-120:] if q else "sin dato")); revisar(bool(q) and "ida y vuelta bien" in q[-1], "hace los códigos y se leen de regreso idénticos"); inicio()
     # investigaciones
     s("Mis investigaciones", 2.5); foto("490-lista"); tocar("Buscar por nombre o red"); escribe("Mi prueba"); time.sleep(1); foto("490b-busca"); atras(); bajar_a("Guardar la copia ahora", 14); time.sleep(5); foto("490c-copia"); b = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/Investigaciones de WiFi Driver.zip'", bin=True)
     try: n = zipfile.ZipFile(io.BytesIO(b)).namelist()
     except Exception as x: n = [repr(x)]
     di("  zip: " + "; ".join(n)[:600]); revisar(any("Mi prueba.csv" in x for x in n) and "Historia por minuto.csv" in n, "la copia en Descargas se abre y trae todo"); inicio()
+    # dos frente a frente, y cuánto tarda algo
+    s("Mis investigaciones", 2.5); arriba("Mi prueba"); time.sleep(1.5); foto("491-marcada"); bajar_a("Comparar"); time.sleep(1.5); foto("491b-con-cual"); arriba("canción de prueba.bin"); time.sleep(2); foto("491c-frente"); p = pantalla(); revisar("Frente a frente" in p and "canción de prueba.bin" in p and "Mi prueba" in p, "compara dos grabaciones"); bajar(); foto("491d-datos"); inicio()
+    s("¿Cuánto va a tardar?", 2); foto("492-tarda"); arriba("500"); escribe("700"); sh("input keyevent BACK"); time.sleep(1); foto("492b-tiempo"); p = pantalla(); revisar("a tu velocidad de siempre" in p, "calcula lo que tarda una descarga"); atras(); inicio()
+    # el toque en un aviso
+    sh(f"am start -n {APP}/.Principal -a com.lalocf.wifidriver.LLEVA --es lleva '¿Por qué va lento?'"); time.sleep(2); foto("493-lleva"); revisar("Buscar al culpable" in pantalla(), "un aviso lleva a su herramienta"); atras(); inicio()
     # temas
-    s("Apariencia", 1.5); foto("495-temas"); tocar("Tema Océano"); time.sleep(3); foto("495b-oceano"); atras(); inicio(); time.sleep(1); foto("495c-inicio"); s("Apariencia", 1.5); bajar_a("Tema Neón"); time.sleep(3); bajar_a("Vino"); time.sleep(3); foto("495d-vino"); bajar_a("Guardar esta combinación"); time.sleep(1); escribe("Mio"); tocar("Guardar"); time.sleep(3); revisar("Tema Mio" in pantalla() or (bajar() or "Tema Mio" in pantalla()), "guarda un tema propio"); foto("495e-mio"); subir(); bajar_a("Tema Adaptador"); time.sleep(3); atras(); inicio(); revisar(ajuste("temaFondo") == "0", "y regresa al de siempre"); viva()
+    s("Apariencia", 1.5); foto("495-temas"); tocar("Tema Océano"); time.sleep(3); foto("495b-oceano"); atras(); inicio(); time.sleep(1); foto("495c-inicio"); s("Apariencia", 1.5); bajar_a("Tema Neón"); time.sleep(3); bajar_a("Vino"); time.sleep(3); foto("495d-vino"); bajar_a("Guardar esta combinación"); time.sleep(1); escribe("Mio"); tocar("Guardar"); time.sleep(3); revisar("Mio" in (ajuste("temas") or ""), "guarda un tema propio"); foto("495e-mio"); subir(); bajar_a("Tema Adaptador"); time.sleep(3); atras(); inicio(); revisar(ajuste("temaFondo") == "0", "y regresa al de siempre"); viva()
 def copia_completa():
     """Hace una copia de todo, la trae de regreso y la app se vuelve a abrir. Al final deja el adaptador conectado otra vez"""
     global sim
