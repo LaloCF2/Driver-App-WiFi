@@ -215,7 +215,7 @@ class TardaPagina(c: Context, casa: Anfitrion) : Pagina(c, "¿Cuánto va a tarda
         // Sin pruebas de velocidad todavía hay de dónde: el último «¿Por qué va lento?» o lo que ya se ha descargado
         val otra = if (n > 0 || p > 0) 0f else Archivos.todos().firstOrNull { it.tipo == Archivos.LENTO }?.datos?.firstOrNull { it.first == "Velocidad" }?.second?.substringBefore(" ")?.toFloatOrNull() ?: h.filterNotNull().maxOrNull() ?: 0f
         post { deSiempre = n > 0; normal = if (n > 0) n else if (p > 0) p else otra; val b = h.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }; mejor = b?.value ?: 0f; hora = b?.index ?: -1; peor = h.filterNotNull().minOrNull() ?: 0f; pintar() } } }
-    private fun dura(mb: Float, vel: Float) = tiempo((mb * 8 / vel).toLong().coerceAtLeast(1))
+    private fun dura(mb: Float, vel: Float) = (mb * 8 / vel).toLong().coerceAtLeast(1).let { if (it < 600) Grabacion.justo(it) else tiempo(it) }
     private fun pintar() { r.vaciar(); val x = campo.text.toString().replace(',', '.').toFloatOrNull() ?: 0f; val mb = x * if (gigas) 1024 else 1
         if (normal <= 0) { num.text = "—"; sub.text = "Todavía no sé qué velocidad te da tu internet. Haz una prueba de velocidad y regresa."; return }
         if (mb <= 0) { num.text = "—"; sub.text = "Escribe el peso. Lo dice la página donde lo vas a bajar."; return }

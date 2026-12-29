@@ -93,7 +93,7 @@ object Grabacion {
     /** Señala un momento. La hora es la del toque, aunque el nombre se escriba después. */
     fun marcar(t: Long, que: String) { sesion?.marcas?.add(t to que.take(40)) }
     fun tirar() { val s = sesion ?: return; sesion = null; Archivos.borrar(listOf(s.id)); Motor.avisar() }
-    private fun justo(s: Long) = if (s in 60..3599) "${s / 60} min" + (if (s % 60 > 0) " ${s % 60} s" else "") else tiempo(s)
+    fun justo(s: Long) = if (s in 60..3599) "${s / 60} min" + (if (s % 60 > 0) " ${s % 60} s" else "") else tiempo(s)
     private fun archivar(s: Sesion, sigue: Boolean) {
         val baja = s.v[0].filter { !it.isNaN() }; if (baja.isEmpty()) return
         val activa = baja.filter { it > maxOf(.1f, s.tope * .05f) }.sorted(); val p = s.v[2].filter { !it.isNaN() && it > 0 }.sorted(); val sen = s.v[3].filter { !it.isNaN() }.sorted(); val i = Motor.informacion(); val e = Motor.estado; val apps = s.apps.entries.filter { it.key >= 0 && it.value[0] + it.value[1] > 100_000 }.sortedByDescending { it.value[0] + it.value[1] }
