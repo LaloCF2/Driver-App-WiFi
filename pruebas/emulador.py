@@ -222,6 +222,7 @@ def nuevas11():
     if "Quitarle el ahorro de batería" in pantalla(): tocar("Quitarle el ahorro de batería"); time.sleep(2); foto("351b-permiso"); tocar("Allow", 6) or tocar("ALLOW", 3); time.sleep(1.5); revisar(ver("Nadie la va a dormir", 8), "le quita el ahorro de batería")
     foto("352-listo"); inicio(); viva()
 def guardadas(): return [l for l in sh(f"run-as {APP} sh -c 'head -q -n 1 files/investigacion/*.json'").splitlines() if l.startswith("{")]
+# El emulador cargado a veces revuelve las letras: donde importa el nombre, se usa uno que se lee igual en cualquier orden
 def escribe(t): sh("input text '" + t.replace(" ", "%s") + "'"); time.sleep(.6)
 def arriba(t, s=8):
     """Toca la de la página de encima: las que quedaron tapadas siguen en la lectura, pero van antes"""
@@ -240,11 +241,11 @@ def nuevas12():
     try: x = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=x.serve_forever, daemon=True).start()
     except OSError: pass
     # tablero: a mano, de donde empieza a donde termina
-    s("Tablero", 3); tocar("Got it", 3); time.sleep(3); foto("400-tablero"); tocar("Grabar"); time.sleep(1.5); revisar("Grabando " in pantalla(), "empieza a grabar a mano"); sh("timeout 14 nc -w 3 93.184.216.34 80 </dev/null; ping -c 8 -s 1200 -i 0.2 192.168.50.1 >/dev/null"); time.sleep(6); arriba("Marcar este momento"); foto("400e-marcar"); arriba("Subió el ping"); time.sleep(6); foto("400b-grabando"); arriba("Terminar"); time.sleep(1); foto("400c-nombre"); escribe("Prueba1"); tocar("Guardar"); time.sleep(3); foto("400d-archivo"); g = [l for l in guardadas() if '"Prueba1"' in l]; revisar(bool(g) and "Subió el ping" in g[0] and "Subió el ping" in pantalla(), "lo que se marcó sale en la grabación"); revisar(len(g) == 1 and '"t":"grabacion"' in g[0], "la grabación queda en un archivo con su nombre"); atras(); time.sleep(1)
+    s("Tablero", 3); tocar("Got it", 3); time.sleep(3); foto("400-tablero"); tocar("Grabar"); time.sleep(1.5); revisar("Grabando " in pantalla(), "empieza a grabar a mano"); sh("timeout 14 nc -w 3 93.184.216.34 80 </dev/null; ping -c 8 -s 1200 -i 0.2 192.168.50.1 >/dev/null"); time.sleep(6); arriba("Marcar este momento"); foto("400e-marcar"); arriba("Subió el ping"); time.sleep(6); foto("400b-grabando"); arriba("Terminar"); time.sleep(1); foto("400c-nombre"); escribe("7777"); tocar("Guardar"); time.sleep(3); foto("400d-archivo"); g = [l for l in guardadas() if '"7777"' in l]; revisar(bool(g) and "Subió el ping" in g[0] and "Subió el ping" in pantalla(), "lo que se marcó sale en la grabación"); revisar(len(g) == 1 and '"t":"grabacion"' in g[0], "la grabación queda en un archivo con su nombre"); atras(); time.sleep(1)
     tocar("Opciones del tablero"); time.sleep(1); foto("401-opciones"); atras(); atras(); viva()
     # sola: una descarga de la propia app, con el nombre del archivo
     sh("rm -f '/sdcard/Download/WiFi Driver/'*.bin"); compartir("http://10.99.2.2:8099/video.bin"); tocar("Bajar ya"); time.sleep(11); s("Tablero", 3); foto("402-sola"); revisar("Grabando sola" in pantalla(), "se pone a grabar sola cuando algo descarga fuerte"); fin = time.time() + 110; g = []
-    while time.time() < fin and not g: time.sleep(4); g = [l for l in guardadas() if '"solo":true' in l and "Se seguía" not in l]
+    while time.time() < fin and not g: time.sleep(4); g = [l for l in guardadas() if '"solo":true' in l and "Se seguía" not in l and "prueba.bin" in l]
     revisar(bool(g) and "prueba.bin" in g[0], "y al terminar la guarda con el nombre de lo que bajó"); di("  " + (g[0][:400] if g else "nada")); atras()
     # por qué va lento
     s("¿Por qué va lento?"); foto("410-lento"); tocar("Buscar al culpable"); time.sleep(9); foto("410b-buscando"); revisar(ver("Lo que medí", 110) or "Buscar otra vez" in pantalla(), "llega a un veredicto"); time.sleep(1); foto("411-veredicto"); bajar(); foto("411b-datos"); atras(); revisar(any('"t":"lento"' in l for l in guardadas()), "y lo guarda"); viva()
@@ -272,12 +273,12 @@ def nuevas12():
     while time.time() < fin and not q: time.sleep(1.5); q = [x for x in sh("logcat -d -s WifiDriver").splitlines() if "por QR:" in x]
     time.sleep(1); foto("480b-codigos"); di("  " + (q[-1][-120:] if q else "sin dato")); revisar(bool(q) and "ida y vuelta bien" in q[-1], "hace los códigos y se leen de regreso idénticos"); inicio()
     # investigaciones
-    s("Mis investigaciones", 2.5); foto("490-lista"); tocar("Buscar por nombre o red"); escribe("Prueba1"); time.sleep(1); foto("490b-busca"); atras(); bajar_a("Guardar la copia ahora", 14); time.sleep(5); foto("490c-copia"); b = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/Investigaciones de WiFi Driver.zip'", bin=True)
+    s("Mis investigaciones", 2.5); foto("490-lista"); tocar("Buscar por nombre o red"); escribe("7777"); time.sleep(1); foto("490b-busca"); atras(); bajar_a("Guardar la copia ahora", 14); time.sleep(5); foto("490c-copia"); b = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/Investigaciones de WiFi Driver.zip'", bin=True)
     try: n = zipfile.ZipFile(io.BytesIO(b)).namelist()
     except Exception as x: n = [repr(x)]
-    di("  zip: " + "; ".join(n)[:600]); revisar(any("Prueba1.csv" in x for x in n) and "Historia por minuto.csv" in n, "la copia en Descargas se abre y trae todo"); inicio()
+    di("  zip: " + "; ".join(n)[:600]); revisar(any("7777.csv" in x for x in n) and "Historia por minuto.csv" in n, "la copia en Descargas se abre y trae todo"); inicio()
     # dos frente a frente, y cuánto tarda algo
-    s("Mis investigaciones", 2.5); arriba("Prueba1"); time.sleep(1.5); foto("491-marcada"); bajar_a("Comparar"); time.sleep(1.5); foto("491b-con-cual"); arriba("canción de prueba.bin"); time.sleep(2); foto("491c-frente"); p = pantalla(); revisar("Frente a frente" in p and "canción de prueba.bin" in p and "Prueba1" in p, "compara dos grabaciones"); bajar(); foto("491d-datos"); inicio()
+    s("Mis investigaciones", 2.5); arriba("7777"); time.sleep(1.5); foto("491-marcada"); bajar_a("Comparar"); time.sleep(1.5); foto("491b-con-cual"); arriba("canción de prueba.bin"); time.sleep(2); foto("491c-frente"); p = pantalla(); revisar("Frente a frente" in p and "canción de prueba.bin" in p and "7777" in p, "compara dos grabaciones"); bajar(); foto("491d-datos"); inicio()
     s("¿Cuánto va a tardar?", 2); foto("492-tarda"); arriba("500"); escribe("700"); sh("input keyevent BACK"); time.sleep(1); foto("492b-tiempo"); p = pantalla(); revisar("a tu velocidad de siempre" in p or "a la velocidad que" in p, "calcula lo que tarda una descarga"); atras(); inicio()
     # el toque en un aviso
     sh(f"am start -n {APP}/.Principal -a com.lalocf.wifidriver.LLEVA --es lleva '¿Por qué va lento?'"); time.sleep(2); foto("493-lleva"); p = fresca(); revisar("¿Por qué va lento?" in p and ("Buscar al culpable" in p or "Buscar otra vez" in p), "un aviso lleva a su herramienta"); atras(); inicio()
