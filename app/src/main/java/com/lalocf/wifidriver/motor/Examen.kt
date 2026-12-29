@@ -26,7 +26,7 @@ object Examen {
         fun u32(i: Int): Long = u16(i).toLong() or (u16(i + 2).toLong() shl 16)
         val hay get() = como == Como.SI && bytes > 0
         /** Los bytes tal cual, sin los ceros del final. La dirección no se copia entera: identifica al aparato. */
-        val crudo: String get() = when { p.k == "mac" -> "$bytes bytes"; bytes == 0 -> "vacío"; else -> hex.chunked(8).joinToString(" ").trimEnd('0', ' ').ifEmpty { "puros ceros" } + " ($bytes bytes)" }
+        val crudo: String get() = when { p.k == "mac" -> "$bytes bytes"; bytes == 0 -> "vacío"; else -> hex.chunked(2).dropLastWhile { it == "00" }.chunked(4).joinToString(" ") { it.joinToString("") }.ifEmpty { "puros ceros" } + " ($bytes bytes)" }
     }
     class Funcion(val nombre: String, val nota: String, val si: Boolean, val usa: Boolean)
     class Tasa(val mbps: Int, val gen: Int, val ancho: Int, val intentos: Int, val llega: Int)
@@ -61,7 +61,7 @@ object Examen {
                 if (n == 0 || gen == 0) null else Tasa(megas(gen, if (gen == 4) m and 7 else m and 15, c shr 7 and 3, c shr 9 and 3), gen, 20 shl (c shr 7 and 3).coerceAtMost(2), n, (x.u16(o + 2) * 100 / n).coerceIn(0, 100)) }.filter { it.mbps > 0 }.sortedByDescending { it.mbps } }
 
         fun datos(): List<Pair<String, String>> = buildList {
-            addAll(quien()); addAll(estado()); funciones().let { v -> if (v.isNotEmpty()) { add("Dice que sabe" to v.filter { it.si }.joinToString { it.nombre }); add("Dice que no sabe" to v.filter { !it.si }.joinToString { it.nombre }.ifEmpty { "Nada de la lista" }) } }
+            addAll(quien()); addAll(estado()); funciones().let { v -> if (v.isNotEmpty()) { add("Dice que sabe" to v.filter { it.si }.joinToString(" · ") { it.nombre }); add("Dice que no sabe" to v.filter { !it.si }.joinToString(" · ") { it.nombre }.ifEmpty { "Nada de la lista" }) } }
             tasas().forEach { add("A ${it.mbps} Mbps" to "llega ${it.llega} % de ${it.intentos}") }
             v.forEach { add(it.p.nombre to it.como.dice + if (it.como == Como.SI) ": ${it.crudo}" else "") }; add("Paquetes por antena" to (otros["antenas"] ?: "")); add("Señal por antena, sin traducir" to (otros["rcpi"] ?: "")); add("Limpieza por antena, sin traducir" to (otros["evm"] ?: "")); add("Marca del vendedor" to (otros["vendedor"] ?: ""))
         }
@@ -73,8 +73,8 @@ object Examen {
         Triple(4, "Dos papeles a la vez", "Recibir y repartir internet al mismo tiempo"), Triple(11, "Dos canales por turnos", "Estar en dos redes de canales distintos"), Triple(13, "Wi-Fi Direct", "Unirse con otro aparato sin módem"), Triple(14, "Wi-Fi Direct, mandando", "Ser quien arma ese enlace"),
         Triple(24, "Enlace directo en tu red", "Hablar con otro aparato sin pasar por el router (TDLS)"), Triple(23, "Red de malla", "Varios aparatos pasándose la señal"), Triple(25, "Cambio de antena", "Escoger la que oiga mejor"),
         Triple(17, "Señal dirigida, al recibir", "El router te apunta la señal"), Triple(18, "Señal dirigida, al mandar", "El adaptador le apunta al router"), Triple(21, "Turno compartido, al recibir", "El router atiende a varios a la vez (MU-MIMO)"), Triple(22, "Turno compartido, al mandar", "Atender a varios a la vez"),
-        Triple(3, "Escucha sin conectarse", "Medir el aire (modo monitor)"), Triple(26, "Notar paquetes que no entiende", "Sirve para medir estorbos"), Triple(5, "Detectar radares", "Solo hace falta en 5 GHz"), Triple(6, "Ahorro de energía", "La radio duerme entre paquetes"), Triple(9, "Juntar paquetes", "Manda muchos de un jalón"), Triple(19, "WAPI", "Seguridad que se usa en China"))
-    private val USA = setOf(30, 16, 20, 4, 17, 6, 9)
+        Triple(3, "Escucha sin conectarse", "Modo monitor. La app lo usa en el radar, solo con tu red"), Triple(26, "Notar paquetes que no entiende", "Sirve para medir estorbos"), Triple(5, "Detectar radares", "Solo hace falta en 5 GHz"), Triple(6, "Ahorro de energía", "La radio duerme entre paquetes"), Triple(9, "Juntar paquetes", "Manda muchos de un jalón"), Triple(19, "WAPI", "Seguridad que se usa en China"))
+    private val USA = setOf(30, 16, 20, 4, 25, 17, 21, 3, 6, 9)
 
     private fun megas(gen: Int, mcs: Int, ancho: Int, guarda: Int): Int {
         val bits = intArrayOf(30, 60, 90, 120, 180, 240, 270, 300, 360, 400, 450, 500).getOrNull(mcs) ?: return 0; val tonos = (if (gen == 6) intArrayOf(234, 468, 980) else intArrayOf(52, 108, 234))[ancho.coerceAtMost(2)]; val t = tonos * bits
