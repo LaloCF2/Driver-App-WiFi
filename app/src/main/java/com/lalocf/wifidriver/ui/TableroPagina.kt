@@ -71,15 +71,15 @@ class TableroPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Tabler
     }
     private var terminada = 0L
     /** La hora se toma al tocar; qué pasó se dice después. */
-    private fun marcar() { val t = System.currentTimeMillis(); vibrarSuave(context); Hoja(context, "¿Qué pasó ${horaCorta(java.text.SimpleDateFormat("h:mm:ss a", java.util.Locale("es", "MX")).format(java.util.Date(t)))}?") { h -> fun pon(s: String) { h.dismiss(); if (Grabacion.sesion == null) Toast.makeText(context, "La grabación ya había terminado", Toast.LENGTH_SHORT).show() else Grabacion.marcar(t, s); v.invalidate() }
+    private fun marcar() { val t = System.currentTimeMillis(); vibrarSuave(context); Hoja(context, "¿Qué pasó a las ${horaCorta(java.text.SimpleDateFormat("h:mm:ss a", java.util.Locale("es", "MX")).format(java.util.Date(t)))}?") { h -> fun pon(s: String) { h.dismiss(); if (Grabacion.sesion == null) Toast.makeText(context, "La grabación ya había terminado", Toast.LENGTH_SHORT).show() else Grabacion.marcar(t, s); v.invalidate() }
             listOf("Se trabó", "Subió el ping", "Se puso rápido", "Cambié de lugar").chunked(2).forEach { q -> addView(context.fila { q.forEachIndexed { i, s -> addView(context.boton(s) { pon(s) }, medidas(0, dp(50), 1f, izq = if (i == 0) 0 else dp(5), der = if (i == 0) dp(5) else 0)) } }, medidas(TODO, JUSTO, arriba = dp(10))) }
             val n = context.campo("Otra cosa…"); addView(n, medidas(TODO, JUSTO, arriba = dp(14))); addView(context.boton("Marcar", true) { pon(n.text.toString().trim().ifEmpty { "Marca" }) }, medidas(TODO, dp(52), arriba = dp(12))) } }
     private fun toca() { Grabacion.empezar(); vibrarSuave(context); latido(); if (Motor.estado.fase != Fase.EN_LINEA) Toast.makeText(context, "Sin el adaptador graba mientras veas el tablero, y no puede saber qué app es", Toast.LENGTH_LONG).show() }
     private fun terminar() {
-        val s = Grabacion.sesion ?: return; val sugiere = s.nombre ?: Grabacion.quienBaja(s) ?: "Grabación"
+        val s = Grabacion.sesion ?: return; val sugiere = s.nombre ?: Grabacion.quienBaja(s) ?: "Grabación"; Grabacion.detener(s)
         Hoja(context, "¿Cómo le ponemos?") { h -> val n = context.campo("Nombre", sugiere).apply { setSelectAllOnFocus(true) }; addView(context.nota("${tiempo(s.segundos)}, bajó ${tamano(s.bajo)}." + if (s.nombre == null && sugiere != "Grabación") " $sugiere fue la que más descargó." else ""), medidas(TODO, JUSTO, arriba = dp(4))); addView(n, medidas(TODO, JUSTO, arriba = dp(14)))
             addView(context.boton("Guardar", true) { h.dismiss(); val id = Grabacion.terminar(n.text.toString().trim().ifEmpty { sugiere }); terminada = id ?: 0; latido(); if (id != null) { vibrarSuave(context); casa.abrir(ArchivoPagina(context, casa, id)) } }, medidas(TODO, dp(52), arriba = dp(16)))
-            addView(context.fila { gravity = Gravity.CENTER; addView(context.enlace("Seguir grabando") { h.dismiss() }); addView(context.enlace("Tirarla") { h.dismiss(); terminada = s.id; Grabacion.tirar(); latido() }) }, medidas(TODO, JUSTO, arriba = dp(6))) }
+            addView(context.fila { gravity = Gravity.CENTER; addView(context.enlace("Seguir grabando") { h.dismiss() }); addView(context.enlace("Tirarla") { h.dismiss(); terminada = s.id; Grabacion.tirar(); latido() }) }, medidas(TODO, JUSTO, arriba = dp(6))) }.setOnDismissListener { Grabacion.seguir(s) }
     }
     private fun opciones() = Hoja(context, "Tablero") { h -> val c = context
         addView(c.opcion(R.drawable.ic_diario, "Mis grabaciones", "Cada una con su gráfica y sus datos") { h.dismiss(); casa.abrir(ArchivosPagina(c, casa, Archivos.GRABACION)) })

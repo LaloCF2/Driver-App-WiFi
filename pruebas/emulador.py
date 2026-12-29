@@ -81,7 +81,8 @@ def copia():
     for _ in range(4):
         if 'text="Olvidar"' in pantalla(): tocar("Olvidar"); time.sleep(1)
     revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); clave("clave99"); time.sleep(.5); tocar("Traer contraseñas"); time.sleep(.5); foto("46b-clave"); revisar(ver("Olvidar", 40), "la copia regresa las contraseñas"); foto("47-traida"); atras()
-RAPIDO = os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo nuevo
+NUEVO = os.environ.get("NUEVO") == "true"        # "[nuevo]": solo lo de la última tanda
+RAPIDO = NUEVO or os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo nuevo
 def bajar_a(t, veces=8):
     """Baja hasta que se vea el texto y lo toca"""
     for _ in range(veces):
@@ -238,7 +239,7 @@ def nuevas12():
     try: x = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=x.serve_forever, daemon=True).start()
     except OSError: pass
     # tablero: a mano, de donde empieza a donde termina
-    s("Tablero", 3); tocar("Got it", 3); time.sleep(3); foto("400-tablero"); tocar("Grabar"); time.sleep(1.5); revisar("Grabando " in pantalla(), "empieza a grabar a mano"); sh("timeout 14 nc -w 3 93.184.216.34 80 </dev/null; ping -c 8 -s 1200 -i 0.2 192.168.50.1 >/dev/null"); time.sleep(6); arriba("Marcar este momento"); foto("400e-marcar"); arriba("Subió el ping"); time.sleep(6); foto("400b-grabando"); arriba("Terminar"); time.sleep(1); foto("400c-nombre"); escribe("Mi prueba"); tocar("Guardar"); time.sleep(3); foto("400d-archivo"); g = [l for l in guardadas() if '"Mi prueba"' in l]; revisar(bool(g) and "Subió el ping" in g[0] and "Subió el ping" in pantalla(), "lo que se marcó sale en la grabación"); revisar(len(g) == 1 and '"t":"grabacion"' in g[0], "la grabación queda en un archivo con su nombre"); atras(); time.sleep(1)
+    s("Tablero", 3); tocar("Got it", 3); time.sleep(3); foto("400-tablero"); tocar("Grabar"); time.sleep(1.5); revisar("Grabando " in pantalla(), "empieza a grabar a mano"); sh("timeout 14 nc -w 3 93.184.216.34 80 </dev/null; ping -c 8 -s 1200 -i 0.2 192.168.50.1 >/dev/null"); time.sleep(6); arriba("Marcar este momento"); foto("400e-marcar"); arriba("Subió el ping"); time.sleep(6); foto("400b-grabando"); arriba("Terminar"); time.sleep(1); foto("400c-nombre"); escribe("Prueba1"); tocar("Guardar"); time.sleep(3); foto("400d-archivo"); g = [l for l in guardadas() if '"Prueba1"' in l]; revisar(bool(g) and "Subió el ping" in g[0] and "Subió el ping" in pantalla(), "lo que se marcó sale en la grabación"); revisar(len(g) == 1 and '"t":"grabacion"' in g[0], "la grabación queda en un archivo con su nombre"); atras(); time.sleep(1)
     tocar("Opciones del tablero"); time.sleep(1); foto("401-opciones"); atras(); atras(); viva()
     # sola: una descarga de la propia app, con el nombre del archivo
     sh("rm -f '/sdcard/Download/WiFi Driver/'*.bin"); compartir("http://10.99.2.2:8099/video.bin"); tocar("Bajar ya"); time.sleep(11); s("Tablero", 3); foto("402-sola"); revisar("Grabando sola" in pantalla(), "se pone a grabar sola cuando algo descarga fuerte"); fin = time.time() + 110; g = []
@@ -270,15 +271,15 @@ def nuevas12():
     while time.time() < fin and not q: time.sleep(1.5); q = [x for x in sh("logcat -d -s WifiDriver").splitlines() if "por QR:" in x]
     time.sleep(1); foto("480b-codigos"); di("  " + (q[-1][-120:] if q else "sin dato")); revisar(bool(q) and "ida y vuelta bien" in q[-1], "hace los códigos y se leen de regreso idénticos"); inicio()
     # investigaciones
-    s("Mis investigaciones", 2.5); foto("490-lista"); tocar("Buscar por nombre o red"); escribe("Mi prueba"); time.sleep(1); foto("490b-busca"); atras(); bajar_a("Guardar la copia ahora", 14); time.sleep(5); foto("490c-copia"); b = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/Investigaciones de WiFi Driver.zip'", bin=True)
+    s("Mis investigaciones", 2.5); foto("490-lista"); tocar("Buscar por nombre o red"); escribe("Prueba1"); time.sleep(1); foto("490b-busca"); atras(); bajar_a("Guardar la copia ahora", 14); time.sleep(5); foto("490c-copia"); b = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/Investigaciones de WiFi Driver.zip'", bin=True)
     try: n = zipfile.ZipFile(io.BytesIO(b)).namelist()
     except Exception as x: n = [repr(x)]
-    di("  zip: " + "; ".join(n)[:600]); revisar(any("Mi prueba.csv" in x for x in n) and "Historia por minuto.csv" in n, "la copia en Descargas se abre y trae todo"); inicio()
+    di("  zip: " + "; ".join(n)[:600]); revisar(any("Prueba1.csv" in x for x in n) and "Historia por minuto.csv" in n, "la copia en Descargas se abre y trae todo"); inicio()
     # dos frente a frente, y cuánto tarda algo
-    s("Mis investigaciones", 2.5); arriba("Mi prueba"); time.sleep(1.5); foto("491-marcada"); bajar_a("Comparar"); time.sleep(1.5); foto("491b-con-cual"); arriba("canción de prueba.bin"); time.sleep(2); foto("491c-frente"); p = pantalla(); revisar("Frente a frente" in p and "canción de prueba.bin" in p and "Mi prueba" in p, "compara dos grabaciones"); bajar(); foto("491d-datos"); inicio()
+    s("Mis investigaciones", 2.5); arriba("Prueba1"); time.sleep(1.5); foto("491-marcada"); bajar_a("Comparar"); time.sleep(1.5); foto("491b-con-cual"); arriba("canción de prueba.bin"); time.sleep(2); foto("491c-frente"); p = pantalla(); revisar("Frente a frente" in p and "canción de prueba.bin" in p and "Prueba1" in p, "compara dos grabaciones"); bajar(); foto("491d-datos"); inicio()
     s("¿Cuánto va a tardar?", 2); foto("492-tarda"); arriba("500"); escribe("700"); sh("input keyevent BACK"); time.sleep(1); foto("492b-tiempo"); p = pantalla(); revisar("a tu velocidad de siempre" in p, "calcula lo que tarda una descarga"); atras(); inicio()
     # el toque en un aviso
-    sh(f"am start -n {APP}/.Principal -a com.lalocf.wifidriver.LLEVA --es lleva '¿Por qué va lento?'"); time.sleep(2); foto("493-lleva"); revisar("Buscar al culpable" in pantalla(), "un aviso lleva a su herramienta"); atras(); inicio()
+    sh(f"am start -n {APP}/.Principal -a com.lalocf.wifidriver.LLEVA --es lleva '¿Por qué va lento?'"); time.sleep(2); foto("493-lleva"); p = fresca(); revisar("¿Por qué va lento?" in p and ("Buscar al culpable" in p or "Buscar otra vez" in p), "un aviso lleva a su herramienta"); atras(); inicio()
     # temas
     s("Apariencia", 1.5); foto("495-temas"); tocar("Tema Océano"); time.sleep(3); foto("495b-oceano"); atras(); inicio(); time.sleep(1); foto("495c-inicio"); s("Apariencia", 1.5); bajar_a("Tema Neón"); time.sleep(3); bajar_a("Vino"); time.sleep(3); foto("495d-vino"); bajar_a("Guardar esta combinación"); time.sleep(1); escribe("Mio"); tocar("Guardar"); time.sleep(3); revisar("Mio" in (ajuste("temas") or ""), "guarda un tema propio"); foto("495e-mio"); subir(); bajar_a("Tema Adaptador"); time.sleep(3); atras(); inicio(); revisar(ajuste("temaFondo") == "0", "y regresa al de siempre"); viva()
 def copia_completa():
@@ -429,7 +430,8 @@ if not RAPIDO:
     herramienta("DNS más rápido"); revisar(ver("Comparar otra vez", 60), "compara los DNS"); foto("25-dns"); atras()
     herramienta("Ping en vivo"); time.sleep(5); foto("26-ping-sin-adaptador"); atras(); foto("27-herramientas"); tocar("Conexión")
 if RAPIDO: sh(f"am start -n {APP}/.Principal"); time.sleep(3)
-cada_una("sin adaptador"); reglas_sin_adaptador(); inicio()
+if not NUEVO: cada_una("sin adaptador"); reglas_sin_adaptador()
+inicio()
 sim = simular(); sh(f"am start -n {APP}/.Principal --ei simulador 9999"); time.sleep(.5); foto("2-cargando")
 hay = ver("Casa Lalo", 40); revisar(hay, "carga el firmware y lista las redes")
 if not hay: di("sin redes no tiene caso seguir"); diario.close(); sys.exit(1)
@@ -441,7 +443,9 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    ancho(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa(); sim.kill(); time.sleep(8)
+    if NUEVO: nuevas12(); cada_una("con adaptador")
+    else: ancho(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
+    sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))

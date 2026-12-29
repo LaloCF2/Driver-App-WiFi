@@ -17,12 +17,14 @@ import kotlin.concurrent.thread
 object Grabacion {
     private const val MAXIMO = 1800; private const val ANTES = 15; private const val FUERTE = 200_000L; private const val QUIETO = 25_000L; private const val CALLADO = 25; private const val MINIMO = 10_000_000L
     private val COLUMNAS = listOf("bajada_mbps", "subida_mbps", "ping_ms", "senal_dbm", "enlace_mbps")
-    private class Instante(val t: Long, val v: FloatArray, val g: List<Gasto>, val bajo: Long, val subio: Long)
+    internal class Instante(val t: Long, val v: FloatArray, val g: List<Gasto>, val bajo: Long, val subio: Long)
     class Sesion internal constructor(val id: Long, val desde: Long, val manual: Boolean, var nombre: String?, internal val uid: Int) {
         internal val v = List(5) { ArrayList<Float>() }; internal var cada = 1; internal val junta = ArrayList<FloatArray>(); internal val base = HashMap<Int, LongArray>(); internal var apps: Map<Int, LongArray> = emptyMap()
         /** Lo que la persona marcó mientras se grababa. */
         val marcas = ArrayList<Pair<Long, String>>()
         var bajo = 0L; internal set; var subio = 0L; internal set; var tope = 0f; internal set; internal var quieto = 0; internal var ultimo = desde; internal var red = ""; internal var cortes = 0
+        /** Mientras se escoge el nombre: lo que llega se aparta, y solo entra si se decide seguir. */
+        internal var quieta = false; internal val espera = ArrayList<Instante>()
         val segundos get() = (ultimo - desde) / 1000
     }
     @Volatile var sesion: Sesion? = null; private set
@@ -48,8 +50,8 @@ object Grabacion {
         val e = Motor.estado; val t = System.currentTimeMillis(); val g = if (conApps) Motor.gastos() else emptyList()
         val x = Instante(t, floatArrayOf(bajaPs * 8 / 1e6f, subePs * 8 / 1e6f, ping, if (e.senal < 0 && conApps) e.senal.toFloat() else Float.NaN, if (e.mbps > 0 && conApps) e.mbps.toFloat() else Float.NaN), g, bajaPs, subePs)
         previo.addLast(x); while (previo.size > ANTES) previo.removeFirst()
-        val s = sesion; if (s != null) { mete(s, x); if (!s.manual) vigila(s, g) } else if (sola && conApps && !Afinador.corriendo) busca(g)
-        sesion?.let { if (it.segundos > 0 && it.segundos % 60 == 0L) archivar(it, true) }
+        val s = sesion; if (s?.quieta == true) { if (s.espera.size < 3600) s.espera += x } else if (s != null) { mete(s, x); if (!s.manual) vigila(s, g) } else if (sola && conApps && !Afinador.corriendo) busca(g)
+        sesion?.let { if (!it.quieta && it.segundos > 0 && it.segundos % 60 == 0L) archivar(it, true) }
     }
     private fun busca(g: List<Gasto>) {
         val yo = android.os.Process.myUid(); val propia = Descargas.lista.any { it.estado == Descarga.Estado.BAJANDO }
@@ -85,13 +87,17 @@ object Grabacion {
         }
         archivar(s, false); Motor.anotar("grabación: termina «${s.nombre ?: quienBaja(s)}», ${s.segundos} s, ${tamano(s.bajo)}"); if (!s.manual) Diario.anotar(Diario.AVISO, "Grabé una descarga de ${s.nombre}: ${tamano(s.apps[s.uid]?.get(0) ?: s.bajo)} en ${tiempo(s.segundos)}."); Motor.avisar(); return s.id
     }
+    /** La grabación termina donde se tocó «Terminar», no donde se acabó de escribir el nombre. */
+    fun detener(s: Sesion) { s.quieta = true }
+    fun seguir(s: Sesion) { if (sesion !== s || !s.quieta) return; s.quieta = false; s.espera.forEach { mete(s, it) }; s.espera.clear() }
     /** Señala un momento. La hora es la del toque, aunque el nombre se escriba después. */
     fun marcar(t: Long, que: String) { sesion?.marcas?.add(t to que.take(40)) }
     fun tirar() { val s = sesion ?: return; sesion = null; Archivos.borrar(listOf(s.id)); Motor.avisar() }
+    private fun justo(s: Long) = if (s in 60..3599) "${s / 60} min" + (if (s % 60 > 0) " ${s % 60} s" else "") else tiempo(s)
     private fun archivar(s: Sesion, sigue: Boolean) {
         val baja = s.v[0].filter { !it.isNaN() }; if (baja.isEmpty()) return
         val activa = baja.filter { it > maxOf(.1f, s.tope * .05f) }.sorted(); val p = s.v[2].filter { !it.isNaN() && it > 0 }.sorted(); val sen = s.v[3].filter { !it.isNaN() }.sorted(); val i = Motor.informacion(); val e = Motor.estado; val apps = s.apps.entries.filter { it.key >= 0 && it.value[0] + it.value[1] > 100_000 }.sortedByDescending { it.value[0] + it.value[1] }
-        val d = ArrayList<Pair<String, String>>(); d += "Duró" to tiempo(s.segundos); d += "Bajó" to tamano(s.bajo); d += "Subió" to tamano(s.subio)
+        val d = ArrayList<Pair<String, String>>(); d += "Duró" to justo(s.segundos); d += "Bajó" to tamano(s.bajo); d += "Subió" to tamano(s.subio); val suyo = if (s.manual) s.bajo else s.apps[s.uid]?.get(0) ?: s.bajo; val medio = if (s.segundos > 0) suyo * 8 / 1e6f / s.segundos else 0f; if (medio >= .1f) d += "Promedio" to "${mbps(medio)} Mbps"
         if (activa.isNotEmpty()) { d += "Velocidad de en medio" to "${mbps(activa[activa.size / 2])} Mbps"; d += "Lo más rápido" to "${mbps(s.tope)} Mbps"; d += "Lo más lento bajando" to "${mbps(activa[activa.size / 10])} Mbps" }
         if (Caja.normal() > 0) d += "Lo normal de esta red" to "${mbps(Caja.normal())} Mbps"
         if (p.isNotEmpty()) { d += "Ping" to mseg(p[p.size / 2]); d += "El peor ping" to mseg(p.last()) }
@@ -101,7 +107,7 @@ object Grabacion {
         apps.take(8).forEach { (u, x) -> d += "Usó ${nombreDe(u)}" to "↓ ${tamano(x[0])}  ↑ ${tamano(x[1])}" }
         (if (s.manual) apps.firstOrNull()?.key else s.uid)?.let { u -> Motor.destinos(u).sortedByDescending { it.bajada }.filter { it.bajada > 1_000_000 }.take(4).forEach { d += "Bajó de ${it.sitio}" to tamano(it.bajada) } }
         val quien = quienBaja(s); val nombre = s.nombre ?: quien ?: "Grabación"
-        val suyo = if (s.manual) s.bajo else s.apps[s.uid]?.get(0) ?: s.bajo; Archivos.guardar(Archivos.GRABACION, nombre, "${tamano(suyo)} en ${tiempo(s.segundos)}" + (if (activa.isNotEmpty()) ", a ${mbps(activa[activa.size / 2])} Mbps" else "") + (if (sigue) ". Se seguía grabando." else ""), d, s.desde, s.ultimo, s.red, Curva(s.cada.toFloat(), COLUMNAS, s.v.map { it.toFloatArray() }), !s.manual, s.id, s.marcas.toList())
+        Archivos.guardar(Archivos.GRABACION, nombre, "${tamano(suyo)} en ${justo(s.segundos)}" + (if (medio >= .1f) ", a ${mbps(medio)} Mbps" else "") + (if (sigue) ". Se seguía grabando." else ""), d, s.desde, s.ultimo, s.red, Curva(s.cada.toFloat(), COLUMNAS, s.v.map { it.toFloatArray() }), !s.manual, s.id, s.marcas.toList())
     }
     /** El servicio se apaga. Si el adaptador solo se reinicia, la grabación sigue y anota el hueco. */
     fun cerrar() { if (sesion != null) terminar(null) }
