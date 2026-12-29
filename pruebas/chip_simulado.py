@@ -33,6 +33,7 @@ AP = {b"Casa Lalo": (bytes.fromhex("aabbcc000001"), 2437, "secreto123"), b"Cafe 
 SAE = (b"Solo WPA3", b"Solo H2E")
 VECINOS = [(b"INFINITUM2F4A", 1, -58, 0, 90), (b"Totalplay-9C11", 1, -71, 0, 140), (b"IZZI-77D0", 6, -66, 1, 200), (b"Familia Ruiz", 11, -79, 3, 30), (b"MEGACABLE-3B", 6, -83, 0, 60)]
 T0 = time.time()        # el router simulado lleva 7 h 12 min encendido
+FUNCIONES = sum(1 << i for i in (0, 1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 25, 26, 27, 30))
 CASA = {"temp": 47, "ancho": 5}        # lo que se puede cambiar con un ping a 10.99.x.x
 GW = bytes([192, 168, 50, 1]); LEASE = bytes([192, 168, 50, 23])
 errors = []
@@ -424,6 +425,18 @@ def on_msg(b):
         need(p[:4] == b"\5sta", "consulta del enlace"); state["ct"] = state.get("ct", 0) + 1; n = state["ct"]
         e2a("MM_GET_STA_INFO_CFM", struct.pack("<IIBxxxIIIII", 11 | (1 << 7 if CASA["ancho"] else 0) | 5 << 11, 3, 208, 1000 * n, 340 * n, 40, 9000, 100))
     elif nm == "MM_SET_VENDOR_HWCONFIG_REQ": need(u(1)[0] == 5, "consulta de temperatura"); e2a("MM_SET_VENDOR_HWCONFIG_CFM", struct.pack("<Ibxxx", 5, CASA["temp"]) + bytes(8))
+    elif nm == "MM_VERSION_REQ": e2a("MM_VERSION_CFM", struct.pack("<IIIIIIHB", 0x06040101, 0x55, 0x66, 0x14000000, 0, FUNCIONES, 32, 4))
+    elif nm == "MM_SET_VENDOR_SWCONFIG_REQ": need(u(1)[0] in (2, 4) and not any(p[4:]), "el examen solo lee"); e2a("MM_SET_VENDOR_SWCONFIG_CFM", struct.pack("<I", u(1)[0]) + (bytes([0, CASA["temp"], 0, 0]) if u(1)[0] == 2 else struct.pack("<I", 0x11)))
+    elif nm == "MM_GET_WIFI_DISABLE_REQ": e2a("MM_GET_WIFI_DISABLE_CFM", b"\0")
+    elif nm == "DBG_GET_SYS_STAT_REQ": e2a("DBG_GET_SYS_STAT_CFM", struct.pack("<III", 300, 50, 1000))
+    elif nm == "ME_RC_STATS_REQ":
+        need(p == b"\5", "tasas de nuestro router"); v = [(11, 4, 200, 180, 58000, 2430), (10, 4, 60, 58, 63000, 2200), (9, 4, 12, 12, 65000, 1900)] + [(0, 0, 0, 0, 0, 0)] * 8
+        e2a("ME_RC_STATS_CFM", struct.pack("<BxHHHIBB4H", 5, 3, 40, 12, 9 << 16, 0, 5, 0, 1, 2, 2) + b"".join(struct.pack("<HHHH4x", a, b, c, m | 1 << 7 | 5 << 11 if a else 0) for m, _, a, b, c, _ in v) + b"\0\0" + struct.pack("<11I", *[x[5] for x in v]))
+    elif nm == "MM_GET_STATISTIC_REQ": pass        # este firmware no la sabe
+    elif nm == "DBG_EF_USRDATA_READ_REQ": e2a("DBG_EF_USRDATA_READ_CFM", bytes(range(16)))
+    elif nm == "MM_GET_APF_PROG_REQ":
+        if os.path.exists("/tmp/examen_traba"): state["dead"] = True
+    elif nm in ("DBG_GPIO_WRITE_REQ", "DBG_GPIO_INIT_REQ", "DBG_PWM_INIT_REQ", "DBG_RFTEST_CMD_REQ", "DBG_CUSTOM_MSG_REQ", "MM_SET_APF_PROG_REQ"): need(False, "orden que cambia algo: " + nm)
     elif nm.endswith("_REQ"): e2a(nm[:-4] + "_CFM", b"\0" * 32 if nm in ("MM_VERSION_REQ", "MM_SET_RF_CALIB_REQ") else b"")
     else: need(False, "orden desconocida " + nm)
 

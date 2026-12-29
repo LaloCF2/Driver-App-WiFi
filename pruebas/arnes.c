@@ -65,6 +65,10 @@ int main(int argc, char **argv) {
         drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", true); CHECK(wait_state(ST_ONLINE, 15000), "se conecta");
         ping(inet_addr("10.99.0.4")); CHECK(wait_state(ST_OFF, 40000) && code == E_STUCK, "nota que el chip se trabo y pide reiniciarlo"); drv_stop(true); usleep(200000); shutdown(fd, SHUT_RDWR); return fail;
     }
+    if (!strcmp(mode, "examen")) {
+        static char t[20000]; FILE *no = fopen("/tmp/examen_traba", "w"); if (no) fclose(no); drv_examen(0xffff); CHECK(wait_state(ST_OFF, 20000) && code == E_STUCK, "si una pregunta traba al chip, se reinicia"); remove("/tmp/examen_traba");
+        drv_examen_dice(t, sizeof t); printf("%s", t); CHECK(strstr(t, "va=0\n") && strstr(t, "p|filtro|5|") && strstr(t, "p|enlace|3|") && strstr(t, "p|fabrica|1|"), "y dice cual fue"); drv_stop(true); usleep(200000); shutdown(fd, SHUT_RDWR); return fail;
+    }
     drv_scan();
     for (int i = 0; i < 500 && !scans; i++) usleep(10000);
     CHECK(scans == 1 && wait_state(ST_READY, 1000), "encuentra redes");
@@ -86,6 +90,9 @@ int main(int argc, char **argv) {
         struct drv_stats q; drv_get_stats(&q); printf("  enlace WiFi %d, %d MHz, %d Mbps\n", q.gen, q.width, q.mbps); CHECK(q.gen == 6 && q.width == 40 && q.mbps == 286, "lee la velocidad WiFi 6 del enlace");
         { static char t[40000]; drv_watch_link(true); usleep(2600000); drv_info(t, 2048); printf("%s", t);
           CHECK(strstr(t, "tx_mbps=286\n") && strstr(t, "ocupado=34\n") && strstr(t, "temperatura=47\n") && strstr(t, "rx_mcs=11\n") && strstr(t, "equipos=3\n") && strstr(t, "prioridad=1\n") && strstr(t, "ancho_router=40\n") && strstr(t, "router_s=259"), "da la informacion completa del enlace");
+          drv_examen(0xffff); for (int i = 0; i < 1500; i++) { usleep(10000); drv_examen_dice(t, sizeof t); if (strstr(t, "van=16\n")) break; } printf("%s", t);
+          CHECK(strstr(t, "va=0\nvan=16\n") && strstr(t, "p|firmware|1|") && strstr(t, "p|tasas|1|200|") && strstr(t, "p|contadores|2|0|") && strstr(t, "p|fabrica|1|16|") && strstr(t, "000102030405060708090a0b0c0d0e0f\n") && strstr(t, "p|filtro|2|"), "examen: dice que contesta y que no");
+          pongs = 0; ping(gw); usleep(300000); CHECK(pongs == 1 && state == ST_ONLINE, "y el examen no suelta la conexion");
           drv_find_hosts(t, sizeof t); printf("%s", t); CHECK(strstr(t, "192.168.50.1|0a:0b:0c:0d:0e:0f\n") && strstr(t, "192.168.50.77|0a:0b:0c:0d:0e:77\n"), "encuentra los equipos de la red");
           struct drv_opts q2 = {.priority = 1, .power_save = 1}; drv_set_opts(&q2); pongs = 0; ping(gw); usleep(300000); CHECK(pongs == 1, "los paquetes con prioridad tambien llegan"); q2.priority = q2.power_save = 0; drv_set_opts(&q2); }
         { static char t[4096]; int m = bad; ping(inet_addr("10.99.0.6")); usleep(200000); for (int i = 0; i < 100; i++) { grande(gw); usleep(100000); }

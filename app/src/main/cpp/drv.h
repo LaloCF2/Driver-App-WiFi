@@ -76,4 +76,7 @@ void drv_send_ip(const uint8_t *pkt, size_t len);   /* desde el hilo que lee la 
 void drv_get_stats(struct drv_stats *s);
 void drv_watch_link(bool on);                       /* pregunta al chip por el enlace cada 2 s, solo mientras alguien lo mira */
 void drv_info(char *out, size_t cap);               /* lineas "clave=valor" */
+/* Examen del chip: solo preguntas que leen. cuales: un bit por pregunta, en el orden de la lista. Lineas p|clave|estado|bytes|ms|hex */
+void drv_examen(uint32_t cuales);
+void drv_examen_dice(char *out, size_t cap);
 void drv_find_hosts(char *out, size_t cap);         /* pregunta por ARP a toda la red; tarda unos 3 s. Lineas ip|mac */

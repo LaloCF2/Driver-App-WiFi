@@ -207,6 +207,11 @@ object Motor {
     private external fun nativeWatch(on: Boolean)
     private external fun nativeInfo(): String
     private external fun nativeHosts(): String?
+    private external fun nativeExam(which: Int)
+    private external fun nativeExamState(): String?
+    /** [cuales]: un bit por pregunta de [Examen.TODAS]. */
+    fun examinar(cuales: Int) = nativeExam(cuales)
+    fun examen(): String = nativeExamState() ?: ""
     @Suppress("unused") private fun onOwner(proto: Int, ip: ByteArray, puerto: Int, otraIp: ByteArray, otroPuerto: Int) = Filtro.dueno(proto, ip, puerto, otraIp, otroPuerto)
     /** Lo pone [Suma]: saca el socket de la VPN y lo amarra al internet del teléfono. */
     @Volatile var preparaSocket: ((Int) -> Boolean)? = null

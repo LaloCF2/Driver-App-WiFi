@@ -95,7 +95,7 @@ class LentoPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "¿Por qu
 }
 
 // ------------------------------------------------------------------ Mis investigaciones
-fun iconoDe(tipo: String) = when (tipo) { Archivos.GRABACION -> R.drawable.ic_tablero; Archivos.VELOCIDAD -> R.drawable.ic_velocidad; Archivos.LENTO, Archivos.CAUSA -> R.drawable.ic_lupa; Archivos.PING -> R.drawable.ic_pulso; Archivos.REVISION -> R.drawable.ic_nota; Archivos.ALCANCE -> R.drawable.ic_antena; else -> R.drawable.ic_diario }
+fun iconoDe(tipo: String) = when (tipo) { Archivos.GRABACION -> R.drawable.ic_tablero; Archivos.VELOCIDAD -> R.drawable.ic_velocidad; Archivos.LENTO, Archivos.CAUSA -> R.drawable.ic_lupa; Archivos.PING -> R.drawable.ic_pulso; Archivos.REVISION -> R.drawable.ic_nota; Archivos.ALCANCE -> R.drawable.ic_antena; Archivos.CHIP -> R.drawable.ic_chip; else -> R.drawable.ic_diario }
 /** Manda un archivo ya hecho con la hoja de compartir. */
 fun mandar(c: Context, u: android.net.Uri, tipo: String, titulo: String) { val i = Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.clipData = android.content.ClipData.newRawUri(titulo, u); runCatching { c.startActivity(Intent.createChooser(i, titulo)) } }
 

@@ -15,7 +15,7 @@ echo "=== prioridad"; $CC $F -w prioridad.c $C/net.c $C/wpa.c $C/crypto.c -lpthr
 if [ "$(id -u)" = 0 ] && [ -w /dev/net/tun ]; then      # necesitan redes propias
   gcc -O2 -shared -fPIC -I$C $C/suma.c -lpthread -o "$O/suma.so"; for t in suma acelera; do echo "=== $t"; timeout 150 python3 $t.py "$O/suma.so" || bad=1; done
 fi
-for caso in "u02 normal" "h arranque" "u01 arranque" "u02 trabado" "mudo mudo"; do
+for caso in "u02 normal" "h arranque" "u01 arranque" "u02 trabado" "u02 examen" "mudo mudo"; do
   set -- $caso; echo "=== chip $1, prueba $2"
   python3 chip_simulado.py "$O/s" ../app/src/main/assets/fw $C/vendor/lmac_msg.h $1 $V & P=$!
   for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$O/s" ] && break; sleep .3; done

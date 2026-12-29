@@ -40,8 +40,8 @@ class Archivo(val id: Long, val tipo: String, val nombre: String, val desde: Lon
  * renglón de cada uno trae lo que se ve en la lista y el segundo, si hay, las mediciones: así la lista abre rápido.
  */
 object Archivos {
-    const val GRABACION = "grabacion"; const val VELOCIDAD = "velocidad"; const val LENTO = "lento"; const val CAUSA = "causa"; const val PING = "ping"; const val REVISION = "revision"; const val ALCANCE = "alcance"; const val OTRO = "otro"
-    val TIPOS = linkedMapOf(GRABACION to "Grabaciones", VELOCIDAD to "Pruebas de velocidad", LENTO to "Por qué va lento", CAUSA to "Causas", PING to "Brincos de ping", REVISION to "Revisiones", ALCANCE to "Alcance", OTRO to "Otras")
+    const val GRABACION = "grabacion"; const val VELOCIDAD = "velocidad"; const val LENTO = "lento"; const val CAUSA = "causa"; const val PING = "ping"; const val REVISION = "revision"; const val ALCANCE = "alcance"; const val CHIP = "chip"; const val OTRO = "otro"
+    val TIPOS = linkedMapOf(GRABACION to "Grabaciones", VELOCIDAD to "Pruebas de velocidad", LENTO to "Por qué va lento", CAUSA to "Causas", PING to "Brincos de ping", REVISION to "Revisiones", ALCANCE to "Alcance", CHIP to "Exámenes del chip", OTRO to "Otras")
     private const val TOPE_SOLAS = 150; private const val TOPE = 2000
     private lateinit var app: Context; private val cola = Executors.newSingleThreadExecutor { Thread(it, "archivos").apply { isDaemon = true } }
     private val carpeta get() = File(app.filesDir, "investigacion").apply { mkdirs() }

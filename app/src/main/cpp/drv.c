@@ -50,7 +50,7 @@ void get_userconfig_txpwr_ofst(txpwr_ofst_conf_t *o) { memset(o, 0, sizeof *o); 
 
 /* ---------- estado ---------- */
 struct bss { u8 bssid[6], ssid[32], ssid_len, sec, group, gen, width, side, load, nss, akm, heard; bool wmm, vi_acm, can40, picky, coex, pmf; int rssi_sum; u16 freq, stations, interval; s8 rssi; uint64_t tsf; int64_t tsf_at; };        /* tsf: microsegundos desde que el router prendio su Wi-Fi */
-enum ev_type { EV_INIT, EV_SCAN, EV_CONNECT, EV_DISCONNECT, EV_CONN_IND, EV_DISC_IND, EV_EAPOL, EV_DHCP, EV_SCAN_DONE, EV_CRASH, EV_GONE, EV_AUTH_REQ, EV_AUTH, EV_RA, EV_PEEK, EV_REJOIN, EV_STOP, EV_AP, EV_AP_OFF, EV_AP_OUT, EV_AP_LOST, EV_MGMT, EV_KICK, EV_HEAR, EV_AP_EAPOL };
+enum ev_type { EV_INIT, EV_SCAN, EV_CONNECT, EV_DISCONNECT, EV_CONN_IND, EV_DISC_IND, EV_EAPOL, EV_DHCP, EV_SCAN_DONE, EV_CRASH, EV_GONE, EV_AUTH_REQ, EV_AUTH, EV_RA, EV_PEEK, EV_REJOIN, EV_STOP, EV_AP, EV_AP_OFF, EV_AP_OUT, EV_AP_LOST, EV_MGMT, EV_KICK, EV_HEAR, EV_AP_EAPOL, EV_EXAMEN };
 struct ev { struct ev *next; int type; size_t len; u8 data[]; };
 struct reord_tid { bool on, ap; u16 next; int count; int64_t deadline; struct { u8 *f; u16 len, sn; bool amsdu; } slot[64]; };
 struct arp_entry { uint32_t ip; u8 mac[6]; int64_t seen, asked; };
@@ -65,7 +65,8 @@ static bool running;
 static pthread_mutex_t cmd_send = PTHREAD_MUTEX_INITIALIZER;    /* una orden a la vez */
 static pthread_mutex_t cmd_mx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cmd_cv;
-static struct { bool waiting, done; u16 id; void *cfm; size_t cfm_size; } cmd;
+static struct { bool waiting, done; u16 id; void *cfm; size_t cfm_size, llego; } cmd;
+static _Thread_local int cmd_ms; static _Thread_local size_t cmd_llego;       /* solo el examen: cuanto espera y cuantos bytes contestaron */
 static u32 txcfm_last; static bool txcfm_done;
 static volatile bool usb_dead, stopping;
 
@@ -83,7 +84,9 @@ static uint64_t n_rx, n_tx; static volatile int last_rssi, last_freq, last_rate,
 
 static struct drv_opts opt;
 /* Lo que se le muestra a la persona. Lo escribe el hilo de control o el de USB y lo lee la app */
-static struct { char fw[64]; u32 feat, last_rx, failed, acks, noacks, chan, busy; int tx_rate, busy_pct, temp; bool temp_ok, temp_bad; u16 aid; } inf;
+static struct { char fw[64]; u32 feat, last_rx, failed, acks, noacks, chan, busy; int tx_rate, busy_pct, temp; bool temp_ok, temp_bad; u16 aid; u8 vendedor; } inf;
+/* Lo que cada paquete del router dice de como llego. Solo se cuenta */
+static struct { u32 antena[4]; int rcpi[2], evm[2]; u32 n; } oye_ant;
 static uint64_t p_rx, p_tx, n_lost, n_late; static volatile bool watching; static int64_t info_at, temp_at, online_at; static int64_t lease_until;
 static struct { uint32_t ip; u8 mac[6]; } hosts[1024]; static int n_hosts; static volatile bool finding;
 static struct bss list[96]; static int n_list; static pthread_mutex_t list_mx = PTHREAD_MUTEX_INITIALIZER;
@@ -160,18 +163,18 @@ int aic_msg_send(const void *param, int reqcfm, u16 cfm_id, void *cfm, size_t cf
 
     pthread_mutex_lock(&cmd_send);
     pthread_mutex_lock(&cmd_mx);
-    cmd.waiting = reqcfm; cmd.done = false; cmd.id = cfm_id; cmd.cfm = cfm; cmd.cfm_size = cfm_size;
+    cmd.waiting = reqcfm; cmd.done = false; cmd.id = cfm_id; cmd.cfm = cfm; cmd.cfm_size = cfm_size; cmd.llego = 0;
     if (cfm && cfm_size) memset(cfm, 0, cfm_size);
     pthread_mutex_unlock(&cmd_mx);
     if (usb_dead || ops.usb_tx(ops.ctx, 1, b, len + 8)) ret = -EIO;
     pthread_mutex_lock(&cmd_mx);
     if (!ret && reqcfm) {
-        struct timespec t = at_ms(now_ms() + CMD_TIMEOUT_MS);
+        struct timespec t = at_ms(now_ms() + (cmd_ms ? cmd_ms : CMD_TIMEOUT_MS));
         while (!cmd.done && !usb_dead) if (pthread_cond_timedwait(&cmd_cv, &cmd_mx, &t)) break;
         if (!cmd.done) { ret = usb_dead ? -EIO : -ETIMEDOUT; if (!usb_dead) cmd_fail++; aic_log(LOGERROR, "sin respuesta: orden 0x%04x, esperaba 0x%04x", id, cfm_id); }
         else cmd_fail = 0;
     } else if (ret && !usb_dead) cmd_fail++;
-    cmd.waiting = false; cmd.cfm = NULL;
+    cmd_llego = cmd.llego; cmd.waiting = false; cmd.cfm = NULL;
     pthread_mutex_unlock(&cmd_mx);
     pthread_mutex_unlock(&cmd_send);
     return ret;
@@ -284,7 +287,7 @@ static int bring_up(void) {
     if (rwnx_send_dbg_mem_read_req(&hw, RAM_LMAC_FW_ADDR, &r) ||
         rwnx_send_dbg_start_app_req(&hw, RAM_LMAC_FW_ADDR, HOST_START_APP_DUMMY)) return E_FIRMWARE;
     if (rwnx_send_set_stack_start_req(&hw, 1, 0, 0, 0, &ss)) return E_FIRMWARE;
-    c.band5 = ss.is_5g_support;
+    c.band5 = ss.is_5g_support; inf.vendedor = ss.vendor_info;
     if (!rwnx_send_get_fw_version_req(&hw, &fv)) snprintf(inf.fw, sizeof inf.fw, "%.*s", (int)sizeof fv.fw_version - 1, (char *)fv.fw_version), aic_log(LOGINFO, "firmware %.*s, 5 GHz: %s", (int)sizeof fv.fw_version - 1, (char *)fv.fw_version, c.band5 ? "si" : "no");
     step(7, "Ajustando la radio");
     if (aicwf_set_rf_config_8800dc(&hw, &rf)) return E_FIRMWARE;
@@ -701,6 +704,7 @@ static void on_data(const u8 *b, size_t n) {
     if (oyendo) { const u8 *f = b + RX_HEAD; if ((f[0] & 0x0c) == 8 && (f[1] & 3) == 1) return; if ((f[0] & 0x0c) == 8 && !(f[4] & 1) && memcmp(f + 4, lk.mac, 6)) return; if (memcmp(f + 10, lk.bssid, 6)) return; }      /* lo de otros no se toca */
     rx_ap = false; note_signal(h.hwvect.rx_vect1.rssi1);
     if (n > 700) note_rate(&h.hwvect.rx_vect1);
+    oye_ant.antena[h.hwvect.rx_vect1.antenna_set & 3]++; oye_ant.n++; if (h.hwvect.rx_vect2_valid) { const struct rx_vector_2 *z = &h.hwvect.rx_vect2; oye_ant.rcpi[0] = z->rcpi1; oye_ant.rcpi[1] = z->rcpi2; oye_ant.evm[0] = z->evm1; oye_ant.evm[1] = z->evm2; }
     if (h.flags_is_80211_mpdu && n >= RX_HEAD + 30 && b[RX_HEAD] == 0xb0) { size_t l = n - RX_HEAD; if (h.hwvect.len < l) l = h.hwvect.len; if (l >= 30) post(EV_AUTH, b + RX_HEAD, l > 600 ? 600 : l); return; }
     if (!h.flags_upload || h.is_monitor_vif || h.flags_is_80211_mpdu || h.flags_is_4addr) return;
     const u8 *f = b + RX_HEAD; size_t len = n - RX_HEAD; if (len > h.hwvect.len) len = h.hwvect.len;
@@ -745,7 +749,7 @@ static void on_msg(const u8 *m, size_t n) {
     pthread_mutex_lock(&cmd_mx);
     if (cmd.waiting && !cmd.done && cmd.id == id) {
         if (cmd.cfm) memcpy(cmd.cfm, p, pl < cmd.cfm_size ? pl : cmd.cfm_size);
-        cmd.done = true; pthread_cond_broadcast(&cmd_cv);
+        cmd.llego = pl; cmd.done = true; pthread_cond_broadcast(&cmd_cv);
     } else aic_log(LOGDEBUG, "aviso 0x%04x de %d bytes", id, pl);
     pthread_mutex_unlock(&cmd_mx);
 }
@@ -1117,6 +1121,64 @@ static void hear(int nivel) {
     struct mm_add_if_req *a = NEW(mm_add_if_req, MM_ADD_IF_REQ, TASK_MM); struct mm_add_if_cfm cf; if (!a) return;
     a->type = MM_MONITOR; memcpy(a->addr.array, lk.mac, 6); c.oye = 2; if (!ASK(a, MM_ADD_IF_CFM, &cf) && !cf.status) { c.oye_vif = cf.inst_nbr; aic_log(LOGINFO, "oido con interfaz de escucha"); }
 }
+/* ---------- examen del chip ----------
+ * Preguntas que solo leen. No hay ninguna que escriba, cambie la radio, mueva patas ni entre en modo de fabrica.
+ * Las ultimas tres no tienen explicado en el codigo del fabricante que contestan: por eso van al final, y si una traba
+ * al chip se sabe cual fue. Una por vuelta, para no detener lo demas. El orden es el mismo que en Examen.kt */
+enum { X_NADA, X_SI, X_NO, X_SIN_RED, X_SALTADA, X_TRABO };
+#define T(id) (u16)((id) >> 10)
+static const struct pregunta { const char *k; u16 id, cfm; u8 largo, red; u32 p[4]; } preg[] = {
+    {"chip", DBG_MEM_READ_REQ, DBG_MEM_READ_CFM, 4, 0, {0x40500000}},
+    {"firmware", MM_GET_FW_VERSION_REQ, MM_GET_FW_VERSION_CFM, 1, 0, {0}},
+    {"mac", MM_GET_MAC_ADDR_REQ, MM_GET_MAC_ADDR_CFM, 4, 0, {1}},
+    {"funciones", MM_VERSION_REQ, MM_VERSION_CFM, 0, 0, {0}},
+    {"temperatura", MM_SET_VENDOR_HWCONFIG_REQ, MM_SET_VENDOR_HWCONFIG_CFM, sizeof(struct mm_get_chip_temp_req), 0, {CHIP_TEMP_GET_REQ}},
+    {"compensa", MM_SET_VENDOR_SWCONFIG_REQ, MM_SET_VENDOR_SWCONFIG_CFM, 12, 0, {TEMP_COMP_GET_REQ}},
+    {"banderas", MM_SET_VENDOR_SWCONFIG_REQ, MM_SET_VENDOR_SWCONFIG_CFM, 12, 0, {EXT_FLAGS_GET_REQ}},
+    {"boton", MM_GET_WIFI_DISABLE_REQ, MM_GET_WIFI_DISABLE_CFM, 4, 0, {0}},
+    {"descanso", DBG_GET_SYS_STAT_REQ, DBG_GET_SYS_STAT_CFM, 0, 0, {0}},
+    {"enlace", MM_GET_STA_INFO_REQ, MM_GET_STA_INFO_CFM, 4, 1, {0}},
+    {"tasas", ME_RC_STATS_REQ, ME_RC_STATS_CFM, 1, 1, {0}},
+    {"reloj", DBG_MEM_READ_REQ, DBG_MEM_READ_CFM, 4, 0, {0x40500010}},
+    {"pll", DBG_MEM_READ_REQ, DBG_MEM_READ_CFM, 4, 0, {0x40505010}},
+    {"contadores", MM_GET_STATISTIC_REQ, MM_GET_STATISTIC_CFM, 16, 0, {0}},
+    {"fabrica", DBG_EF_USRDATA_READ_REQ, DBG_EF_USRDATA_READ_CFM, 16, 0, {0}},
+    {"filtro", MM_GET_APF_PROG_REQ, MM_GET_APF_PROG_CFM, 16, 0, {0}},
+};
+enum { N_PREG = sizeof preg / sizeof *preg };
+/* Sobrevive a que el chip se reinicie, para poder decir que pregunta lo trabo */
+static struct { bool va; int i; u32 cuales; int64_t desde; struct { u8 st; u16 n, ms; u8 d[512]; } r[N_PREG]; } ex; static pthread_mutex_t ex_mx = PTHREAD_MUTEX_INITIALIZER;
+static void examen_pon(int i, u8 st, const u8 *d, size_t n, int ms) {
+    pthread_mutex_lock(&ex_mx); ex.r[i].st = st; ex.r[i].n = (u16)n; ex.r[i].ms = (u16)ms; if (d) memcpy(ex.r[i].d, d, n < 512 ? n : 512); ex.i = i + 1; if (ex.i >= N_PREG) ex.va = false; pthread_mutex_unlock(&ex_mx);
+}
+static void examen_trabo(void) { pthread_mutex_lock(&ex_mx); if (ex.va) { ex.r[ex.i].st = X_TRABO; ex.va = false; } pthread_mutex_unlock(&ex_mx); }
+static void examen_tick(int64_t t) {
+    if (!ex.va) return;
+    if ((c.scanning || c.conn_deadline || (c.associated && c.state != ST_ONLINE)) && t - ex.desde < 45000) return;     /* a media conexion no se estorba */
+    int i = ex.i; const struct pregunta *q = &preg[i];
+    if (!(ex.cuales >> i & 1)) { examen_pon(i, X_SALTADA, NULL, 0, 0); return; }
+    if (q->red && !c.associated) { examen_pon(i, X_SIN_RED, NULL, 0, 0); return; }
+    u8 *p = aic_msg_alloc(q->id, T(q->id), DRV_TASK_ID, q->largo); if (!p) { examen_pon(i, X_NO, NULL, 0, 0); return; }
+    memcpy(p, q->p, q->largo); if (q->id == MM_GET_STA_INFO_REQ) { p[0] = lk.sta; memcpy(p + 1, "sta", 3); } else if (q->id == ME_RC_STATS_REQ) p[0] = lk.sta;
+    static u8 d[512]; int antes = cmd_fail; int64_t t0 = now_ms(); cmd_ms = 1500; int e = aic_msg_send(p, 1, q->cfm, d, sizeof d); int ms = (int)(now_ms() - t0);
+    if (!e) { examen_pon(i, X_SI, d, cmd_llego < sizeof d ? cmd_llego : sizeof d, ms); cmd_ms = 0; aic_log(LOGINFO, "examen: %s contesto %d bytes", q->k, (int)cmd_llego); return; }
+    /* No contesto. Puede ser que no sepa, o que se haya trabado: se le pregunta algo que siempre contesta */
+    struct dbg_mem_read_cfm r; bool vivo = !usb_dead && !rwnx_send_dbg_mem_read_req(&hw, 0x40500000, &r); cmd_ms = 0;
+    aic_log(LOGINFO, "examen: %s no contesto; chip %s", q->k, vivo ? "vivo" : "trabado");
+    if (vivo) { cmd_fail = antes; examen_pon(i, X_NO, NULL, 0, ms); return; }
+    if (usb_dead) { ex.va = false; return; }        /* lo quitaron: no se culpa a la pregunta */
+    examen_trabo(); stuck("examen");
+}
+void drv_examen(uint32_t cuales) { if (running) post(EV_EXAMEN, &cuales, 4); }
+void drv_examen_dice(char *out, size_t cap) {
+    size_t n = 0; out[0] = 0; pthread_mutex_lock(&ex_mx);
+    n += (size_t)snprintf(out, cap, "va=%d\nvan=%d\nvendedor=%d\nantenas=%u,%u,%u,%u\nrcpi=%d,%d\nevm=%d,%d\n", ex.va, ex.i, inf.vendedor, oye_ant.antena[0], oye_ant.antena[1], oye_ant.antena[2], oye_ant.antena[3], oye_ant.rcpi[0], oye_ant.rcpi[1], oye_ant.evm[0], oye_ant.evm[1]);
+    for (int i = 0; i < N_PREG; i++) {
+        size_t m = ex.r[i].n; if (n + 60 + m * 2 >= cap) break;
+        n += (size_t)snprintf(out + n, cap - n, "p|%s|%d|%d|%d|", preg[i].k, ex.r[i].st, (int)m, ex.r[i].ms); for (size_t k = 0; k < m; k++) n += (size_t)snprintf(out + n, cap - n, "%02x", ex.r[i].d[k]); out[n++] = '\n'; out[n] = 0;
+    }
+    pthread_mutex_unlock(&ex_mx);
+}
 static void handle(struct ev *e) {
     if (e->type != EV_GONE && e->type != EV_INIT && !c.fw_ready) return;
     switch (e->type) {
@@ -1132,6 +1194,7 @@ static void handle(struct ev *e) {
     case EV_MGMT: if (c.ap || c.apx) ap_mgmt(e->data, e->len); break;
     case EV_KICK: break;
     case EV_HEAR: hear(e->data[0]); break;
+    case EV_EXAMEN: if (!ex.va) { pthread_mutex_lock(&ex_mx); memset(&ex, 0, sizeof ex); memcpy(&ex.cuales, e->data, 4); ex.desde = now_ms(); ex.va = true; pthread_mutex_unlock(&ex_mx); aic_log(LOGINFO, "examen: empieza"); } break;
     case EV_SCAN:
         if (c.scanning || c.ap) break;
         if (c.apx) { report_scan(); break; }       /* cambiar de canal dejaria a los conectados sin red */
@@ -1163,8 +1226,8 @@ static void handle(struct ev *e) {
     case EV_PEEK: if (c.state == ST_ONLINE && !c.scanning && !c.apx) peek(); break;
     case EV_REJOIN: if (c.state == ST_ONLINE) { aic_log(LOGINFO, "se vuelve a entrar a la red"); send_disconnect(3); link_down(); c.want = c.insist = true; c.tries = 0; set_state(ST_LOST, E_NONE, ""); c.retry_at = now_ms() + 200; } break;
     case EV_SCAN_DONE: scan_done(); break;
-    case EV_CRASH: c.fw_ready = false; ap_off(0); ap_como = 0; link_down(); c.fw_ready = false; set_state(ST_OFF, E_CRASHED, ""); break;
-    case EV_GONE: c.fw_ready = false; ap_off(0); link_down(); c.fw_ready = false; if (c.state != ST_OFF) set_state(ST_OFF, E_UNPLUGGED, ""); break;
+    case EV_CRASH: examen_trabo(); c.fw_ready = false; ap_off(0); ap_como = 0; link_down(); c.fw_ready = false; set_state(ST_OFF, E_CRASHED, ""); break;
+    case EV_GONE: ex.va = false; c.fw_ready = false; ap_off(0); link_down(); c.fw_ready = false; if (c.state != ST_OFF) set_state(ST_OFF, E_UNPLUGGED, ""); break;
     default: break;
     }
 }
@@ -1228,6 +1291,7 @@ static void tick(void) {
     if (c.retry_at && t > c.retry_at) { c.retry_at = 0; if (c.scanning) c.scan_for_connect = true; else if (start_scan(true, false)) give_up(E_NOT_FOUND, ""); }
     if (c.renew_at && t > c.renew_at && c.state == ST_ONLINE) { c.renew_at = 0; c.dhcp_type = 3; c.dhcp_try = 0; random_bytes(&c.xid, 4); c.dhcp_at = t; }
     dhcp_tick(t);
+    examen_tick(t);
 }
 static void *ctl_main(void *u) {
     (void)u;
@@ -1252,6 +1316,7 @@ int drv_start(const struct drv_ops *o, int is_dw) {
     ops = *o; udev.chipid = is_dw ? PRODUCT_ID_AIC8800DW : PRODUCT_ID_AIC8800DC;
     memset(&c, 0, sizeof c); memset(&lk, 0, sizeof lk); memset(&cmd, 0, sizeof cmd); n_list = 0; n_rx = n_tx = 0; last_rssi = last_freq = last_rate = cmd_fail = 0;
     memset(&inf, 0, sizeof inf); inf.busy_pct = -1; p_rx = p_tx = n_lost = n_late = 0; info_at = temp_at = 0; ps_changed = false; cool_db = 0; last_bw40 = -1;
+    memset(&oye_ant, 0, sizeof oye_ant); pthread_mutex_lock(&ex_mx); ex.va = false; pthread_mutex_unlock(&ex_mx);
     drv_usb_rx(0, NULL, 0); drv_usb_rx(1, NULL, 0);
     usb_dead = stopping = false; running = true; post(EV_INIT, NULL, 0);
     if (pthread_create(&ctl_thread, NULL, ctl_main, NULL)) { running = false; return -1; }

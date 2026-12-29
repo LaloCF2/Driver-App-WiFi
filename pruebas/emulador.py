@@ -234,6 +234,13 @@ def arriba(t, s=8):
                 if b < d < 2120: sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.7); return True
         time.sleep(.4)
     di(f"  no encontré arriba «{t}»"); return False
+def nuevas13():
+    """Lo de la 1.0.0-1: el examen del chip. Con el adaptador en Casa Lalo"""
+    inicio(); directo("Examen del chip"); time.sleep(2); foto("500-examen"); revisar("Examinar el chip" in pantalla(), "abre el examen del chip"); sh("ping -c 60 -i 0.2 -s 1200 192.168.50.1 >/dev/null"); arriba("Examinar el chip"); time.sleep(1.2); foto("500b-preguntando"); time.sleep(1.2); foto("500c-preguntando")
+    revisar(ver("no las contestó", 40), "termina y dice cuántas no contestó"); time.sleep(1.5); foto("501-resultado"); p = fresca(); revisar("14 de 16" in p, "contestan 14 de 16, como el adaptador simulado")
+    for i in range(6): sh("input swipe 540 1800 540 700 500"); time.sleep(.9); foto(f"501-{i + 1}")
+    subir(); subir(); arriba("Ver el archivo y compartirlo"); time.sleep(1.5); foto("502-archivo"); g = [l for l in guardadas() if '"t":"chip"' in l]; revisar(len(g) == 1 and "00010203" in g[0] and "02:11:22:33" not in g[0], "se guarda en un archivo sin la dirección completa"); di("  " + (g[0][:1500] if g else "nada")); inicio(); revisar(ver("Conectado a Casa Lalo", 5), "y la conexión sigue igual")
+    r = sh("ping -c 5 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "sin perder paquetes"); viva()
 def nuevas12():
     """Ideas 94 a 105 y las grabaciones. Con el adaptador en Casa Lalo"""
     import zipfile, io
@@ -445,15 +452,15 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if NUEVO: nuevas12(); cada_una("con adaptador")
-    else: ancho(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
+    if NUEVO: nuevas13(); cada_una("con adaptador")
+    else: ancho(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas12(); nuevas11(); nuevas10(); solo_adaptador()
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); solo_adaptador()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")

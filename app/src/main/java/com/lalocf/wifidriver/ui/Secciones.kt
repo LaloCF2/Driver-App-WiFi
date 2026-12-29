@@ -243,6 +243,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             u(R.drawable.ic_pulso, "Ping en vivo", "Retraso, variación y paquetes perdidos", "latencia lag") { PingPagina(c, casa) },
             u(R.drawable.ic_lupa, "¿Por qué brinca el ping?", "Encuentra de dónde salen los brincos y los empareja", "lag picos saltos parejo inestable") { BrincosPagina(c, casa) },
             u(R.drawable.ic_info, "Toda la información", "Enlace, señal, router, chip, IP y proveedor", "mac direccion temperatura firmware") { InfoPagina(c, casa) },
+            u(R.drawable.ic_chip, "Examen del chip", "Qué sabe hacer tu adaptador y qué contesta", "funciones firmware antenas registros prueba aic8800") { ExamenPagina(c, casa) },
             u(R.drawable.ic_casa, "Cortes de internet", "Cuándo y por cuánto se ha caído la conexión", "caidas se va") { CortesPagina(c, casa) },
             u(R.drawable.ic_reloj, "Horas buenas y malas", "A qué horas se pone lento tu internet", "lento horario mapa") { HorasPagina(c, casa) },
             u(R.drawable.ic_mundo, "DNS más rápido", "Compara y usa el que abra antes las páginas", "cloudflare google adguard") { DnsPagina(c, casa) },

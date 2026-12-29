@@ -4,7 +4,7 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 1.0.0.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
+**Estado: 1.0.0-1.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 
@@ -34,6 +34,8 @@ La red de invitados lleva una contraseña que se vence sola y solo deja ver inte
 El radar se calibra poniendo un aparato a un metro, junta lo que oyen el adaptador, el Wi-Fi y el Bluetooth del teléfono, y con la tablet enlazada ve a los mismos aparatos desde dos lugares. También: copia completa cifrada, punto de regreso, récords, inicio que se acomoda, seis iconos, cuánta pila gasta el adaptador y un aviso si el ahorro de batería puede cerrar la app.
 
 «¿Por qué va lento?» revisa en un minuto todo el camino, del teléfono a los sitios, y dice quién tiene la culpa y qué hacer. El historial dibuja velocidad, ping y señal por hora, día, semana y mes. El tablero enseña hasta 18 datos y **graba** sesiones segundo por segundo, a mano o solas cuando una app descarga fuerte. Cada grabación, prueba y diagnóstico queda en un archivo: se comparten como texto, tabla o ZIP, van en la copia completa y hay una copia diaria en Descargas.
+
+El **Examen del chip** le hace 16 preguntas que solo leen y dice cuáles contesta, qué funciones anuncia y cuáles usa la app. Si una pregunta lo traba, la app lo reinicia y no la repite.
 
 Mientras graba se puede **marcar un momento** («se trabó»), y sale numerado en la gráfica. Dos investigaciones se pueden poner **frente a frente**, encimadas desde su arranque. «¿Cuánto va a tardar?» calcula una descarga con la velocidad que de verdad ha dado esa red. Al tocar un aviso se abre la herramienta que lo resuelve.
 
