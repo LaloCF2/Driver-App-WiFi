@@ -49,6 +49,7 @@ def revisar(ok, q):
 
 di(adb("install", "-r", "-g", "app/build/outputs/apk/debug/app-debug.apk").strip())
 adb("reverse", "tcp:9999", "tcp:9999")
+sh("settings put global hide_error_dialogs 1")       # si se traba el lanzador del emulador, su aviso tapa la app. Los cierres de la app se buscan en el registro
 sh("settings put secure immersive_mode_confirmations confirmed")      # el aviso de Android de pantalla completa tapaba el tablero
 # Siempre a mediodía: una prueba deja a Chrome sin internet de 11 pm a 7 am, y corriendo de madrugada tiraba a las demás
 h = 13 - time.gmtime().tm_hour; h += 24 if h < -11 else 0; sh(f"cmd alarm set-timezone Etc/GMT{-h:+d}" if h else "cmd alarm set-timezone Etc/GMT"); time.sleep(1); hora = sh("date +%H").strip(); print("hora del teléfono:", hora)
