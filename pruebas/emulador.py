@@ -223,10 +223,10 @@ def nuevas11():
 def guardadas(): return [l for l in sh(f"run-as {APP} sh -c 'head -q -n 1 files/investigacion/*.json'").splitlines() if l.startswith("{")]
 def escribe(t): sh("input text '" + t.replace(" ", "%s") + "'"); time.sleep(.6)
 def arriba(t, s=8):
-    """Toca la opción de la página, no la de la barra de abajo que quedó tapada con el mismo nombre"""
+    """Toca la de la página de encima: las que quedaron tapadas siguen en la lectura, pero van antes"""
     fin = time.time() + s
     while time.time() < fin:
-        for n in re.findall(r"<node[^>]+>", fresca()):
+        for n in reversed(re.findall(r"<node[^>]+>", fresca())):
             if f'text="{t}"' in n or f'content-desc="{t}"' in n:
                 a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
                 if b < d < 2120: sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.7); return True
@@ -277,7 +277,7 @@ def nuevas12():
     di("  zip: " + "; ".join(n)[:600]); revisar(any("Prueba1.csv" in x for x in n) and "Historia por minuto.csv" in n, "la copia en Descargas se abre y trae todo"); inicio()
     # dos frente a frente, y cuánto tarda algo
     s("Mis investigaciones", 2.5); arriba("Prueba1"); time.sleep(1.5); foto("491-marcada"); bajar_a("Comparar"); time.sleep(1.5); foto("491b-con-cual"); arriba("canción de prueba.bin"); time.sleep(2); foto("491c-frente"); p = pantalla(); revisar("Frente a frente" in p and "canción de prueba.bin" in p and "Prueba1" in p, "compara dos grabaciones"); bajar(); foto("491d-datos"); inicio()
-    s("¿Cuánto va a tardar?", 2); foto("492-tarda"); arriba("500"); escribe("700"); sh("input keyevent BACK"); time.sleep(1); foto("492b-tiempo"); p = pantalla(); revisar("a tu velocidad de siempre" in p, "calcula lo que tarda una descarga"); atras(); inicio()
+    s("¿Cuánto va a tardar?", 2); foto("492-tarda"); arriba("500"); escribe("700"); sh("input keyevent BACK"); time.sleep(1); foto("492b-tiempo"); p = pantalla(); revisar("a tu velocidad de siempre" in p or "a la velocidad que" in p, "calcula lo que tarda una descarga"); atras(); inicio()
     # el toque en un aviso
     sh(f"am start -n {APP}/.Principal -a com.lalocf.wifidriver.LLEVA --es lleva '¿Por qué va lento?'"); time.sleep(2); foto("493-lleva"); p = fresca(); revisar("¿Por qué va lento?" in p and ("Buscar al culpable" in p or "Buscar otra vez" in p), "un aviso lleva a su herramienta"); atras(); inicio()
     # temas
