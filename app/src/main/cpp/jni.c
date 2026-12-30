@@ -223,8 +223,8 @@ JNIEXPORT jstring F(nativeDests)(JNIEnv *e, jobject self, jint uid) { (void)self
 static int ints(JNIEnv *e, jintArray a, int v[64]) { jsize n = (*e)->GetArrayLength(e, a); if (n > 64) n = 64; (*e)->GetIntArrayRegion(e, a, 0, n, v); return n; }
 JNIEXPORT void F(nativeGame)(JNIEnv *e, jobject self, jintArray uid, jint kbps) { (void)self; int v[64], n = ints(e, uid, v); filtro_juego(v, n, kbps); }
 JNIEXPORT void F(nativeShape)(JNIEnv *e, jobject self, jint down, jint up) { (void)e; (void)self; filtro_fila(down, up); }
-JNIEXPORT void F(nativeShare)(JNIEnv *e, jobject self, jintArray uid, jint adapter, jint phone) { (void)self; int v[64], n = ints(e, uid, v); filtro_suma(v, n); suma_pesos(adapter, phone); }
-JNIEXPORT jlongArray F(nativeShareStats)(JNIEnv *e, jobject self) { (void)self; int64_t v[5]; suma_cuentas(v); jlongArray a = (*e)->NewLongArray(e, 5); if (a) (*e)->SetLongArrayRegion(e, a, 0, 5, (const jlong *)v); return a; }
+JNIEXPORT void F(nativeShare)(JNIEnv *e, jobject self, jintArray uid, jint adapter, jint phone, jboolean only) { (void)self; int v[64], n = ints(e, uid, v); suma_solo(only); filtro_suma(v, n); suma_pesos(adapter, phone); }
+JNIEXPORT jlongArray F(nativeShareStats)(JNIEnv *e, jobject self) { (void)self; int64_t v[6]; suma_cuentas(v); jlongArray a = (*e)->NewLongArray(e, 6); if (a) (*e)->SetLongArrayRegion(e, a, 0, 6, (const jlong *)v); return a; }
 JNIEXPORT void F(nativePeek)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_peek(); }
 JNIEXPORT void F(nativeRejoin)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_rejoin(); }
 JNIEXPORT void F(nativeCool)(JNIEnv *e, jobject self, jint db) { (void)e; (void)self; drv_cool(db); }

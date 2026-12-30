@@ -8,12 +8,13 @@ import java.time.LocalTime
 /** Qué avisa la app y a qué horas se queda callada. Cada aviso se prende o se apaga por separado y ninguno se repite seguido. */
 object Avisos {
     class Aviso(val id: String, val nombre: String, val nota: String, val cada: Long, val lleva: String)
-    const val RED = "red"; const val LENTO = "lento"; const val PING = "ping"; const val CALOR = "calor"; const val MODEM = "modem"; const val SENAL = "senal"
+    const val RED = "red"; const val LENTO = "lento"; const val PING = "ping"; const val CALOR = "calor"; const val MODEM = "modem"; const val SENAL = "senal"; const val ENLACE = "enlace"
     val TODOS = listOf(
         Aviso(RED, "Se fue o regresó el internet", "Y cuánto duró caído.", 0, "Revisar mi conexión"),
         Aviso(LENTO, "Va mucho más lento de lo normal", "Cuando una descarga va a menos de la mitad.", 6 * 3_600_000L, "¿Por qué va lento?"),
         Aviso(PING, "El ping se puso malo", "Si lleva un rato muy arriba de lo de siempre.", 3 * 3_600_000L, "¿Por qué brinca el ping?"),
         Aviso(SENAL, "La señal está floja", "El adaptador quedó lejos o algo le estorba.", 6 * 3_600_000L, "Señal en vivo"),
+        Aviso(ENLACE, "El enlace se puso malo", "Si se pierden muchos envíos o baja mucho la velocidad con el módem, aunque la señal se vea bien.", 3 * 3_600_000L, "El mejor lugar"),
         Aviso(CALOR, "El adaptador está muy caliente", "Arriba de 90 °C.", 3_600_000L, "Toda la información"),
         Aviso(MODEM, "Al módem le queda poca pila", "Solo si tu módem dice cuánta tiene.", 2 * 3_600_000L, "Batería y señal del módem"))
     fun puesto(id: String) = Mem.b("avisa_$id", true)
@@ -55,8 +56,9 @@ object Avisos {
         val s = Motor.estado.senal; flojas = if (s < -78) flojas + 1 else 0; if (flojas == 3) mandar(SENAL, "La señal está floja", "Llega con $s dBm. Acerca el adaptador al módem o levanta sus antenas.")
         if (++vuelta % 10 == 0 && puesto(MODEM) && Mem.b("modemPila_${Motor.estado.red}", false)) kotlin.concurrent.thread(name = "pilaModem") { val l = runCatching { ModemDatos.leer() }.getOrNull(); val b = l?.bateria ?: return@thread; if (b <= 15 && l.cargando != true) mandar(MODEM, "Al módem le queda $b % de pila", "Conéctalo antes de que se apague y te quedes sin internet.") }
     }
+    fun enlace(que: String, senal: Int) { Diario.anotar(Diario.AVISO, "El enlace con el módem se puso malo: ${que.replaceFirstChar(Char::lowercase)}."); mandar(ENLACE, "El enlace se puso malo", "$que. " + if (senal > -20) "El adaptador está muy pegado al módem: sepáralo un metro." else if (senal < -70) "Acerca el adaptador al módem." else "Cámbialo de lugar o revisa el cable.") }
     fun calor(grados: Int) { if (grados >= 90) mandar(CALOR, "El adaptador está a $grados °C", "Dale aire o quítalo del sol. Mientras, le bajé la potencia para que no se trabe.") }
-    fun olvidar() { lentos = 0; malos = 0; flojas = 0; avisoCaida = false }
+    fun olvidar() { lentos = 0; malos = 0; flojas = 0; avisoCaida = false; Calidad.olvidar() }
 }
 
 /** Un rato sin distracciones: las apps escogidas se quedan sin internet y regresan solas al terminar. No toca las reglas de siempre. */

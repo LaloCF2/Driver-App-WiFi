@@ -99,11 +99,28 @@ def punto(desc, fx, fy):
     if not m: revisar(False, f"se ve «{desc}»"); return
     a, b, c, d = map(int, m.groups()); sh(f"input tap {int(a + (c - a) * fx)} {int(b + (d - b) * fy)}"); time.sleep(.8)
 def sumar():
-    herramienta("Sumar dos internet"); tocar("Sumar"); revisar(ver("Conectado", 15), "encuentra el segundo internet"); tocar("Apps que usan los dos"); time.sleep(2.5); bajar_a("Chrome"); atras()
-    sh("am force-stop com.android.chrome"); sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check --disable-quic' > /data/local/tmp/chrome-command-line")
+    """Dos internet a la vez: el del adaptador simulado y el Wi-Fi del propio emulador"""
+    paso = lambda: [int(m.group(1)) for m in re.finditer(r"por el otro lado pasaron (\d+) KB en (\d+) conexiones", sh("logcat -d -s WifiDriver"))]
+    herramienta("Sumar dos internet"); foto("99-suma-apagada"); tocar("Los dos"); revisar(ver("Sumando", 20), "encuentra el segundo internet"); time.sleep(3); foto("99a-suma"); sh("am force-stop com.android.chrome"); sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
+    revisar("com.android.chrome" in (sh(f"run-as {APP} cat shared_prefs/cerebro.xml")), "escoge sola las apps que descargan")
     for u in ("neverssl.com", "example.com", "info.cern.ch", "httpforever.com", "www.gnu.org"): sh(f"am start -a android.intent.action.VIEW -d http://{u} com.android.chrome"); time.sleep(5)
-    foto("99a-chrome"); sh(f"am start -n {APP}/.Principal"); time.sleep(3)
-    m = re.search(r'text="([^"]*) en (\d+) conexi', pantalla()); di(f"  suma: {m.group(0) if m else 'sin dato'}"); revisar(bool(m) and int(m.group(2)) > 0 and not m.group(1).startswith("0 "), "conexiones de una app salen por el otro internet"); foto("99b-suma"); tocar("Sumar"); atras()
+    foto("99b-chrome"); sh(f"am start -n {APP}/.Principal"); time.sleep(2); foto("99c-suma"); n = len(paso()); tocar("Adaptador"); time.sleep(1.5); v = paso(); di(f"  suma: {v}"); revisar(len(v) > n and v[-1] > 0, "conexiones de una app salen por el otro internet"); atras()
+def nuevas14():
+    """Lo de la 1.0.0-3: tope de verdad, sumar, el mejor lugar, enlace malo y salud. Con el adaptador en Casa Lalo"""
+    s = lambda t, n=1.5: (directo(t), time.sleep(n)); inicio()
+    s("Tu tope de verdad"); foto("600-tope"); arriba("Medir 30 segundos"); time.sleep(9); foto("600b-midiendo"); time.sleep(12); foto("600c-midiendo"); revisar(ver("En descargas", 60), "mide el tope de verdad"); time.sleep(1); foto("601-tope"); bajar(); foto("601b-tope"); atras(); g = [l for l in guardadas() if '"n":"Tope en' in l]; di("  " + (g[0][:500] if g else "nada")); revisar(bool(g) and "Lo más alto" in g[0], "y lo guarda con su promedio y lo más alto")
+    s("Sumar dos internet"); foto("610-suma"); arriba("¿Me conviene sumar?"); time.sleep(12); foto("610b-midiendo"); time.sleep(26); foto("610c-midiendo"); revisar(ver("Gastó ", 60), "compara uno, otro y los dos juntos"); time.sleep(1.5); foto("611-resultado"); p = fresca(); revisar("Los dos juntos" in p and "Wi-Fi del teléfono" in p, "con una barra por camino"); bajar(); foto("611b-suma"); g = [l for l in guardadas() if "¿Conviene sumar?" in l]; di("  " + (g[0][:700] if g else "nada")); revisar(bool(g), "y queda guardado")
+    subir(); arriba("Los dos"); revisar(ver("Sumando", 20), "se quedan los dos"); time.sleep(1); foto("612-los-dos"); arriba("Wi-Fi"); time.sleep(2); foto("612b-solo-wifi"); revisar("van solo por el Wi-Fi" in fresca(), "y se puede escoger solo uno"); arriba("Adaptador"); time.sleep(1); inicio(); revisar(ver("Conectado a Casa Lalo", 6), "la conexión sigue igual"); viva()
+    # el mejor lugar: la página se mueve siempre, así que se toca por lugar
+    s("El mejor lugar", 6); foto("620-lugar"); p = ""
+    for _ in range(6): p = p if "Guardar este lugar" in p else fresca()
+    di(f"  se leyó {len(p)}"); m = re.search(r'text="Guardar este lugar"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', p); y = (int(m[2]) + int(m[4])) // 2 if m else 1340; sh(f"input tap 540 {y}"); time.sleep(3); foto("620b-quieto"); time.sleep(6); foto("620c-nombre"); arriba("En la mesa"); time.sleep(1.5); foto("621-guardado"); x = ajuste("lugares_Casa Lalo") or ""; di(f"  {x[:300]}"); revisar("En la mesa" in x, "guarda cuánto rinde en ese lugar"); inicio()
+    # enlace malo, con la señal igual de buena
+    open("/tmp/enlace_malo", "w").close(); subprocess.Popen(["adb", "shell", "ping -c 3200 -i 0.1 -s 1200 192.168.50.1 >/dev/null"]); fin = time.time() + 330; ok = False
+    while time.time() < fin and not ok: time.sleep(5); ok = "aviso: El enlace se puso malo" in sh("logcat -d -s WifiDriver")
+    os.remove("/tmp/enlace_malo"); revisar(ok, "avisa si el enlace se pone malo aunque la señal sea buena"); di("  " + sh(f"run-as {APP} cat files/calidad.csv")[-300:].replace("\n", " / ")); sh("cmd statusbar expand-notifications"); time.sleep(1.5); foto("630-aviso"); sh("cmd statusbar collapse"); time.sleep(.6); inicio()
+    # salud
+    s("Salud del adaptador", 2); foto("640-salud"); p = fresca(); revisar("Veces que se trabó" in p or "Todavía no sé" in p, "dice cómo está el adaptador"); atras(); s("Tablero", 2); foto("641-tablero"); atras(); inicio(); viva()
 
 class Archivo(http.server.BaseHTTPRequestHandler):
     """Un sitio con un archivo de 48 MB, que da 200 KB/s por conexión y acepta pedazos"""
@@ -248,11 +265,11 @@ def nuevas13():
     di(f"  se leyó {len(p)}"); revisar("<node" not in p or "Va muy bien" in p or "Va bien, con algunos reintentos" in p, "el enlace en vivo dice cuántos llegan"); time.sleep(3); foto("512c-enlace"); bajar(); foto("512d-barras"); atras()
     # una prueba que no gusta, se borra y se repite
     directo("Examen del chip"); time.sleep(2); foto("500-examen"); p = fresca(); revisar("Examinar el chip" in p and "Sin cable" in p, "abre el examen del chip"); arriba("Examinar el chip"); time.sleep(1.2); foto("500b-preguntando"); time.sleep(8); foto("500c-midiendo"); time.sleep(5); foto("500d-midiendo")
-    revisar(ver("¿Se queda o la repites?", 90), "termina y pregunta si se queda"); time.sleep(1.5); foto("501-resultado"); p = fresca(); revisar("14 de 16" in p, "contestan 14 de 16, como el adaptador simulado"); revisar(not exam(), "nada se guarda sin decirlo")
-    arriba("Borrarla y repetir"); time.sleep(3); revisar("Haciendo la prueba" in fresca(), "se puede borrar y repetir"); ver("¿Se queda o la repites?", 90); time.sleep(1); arriba("Guardar esta prueba"); time.sleep(2.5); foto("502-guardada"); g = exam(); di("  " + json.dumps(g, ensure_ascii=False)[:1800]); revisar(len(g) == 1 and g[0]["n"].endswith("sin cable") and "02:11:22:33" not in json.dumps(g), "se guarda con el aparato y cómo estaba conectado, sin la dirección completa")
+    revisar(ver("¿Se queda o la repites?", 130), "termina y pregunta si se queda"); time.sleep(1.5); foto("501-resultado"); p = fresca(); revisar("14 de 16" in p, "contestan 14 de 16, como el adaptador simulado"); revisar(not exam(), "nada se guarda sin decirlo")
+    arriba("Borrarla y repetir"); time.sleep(3); revisar("Haciendo la prueba" in fresca(), "se puede borrar y repetir"); ver("¿Se queda o la repites?", 130); time.sleep(1); arriba("Guardar esta prueba"); time.sleep(2.5); foto("502-guardada"); g = exam(); di("  " + json.dumps(g, ensure_ascii=False)[:1800]); revisar(len(g) == 1 and g[0]["n"].endswith("sin cable") and "02:11:22:33" not in json.dumps(g), "se guarda con el aparato y cómo estaba conectado, sin la dirección completa")
     revisar(any(x[0] == "Llega al módem" for x in g[0]["x"]) if g else False, "con lo que llega al módem"); revisar(any(x[0] == "Bajada" for x in g[0]["x"]) if g else False, "y la velocidad medida")
     # la que sigue: con cable
-    arriba("Hacer otra prueba"); ver("¿Se queda o la repites?", 90); time.sleep(1); foto("503-con-cable"); arriba("Guardar esta prueba"); time.sleep(2.5); g = exam(); revisar(sorted(x["n"].split(", ")[-1] for x in g) == ["con cable", "sin cable"], "la segunda queda con cable")
+    arriba("Hacer otra prueba"); ver("¿Se queda o la repites?", 130); time.sleep(1); foto("503-con-cable"); arriba("Guardar esta prueba"); time.sleep(2.5); g = exam(); revisar(sorted(x["n"].split(", ")[-1] for x in g) == ["con cable", "sin cable"], "la segunda queda con cable")
     yo = g[0]["n"].split(", ")[0] if g else ""; bajar(); foto("503b-lista"); bajar_a("Compararlas"); time.sleep(2); foto("504-comparar"); revisar("Comparar las pruebas" in fresca(), "las compara"); bajar(); foto("504b-comparar"); bajar(); foto("504c-comparar"); atras(); time.sleep(.6)
     bajar_a("Mandar todas"); time.sleep(3); foto("505-mandar"); t = sh(f"run-as {APP} cat cache/investigacion.txt"); revisar("2 pruebas juntas" in t and "con cable" in t and "sin cable" in t and "1 de 2" in t, "y las junta en un solo archivo"); atras(); time.sleep(1)
     # con el otro aparato
@@ -477,15 +494,15 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if NUEVO: nuevas13(); cada_una("con adaptador")
-    else: ancho(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
+    if NUEVO: nuevas14(); nuevas13(); cada_una("con adaptador")
+    else: ancho(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); solo_adaptador()
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); solo_adaptador()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")

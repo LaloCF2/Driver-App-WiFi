@@ -50,15 +50,20 @@ class EnlaceView(c: Context) : View(c) {
 @SuppressLint("SetTextI18n", "ViewConstructor")
 class EnlacePagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Enlace en vivo", casa, 500) {
     private val v = EnlaceView(c); private val titulo = c.texto("", 21f, Color.TEXTO, true).apply { gravity = android.view.Gravity.CENTER; setLineSpacing(0f, 1.1f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }; private val nota = c.texto("", 15f, Color.SUAVE).apply { gravity = android.view.Gravity.CENTER; setLineSpacing(0f, 1.18f) }
-    private val llega = c.renglon("Llega a la primera", "—"); private val usas = c.renglon("Estás usando", "—"); private val senal = c.renglon("Señal", "—"); private val tipo = c.renglon("Tipo de enlace", "—"); private val filas = c.columna(); private val b: android.widget.TextView
+    private val llega = c.renglon("Llega a la primera", "—"); private val usas = c.renglon("Estás usando", "—"); private val senal = c.renglon("Señal", "—"); private val tipo = c.renglon("Tipo de enlace", "—"); private val filas = c.columna(); private val horas = c.columna(); private val b: android.widget.TextView
     /** Lo de los últimos segundos: así el número no brinca con cada paquete. */
     private val antes = ArrayDeque<Pair<Long, Cuenta>>(); private var mandando = false
     init {
         cuerpo.addView(v, medidas(TODO, dp(210), arriba = dp(4))); cuerpo.addView(titulo, medidas(TODO, JUSTO, arriba = dp(8))); cuerpo.addView(nota, medidas(TODO, JUSTO, arriba = dp(6), izq = dp(6), der = dp(6)))
-        tarjeta(18) { addView(llega); addView(usas); addView(senal); addView(tipo) }; b = c.boton("Mandar algo para medir") { manda() }; cuerpo.addView(b, medidas(TODO, dp(52), arriba = dp(12))); cuerpo.addView(filas, medidas(TODO, JUSTO))
+        tarjeta(18) { addView(llega); addView(usas); addView(senal); addView(tipo) }; b = c.boton("Mandar algo para medir") { manda() }; cuerpo.addView(b, medidas(TODO, dp(52), arriba = dp(12))); cuerpo.addView(filas, medidas(TODO, JUSTO)); cuerpo.addView(horas, medidas(TODO, JUSTO))
         parrafo("Esto es el camino entre el adaptador y tu módem, no tu internet: tu internet siempre va a dar menos que este número. El botón solo le habla a tu módem y no gasta de tu paquete.", 18).textSize = 14f
     }
-    override fun alMostrar() { antes.clear(); Motor.mirar(true); Motor.mirarEnlace("enlace", true); super.alMostrar() }
+    override fun alMostrar() { antes.clear(); Motor.mirar(true); Motor.mirarEnlace("enlace", true); super.alMostrar(); hoy() }
+    /** Lo que se fue anotando cada minuto, por hora. */
+    private fun hoy() { val red = Motor.estado.red.ifEmpty { null }; thread { val v = Calidad.leer(red, System.currentTimeMillis() - 86_400_000); post { val c = context; horas.vaciar(); val d = Calidad.porHora(v, 24, { x -> x.llega.takeIf { it >= 0 } }); if (d.count { !it.isNaN() } < 2) return@post; val e = Calidad.porHora(v, 24, { x -> x.baja.takeIf { it > 0 } }); val h0 = System.currentTimeMillis()
+        fun h(i: Int): String = horaCorta(java.text.SimpleDateFormat("h a", java.util.Locale("es", "MX")).format(java.util.Date(h0 - (23 - i) * 3_600_000L)))
+        val num = c.nota(""); val g = GraficaView(c) { i -> num.text = if (i == null) "Envíos que llegan a la primera. Toca una hora." else if (d[i].isNaN()) "A las ${h(i)} no hubo con qué medir" else "A las ${h(i)}: llegó ${d[i].toInt()} %" + if (e[i].isNaN()) "" else ", a ${e[i].toInt()} Mbps" }
+        g.poner(listOf(GraficaView.Traza(d, Color.VERDE)), true, 0f, rotulo = { "${it.toInt()} %" }) { i -> if (i % 6 == 5) h(i) else null }; horas.addView(c.texto("Las últimas 24 horas", 16f, Color.TEXTO, true).apply { encabezado() }, medidas(TODO, JUSTO, arriba = dp(24), abajo = dp(10), izq = dp(4))); horas.addView(c.tarjeta { setPadding(dp(14), dp(14), dp(14), dp(12)); addView(g, medidas(TODO, dp(160))); addView(num, medidas(TODO, JUSTO, arriba = dp(8))) }) } } }
     override fun alOcultar() { super.alOcultar(); mandando = false; Motor.mirarEnlace("enlace", false); Motor.mirar(false) }
     private fun manda() {
         val ip = Motor.estado.ip; if (mandando || ip == null || Motor.estado.fase != Fase.EN_LINEA) return; mandando = true; b.text = "Mandando…"; b.alpha = .6f; vibrarSuave(context)

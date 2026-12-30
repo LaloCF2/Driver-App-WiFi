@@ -12,6 +12,7 @@ import kotlin.concurrent.thread
 
 class DescargasPagina(c: Context, private val casa: Anfitrion, enlace: String? = null) : PaginaViva(c, "Descargas", casa, 1000) {
     private val campo = c.campo("Pega aquí el enlace", enlace ?: ""); private val l = c.columna(); private var visto = ""; private val filas = HashMap<Long, Fila>()
+    private val lados = c.texto("", 15f, Color.TEXTO).apply { gravity = Gravity.CENTER; fontFeatureSettings = "tnum"; visibility = GONE }
     private val horas = c.texto("", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f); setPadding(dp(18), 0, dp(18), dp(12)) }
     private inner class Fila(val d: Descarga) {
         val nombre = context.texto("", 16f, Color.TEXTO, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }; val nota = context.texto("", 14f, Color.SUAVE).apply { fontFeatureSettings = "tnum"; setLineSpacing(0f, 1.12f) }; val lleno = Llenado(context); private var antes: Descarga.Estado? = null
@@ -31,11 +32,11 @@ class DescargasPagina(c: Context, private val casa: Anfitrion, enlace: String? =
         Descargas.iniciar(c); parrafo("Baja archivos con varias conexiones a la vez. Se puede pausar y sigue donde se quedó, aunque se corte el internet.", 4)
         cuerpo.addView(c.fila { addView(campo, medidas(0, JUSTO, 1f, der = dp(8))); addView(c.enlace("Pegar") { pegar() }.apply { tocable(Color.PIEZA_ALTA, 22) { pegar() } }, medidas(JUSTO, dp(48))) }, medidas(TODO, JUSTO, arriba = dp(14)))
         cuerpo.addView(c.fila { addView(c.boton("Bajar ya", true) { meter(false) }, medidas(0, dp(52), 1f, der = dp(5))); addView(c.boton("A buena hora") { meter(true) }, medidas(0, dp(52), 1f, izq = dp(5))) }, medidas(TODO, JUSTO, arriba = dp(10)))
-        cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(16)))
+        cuerpo.addView(lados, medidas(TODO, JUSTO, arriba = dp(14))); cuerpo.addView(l, medidas(TODO, JUSTO, arriba = dp(16)))
         seccion("Cómo bajar"); tarjeta {
             addView(c.eleccion("Conexiones por archivo", "Más conexiones ayudan si una sola no llena tu internet. Se aplica a las descargas nuevas.", listOf("1", "2", "4", "8"), listOf(1, 2, 4, 8).indexOf(Descargas.conexiones).coerceAtLeast(0)) { Descargas.conexiones = listOf(1, 2, 4, 8)[it] })
             addView(c.eleccion("La buena hora", "Necesita que el adaptador siga conectado.", listOf("La mejor medida", "De 1 a 6 am"), Descargas.modoHora) { Descargas.modoHora = it; horas() })
-            addView(horas); addView(c.interruptor("Usar los dos internet", "Reparte las conexiones entre el adaptador y el internet del teléfono. Prende «Sumar dos internet».", Suma.encendida && c.packageName in Suma.apps) { si -> Suma.apps = if (si) Suma.apps + c.packageName else Suma.apps - c.packageName; if (si) Suma.encendida = true else if (Suma.apps.isEmpty()) Suma.encendida = false })
+            addView(horas); addView(c.interruptor("Usar los dos internet", "Reparte las conexiones entre el adaptador y el Wi-Fi del teléfono, aunque sean la misma red.", Suma.encendida && c.packageName in Suma.apps) { si -> Suma.apps = if (si) Suma.apps + c.packageName else Suma.apps - c.packageName; if (si) { if (!Suma.encendida) Suma.camino = Suma.LOS_DOS } else if (Suma.apps.isEmpty()) Suma.camino = Suma.ADAPTADOR })
         }
         parrafo("También puedes compartir un enlace desde el navegador y escoger WiFi Driver. Los archivos quedan en ${if (android.os.Build.VERSION.SDK_INT >= 29) "Descargas › WiFi Driver" else "la carpeta de la app"}. No baja videos de YouTube ni de otras apps, solo enlaces directos a archivos.", 12).textSize = 14f
     }
@@ -62,6 +63,7 @@ class DescargasPagina(c: Context, private val casa: Anfitrion, enlace: String? =
     override fun alMostrar() { super.alMostrar(); Descargas.oyente = { latido() }; horas() }
     override fun alOcultar() { super.alOcultar(); Descargas.oyente = null }
     override fun latido() {
+        val suma = Suma.sumandoAqui(context.packageName) && Descargas.activas.isNotEmpty(); lados.visibility = if (suma) VISIBLE else GONE; if (suma) lados.text = "Adaptador ${velocidad(Motor.estado.bajadaPs)}  +  Wi-Fi ${velocidad(Suma.porSegundo)}"
         val v = Descargas.lista.toList(); val k = v.joinToString { "${it.id}" }
         if (k != visto || l.childCount == 0) { visto = k; l.vaciar(); filas.keys.retainAll(v.map { it.id }.toSet()); if (v.isEmpty()) l.addView(context.texto("Aquí van a salir tus descargas.", 15f, Color.SUAVE).apply { gravity = Gravity.CENTER }, medidas(TODO, JUSTO, arriba = dp(6))) else v.forEach { d -> l.addView(filas.getOrPut(d.id) { Fila(d) }.v, medidas(TODO, JUSTO, abajo = dp(10))) } }
         v.forEach { filas[it.id]?.pintar() }

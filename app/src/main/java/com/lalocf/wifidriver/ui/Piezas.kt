@@ -218,6 +218,8 @@ class Interruptor3D(c: Context, puesto: Boolean, private val f: (Boolean) -> Uni
 }
 
 fun ViewGroup.vaciar() = removeAllViews()
+/** Solo si cambió: poner lo mismo también hace que se vuelva a medir y que el lector de pantalla lo repita. */
+fun TextView.di(s: String) { if (text.toString() != s) text = s }
 fun megabytes(bytesPs: Long) = (bytesPs / 1e6).let { if (it < 10) "%.2f MB/s".format(it) else "%.1f MB/s".format(it) }
 fun mbps(x: Float) = when { x < 10 -> "%.2f".format(x); x < 100 -> "%.1f".format(x); else -> "%.0f".format(x) }
 fun mseg(x: Float?) = if (x == null) "sin respuesta" else if (x < 10) "%.1f ms".format(x) else "%.0f ms".format(x)

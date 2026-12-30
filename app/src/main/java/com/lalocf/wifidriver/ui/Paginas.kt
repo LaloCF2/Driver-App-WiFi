@@ -86,12 +86,12 @@ class SenalPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Señal en vivo",
     private val g = LineaView(c, 120, -95f, -25f) { "-25 dBm" }; private val s = Serie(120); private var mejor = -200; private val rec: TextView
     init {
         cuerpo.addView(num, medidas(TODO, JUSTO, arriba = dp(24))); cuerpo.addView(que, medidas(TODO, JUSTO, arriba = dp(4))); tarjeta(24) { setPadding(dp(14), dp(12), dp(14), dp(12)); addView(g, medidas(TODO, dp(200))) }
-        rec = parrafo("", 16); parrafo("Levanta las dos antenas y aleja el adaptador del teléfono con un cable corto. Mientras más cerca de cero, mejor: -45 es excelente y -80 ya es mala.", 10)
+        rec = parrafo("", 16); parrafo("Levanta las dos antenas y aleja el adaptador del teléfono con un cable corto. De -30 a -60 está perfecto y -80 ya es mala. Arriba de -20 está demasiado pegado al módem y puede rendir menos.", 10)
     }
     override fun latido() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) { num.text = "—"; que.text = "Conéctate a una red para medirla"; return }
         Motor.medir(); val d = e.senal; if (d >= 0) return
-        s.mas(d.toFloat()); mejor = maxOf(mejor, d); num.text = "$d"; num.setTextColor(colorSenal(d)); que.text = "dBm · " + when { d >= -55 -> "excelente"; d >= -65 -> "muy buena"; d >= -72 -> "buena"; d >= -80 -> "regular, acércate"; else -> "mala, acércate" }
+        s.mas(d.toFloat()); mejor = maxOf(mejor, d); num.text = "$d"; num.setTextColor(if (d > -20) Color.AMBAR else colorSenal(d)); que.text = "dBm · " + when { d > -20 -> "muy pegado, sepáralo tantito"; d >= -55 -> "excelente"; d >= -65 -> "muy buena"; d >= -72 -> "buena"; d >= -80 -> "regular, acércate"; else -> "mala, acércate" }
         rec.text = "La mejor de este rato: $mejor dBm"; g.poner(LineaView.Trazo(s.ultimos(120), colorSenal(d)))
     }
 }

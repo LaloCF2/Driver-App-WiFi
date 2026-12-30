@@ -235,6 +235,8 @@ bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn)
     }
     struct app *a = &ap[f->app]; bool propio = a->uid == op.uid_propio, pasa = true, avisa = false;
     if (f->corte) { if (t > f->corte_t) f->corte = false; else pasa = false, avisa = true; }
+    /* Lo que no se puede repartir (QUIC e IPv6) se rechaza al nacer: la app abre enseguida una conexion normal, y esa si */
+    if (pasa && n_dobles && ((o.proto == 17 && o.dp == 443) || (o.v6 && saludo && (o.a[0] & 0xe0) == 0x20))) for (int i = 0; i < n_dobles; i++) if (dobles[i] == a->uid) { pasa = false; avisa = true; }
     if (pasa && !propio) {
         if (a->modo == MODO_BLOQUEO) { pasa = false; avisa = true; }
         else if (tapa && (o.dp == 853 || (o.dp == 443 && ip_dns(o.a)))) { pasa = false; avisa = true; }

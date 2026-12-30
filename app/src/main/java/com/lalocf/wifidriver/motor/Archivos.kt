@@ -101,6 +101,7 @@ object Archivos {
         val vistos = HashSet<String>(); fun pon(n: String, s: ByteArray) { var q = n; var k = 2; while (!vistos.add(q)) q = n.substringBeforeLast('.') + " (${k++})." + n.substringAfterLast('.'); z.putNextEntry(ZipEntry(q)); z.write(s); z.closeEntry() }
         ids().forEach { id -> runCatching { val l = f(id).readLines(); val a = Archivo.de(JSONObject(l[0])); val d = TIPOS[a.tipo] ?: "Otras"; pon("$d/${nombreDe(a)}.txt", texto(a).toByteArray()); l.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { pon("$d/${nombreDe(a)}.csv", csv(a, Curva.de(JSONObject(it))).toByteArray()) } } }
         pon("Historia por minuto.csv", buildString { append("hora,lo_mas_rapido_mbps,bajada_mbps,subida_mbps,ping_ms,senal_dbm,canal,ancho_mhz,enlace_mbps,temperatura_c,modem_encendido_s,red\n"); val h = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT); Caja.leer().forEach { m -> append(h.format(Date(m.t))).append(",${"%.2f,%.2f,%.2f".format(Locale.ROOT, m.tope, m.media, m.sube)},${if (m.ping < 0) "" else "%.0f".format(Locale.ROOT, m.ping)},${m.senal},${m.canal},${m.ancho},${m.enlace},${m.calor},${m.encendido},${m.red.replace(',', ' ')}\n") } }.toByteArray())
+        pon("Enlace con el módem.csv", Calidad.csv(Calidad.leer()).toByteArray())
         pon("Lo que hizo la app.txt", Diario.notas().joinToString("\n") { "${fecha(it.cuando)}  ${it.texto}" }.toByteArray())
     } }.get()
 

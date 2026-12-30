@@ -32,3 +32,9 @@ class BotonPerfil : TileService() {
     private fun pintar() { val t = qsTile ?: return; val p = Perfil.actual; t.state = if (p == Perfil.NORMAL) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE; t.icon = Icon.createWithResource(this, R.drawable.ic_ajustes); if (Build.VERSION.SDK_INT >= 29) { t.label = "Perfil"; t.subtitle = Perfil.nombres[p] } else t.label = Perfil.nombres[p]; t.updateTile() }
     override fun onClick() { Perfil.actual = (Perfil.actual + 1) % Perfil.nombres.size; pintar() }
 }
+/** Cada toque pasa de solo el adaptador, a los dos, a solo el Wi-Fi del teléfono. */
+class BotonSuma : TileService() {
+    override fun onStartListening() { Ajustes.iniciar(this); pintar() }
+    private fun pintar() { val t = qsTile ?: return; val c = Suma.camino; t.state = if (c == Suma.LOS_DOS) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE; t.icon = Icon.createWithResource(this, R.drawable.ic_suma); if (Build.VERSION.SDK_INT >= 29) { t.label = "Sumar internet"; t.subtitle = listOf("Solo adaptador", "Los dos", "Solo Wi-Fi")[c] } else t.label = listOf("Solo adaptador", "Los dos", "Solo Wi-Fi")[c]; t.updateTile() }
+    override fun onClick() { Suma.camino = (Suma.camino + 1) % 3; pintar() }
+}

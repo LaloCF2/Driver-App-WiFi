@@ -335,7 +335,7 @@ class DriverService : VpnService() {
     private val vigia = object : Runnable {
         override fun run() {
             val para = activa ?: return
-            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok && (!Relevo.encendido || Relevo.aMano)); Medico.internet(ok); Avisos.minuto(); Archivos.revisarCopia(); Regreso.minuto(this@DriverService, ok); if (ok) { Ancho.revisar(); Horas.revisar(); Vigilante.revisar(this@DriverService); Nota.cierre() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
+            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok && (!Relevo.encendido || Relevo.aMano)); Medico.internet(ok); Avisos.minuto(); Calidad.minuto(); Archivos.revisarCopia(); Regreso.minuto(this@DriverService, ok); if (ok) { Ancho.revisar(); Horas.revisar(); Vigilante.revisar(this@DriverService); Nota.cierre() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
             mano.postDelayed(this, if (Cortes.caido) 20_000 else if (Perfil.ligero) 120_000 else 60_000)      // caído se pregunta más seguido, para avisar pronto que regresó
         }
     }
@@ -363,7 +363,7 @@ class DriverService : VpnService() {
     private fun recuperar() {
         val t = SystemClock.elapsedRealtime(); reinicios.removeAll { t - it > 600_000 }
         if (reinicios.size >= 3) { Motor.anotar("ya se reinició 3 veces en 10 minutos: se deja apagado"); terminar(reiniciar = true, porPersona = false); return }
-        reinicios.addLast(t); recuperando = true; val yo = ++espera; val viejo = equipo?.deviceName
+        reinicios.addLast(t); Trabas.una(); recuperando = true; val yo = ++espera; val viejo = equipo?.deviceName
         Motor.anotar("reiniciando el adaptador (${reinicios.size} de 3), código ${Motor.estado.codigo}")
         val con = usb; usb = null; equipo = null; soltar()
         Motor.estado.apply { fase = Fase.RECUPERANDO; codigo = 0; ip = null; internet = null }; Motor.avisar()

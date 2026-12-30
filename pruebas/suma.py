@@ -58,5 +58,20 @@ pierde[0] = .01; ok(baja(4_000_000), "con 1 % de perdida tambien llega completo"
 c = con(); c.sendall(b"b" + struct.pack("<I", 20_000_000)); time.sleep(2); n = 0        # la app deja de leer: no se debe juntar todo en memoria
 while (x := c.recv(1 << 16)): n += len(x)
 ok(n == 20_000_000, "aguanta que la app no lea por un rato"); c.close()
-print("  fuera", [(x[33], len(x), x[20:24].hex()) for x in fuera][:8]); time.sleep(.5); v = (ctypes.c_int64 * 5)(); L.suma_cuentas(v); print("  cuentas", list(v)); ok(v[2] == 0 and v[0] > 60_000_000, "no quedan conexiones colgadas"); ok(not [x for x in fuera if not x[33] & 6], "nada se fue por el otro lado")
-fuera.clear(); regres.clear(); c = socket.socket(); c.setblocking(False); c.connect_ex(("20.0.0.2", 81)); time.sleep(1.5); ok(len(regres) == 1 and len(fuera) >= 1, "si por ahi no hay camino, la conexion se va por el adaptador"); L.suma_parar(); print("TODO BIEN" if not mal else "%d FALLAS" % mal); os._exit(bool(mal))
+print("  fuera", [(x[33], len(x), x[20:24].hex()) for x in fuera][:8]); time.sleep(.5); v = (ctypes.c_int64 * 6)(); L.suma_cuentas(v); print("  cuentas", list(v)); ok(v[2] == 0 and v[0] > 60_000_000, "no quedan conexiones colgadas"); ok(not [x for x in fuera if not x[33] & 6], "nada se fue por el otro lado")
+fuera.clear(); regres.clear(); c = socket.socket(); c.setblocking(False); c.connect_ex(("20.0.0.2", 81)); time.sleep(1.5); ok(len(regres) == 1 and len(fuera) >= 1, "si por ahi no hay camino, la conexion se va por el adaptador")
+# el reparto: saludos hechos a mano, sin que la app los vea
+def paquete(p, m, el="20.0.0.2"):
+    ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 40, 0, 0, 64, 6, 0, socket.inet_aton("20.0.0.1"), socket.inet_aton(el)); return ip + struct.pack(">HHIIBBHHH", p, 443, 7, 0, 0x50, m, 60000, 0, 0)
+pierde[0] = 1      # el sistema no conoce estos puertos y cortaria las conexiones
+def lado(p): b = paquete(p, 2); return bool(L.suma_sale(b, ctypes.c_size_t(40), True, -2, None))
+def vivas(q): [L.suma_sale(b, ctypes.c_size_t(40), True, -2, None) for p in q for b in [paquete(p, 16)]]
+def reparto(a, t, n, desde, solo=False):
+    L.suma_parar(); os.setns(nsB, os.CLONE_NEWNET); L.suma_iniciar(ctypes.byref(ops)); L.suma_solo(solo); L.suma_pesos(0, 0); L.suma_pesos(a, t); r = [lado(desde + i) for i in range(n)]; os.setns(nsA, os.CLONE_NEWNET); return r
+r = reparto(100, 100, 8, 41000); print("  parejo", r); ok(sum(r) == 4, "con los dos lados iguales, mitad y mitad")
+r = reparto(100, 300, 8, 42000); print("  uno al triple", r); ok(sum(r) == 6, "al que da el triple le toca el triple")
+r = reparto(300, 100, 8, 43000); ok(sum(r) == 2, "y al reves igual")
+r = reparto(100, 100, 6, 44000); p = [44000 + i for i, x in enumerate(r) if not x][0]; ok(not lado(p), "un saludo repetido no cambia de lado")
+r = reparto(100, 1, 8, 45000, True); ok(all(r), "si se escoge solo el telefono, todas van por ahi"); L.suma_solo(False)
+r = reparto(100, 0, 4, 46000); ok(not any(r), "y apagado, ninguna")
+r = reparto(100, 100, 8, 47000); time.sleep(1.7); q = [47000 + i for i, x in enumerate(r) if not x]; vivas(q); r2 = [lado(47100 + i) for i in range(3)]; print("  cargado un lado", r2); ok(all(r2), "las nuevas van al lado que esta libre"); L.suma_parar(); print("TODO BIEN" if not mal else "%d FALLAS" % mal); os._exit(bool(mal))

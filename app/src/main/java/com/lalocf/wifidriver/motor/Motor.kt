@@ -253,8 +253,8 @@ object Motor {
     fun juego(uid: IntArray, kbps: Int) = nativeGame(uid, kbps)
     fun fila(baja: Int, sube: Int) = nativeShape(baja, sube)
     /** Qué apps usan también el internet del teléfono y cuánto pesa cada lado. */
-    fun sumar(uid: IntArray, adaptador: Int, telefono: Int) = nativeShare(uid, adaptador, telefono)
-    /** Bajada, subida, abiertas, atendidas y regresadas al adaptador. */
+    fun sumar(uid: IntArray, adaptador: Int, telefono: Int, soloTelefono: Boolean) = nativeShare(uid, adaptador, telefono, soloTelefono)
+    /** Por el otro lado: bajada, subida, abiertas, atendidas y regresadas al adaptador. Al final, las que están pasando datos por el adaptador. */
     fun cuentasSuma(): LongArray = nativeShareStats()
     fun mirarRouter() = nativePeek()
     // ---- repetidor, respaldo y oído ----
@@ -318,7 +318,7 @@ object Motor {
     private external fun nativeWorld(): String
     private external fun nativeGame(uid: IntArray, kbps: Int)
     private external fun nativeShape(down: Int, up: Int)
-    private external fun nativeShare(uid: IntArray, adapter: Int, phone: Int)
+    private external fun nativeShare(uid: IntArray, adapter: Int, phone: Int, only: Boolean)
     private external fun nativeShareStats(): LongArray
     private external fun nativePeek()
     private external fun nativeRejoin()

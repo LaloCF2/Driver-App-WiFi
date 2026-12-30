@@ -85,7 +85,7 @@ object Examen {
                 if (n == 0 || gen == 0) null else Tasa(megas(gen, if (gen == 4) m and 7 else m and 15, c shr 7 and 3, c shr 9 and 3), gen, 20 shl (c shr 7 and 3).coerceAtMost(2), n, (x.u16(o + 2) * 100 / n).coerceIn(0, 100)) }.filter { it.mbps > 0 }.sortedByDescending { it.mbps } }
 
         fun datos(): List<Pair<String, String>> = buildList {
-            add("Aparato" to donde.equipo); add("Cable" to if (donde.cable) "Con cable" else "Sin cable"); addAll(medido()); medida?.let { add("Gastó" to tamano(it.gasto)) }
+            add("Aparato" to donde.equipo); add("Cable" to if (donde.cable) "Con cable" else "Sin cable"); addAll(medido()); medida?.let { add("Gastó" to tamano(it.gasto)) }; otros["m_otro"]?.toLongOrNull()?.takeIf { it > 3_000_000 }?.let { add("Otro tráfico al mismo tiempo" to tamano(it)) }; otros["m_fallas"]?.takeIf { it.isNotEmpty() }?.let { add("No contestaron" to it) }
             add("Contestó" to "$contesto de $preguntadas"); addAll(quien()); addAll(estado()); funciones().let { v -> if (v.isNotEmpty()) { add("Dice que sabe" to v.filter { it.si }.joinToString(" · ") { it.nombre }); add("Dice que no sabe" to v.filter { !it.si }.joinToString(" · ") { it.nombre }.ifEmpty { "Nada de la lista" }) } }
             tasas().take(6).forEach { add("A ${it.mbps} Mbps" to "llega ${it.llega} % de ${it.intentos}") }; cuenta.rx.entries.sortedByDescending { it.value }.take(6).forEach { (k, n) -> add("Recibidos a ${k.mbps} Mbps" to "$n") }
             v.forEach { add(it.p.nombre to it.como.dice + if (it.como == Como.SI) ": ${it.crudo}" else "") }; add("Paquetes por antena" to (otros["antenas"] ?: "")); add("Señal por antena, sin traducir" to (otros["rcpi"] ?: "")); add("Limpieza por antena, sin traducir" to (otros["evm"] ?: "")); add("Marca del vendedor" to (otros["vendedor"] ?: ""))
@@ -131,7 +131,7 @@ object Examen {
     val pendiente get() = !corriendo && guardado == 0L && ultimo != null
 
     fun empezar(c: Context): Boolean {
-        if (corriendo || !puede()) return false
+        if (corriendo || Tope.corriendo || !puede()) return false
         val no = malas; var m = 0; TODAS.forEachIndexed { i, p -> if (p.k !in no && (!p.rara || raras)) m = m or (1 shl i) }
         val e = Motor.estado; donde = Sitio(Pareja.yo(), conCable, if (e.fase == Fase.EN_LINEA) e.red else "")
         usb = runCatching { delUsb(c) }.getOrDefault(emptyList()); corriendo = true; etapa = Etapa.PREGUNTA; va = 0f; visto = false; guardado = 0; empezo = System.currentTimeMillis(); Motor.examinar(m); mano.postDelayed(ronda, 200); return true
@@ -163,21 +163,21 @@ object Examen {
         val ip = Motor.estado.ip ?: return emptyList(); val senal = java.util.Collections.synchronizedList(ArrayList<Int>()); Motor.mirarEnlace("examen", true)
         try {
             val base = Cuenta.ahora(); val gasto = AtomicLong(); pasa(Etapa.PING); val p = Medir.ping(Ip.texto(ip.puerta), 12, 100)
-            pasa(Etapa.BAJA); val b = carga(true, 9_000, TOPE_BAJA, gasto, senal); pasa(Etapa.SUBE); val u = carga(false, 6_000, TOPE_SUBE, gasto, senal); Thread.sleep(500)
+            val de = Tope.fuentes(); pasa(Etapa.BAJA); val v = Tope.bajar(Suma.ADAPTADOR, 9_000, TOPE_BAJA, de, 6) { m -> va = m; Motor.estado.senal.let { if (it < 0) senal += it }; mano.post { avisa() } }; val b = v.prom; gasto.addAndGet(v.gasto); pasa(Etapa.SUBE); val u = sube(6_000, TOPE_SUBE, gasto, senal); Thread.sleep(500)
             val c = Cuenta.ahora().menos(base); val s = synchronized(senal) { if (senal.isEmpty()) Motor.estado.senal else senal.sorted()[senal.size / 2] }
-            return listOf("m_baja=$b", "m_sube=$u", "m_ping=${p.mediana ?: -1f}", "m_pierde=${p.perdidos}", "m_senal=$s", "m_gasto=${gasto.get()}") + c.renglones()
+            return listOf("m_baja=$b", "m_sube=$u", "m_ping=${p.mediana ?: -1f}", "m_pierde=${p.perdidos}", "m_senal=$s", "m_gasto=${gasto.get()}", "m_otro=${v.otro}", "m_fallas=${v.fallas.joinToString("; ").replace("|", " ").replace("=", " ")}") + c.renglones()
         } finally { Motor.mirarEnlace("examen", false) }
     }
-    /** Mbps sin contar el arranque. Se detiene por tiempo o al llegar al [tope] de bytes, lo que pase primero. */
-    private fun carga(baja: Boolean, ms: Long, tope: Long, gasto: AtomicLong, senal: MutableList<Int>): Float {
-        val n = AtomicLong(); val t0 = SystemClock.elapsedRealtime(); val fin = t0 + ms; fun sigue() = SystemClock.elapsedRealtime() < fin && n.get() < tope && Motor.estado.fase == Fase.EN_LINEA
-        val hilos = (1..3).map { k -> thread(name = "examen carga $k") { while (sigue()) runCatching {
-            if (baja) Web.abrir("https://speed.cloudflare.com/__down?bytes=10000000", 5000).run { try { inputStream.use { i -> val b = ByteArray(65536); while (sigue()) { val x = i.read(b); if (x < 0) break; n.addAndGet(x.toLong()) } } } finally { disconnect() } }
-            else Web.abrir("https://speed.cloudflare.com/__up", 5000).run { try { requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "application/octet-stream"); val total = 4_000_000; setFixedLengthStreamingMode(total); val b = ByteArray(16384).also { java.util.Random().nextBytes(it) }; var queda = total; val o = outputStream; while (queda > 0 && sigue()) { val x = minOf(queda, b.size); o.write(b, 0, x); queda -= x; n.addAndGet(x.toLong()) }; if (queda == 0) { o.close(); responseCode } } finally { disconnect() } }
-        }.onFailure { Thread.sleep(300) } } }
-        var n1 = 0L; var t1 = 0L; var antes = 0L; var ta = t0; var ultimoN = 0L; var ultimoT = t0
-        while (sigue()) { Thread.sleep(250); val t = SystemClock.elapsedRealtime(); val x = n.get(); if (t1 == 0L && t - t0 > 1500) { n1 = x; t1 = t }; va = (x - antes) * 8f / 1000f / (t - ta).coerceAtLeast(1); antes = x; ta = t; ultimoN = x; ultimoT = t; Motor.estado.senal.let { if (it < 0) senal += it }; mano.post { avisa() } }
-        hilos.forEach { it.join(1500) }; gasto.addAndGet(n.get()); val (x, d) = if (t1 > 0 && ultimoT - t1 > 700) (ultimoN - n1) to (ultimoT - t1) else ultimoN to (ultimoT - t0); return if (x <= 0 || d <= 0) 0f else x * 8f / 1000f / d
+    /** Mbps de subida, contados al salir por el adaptador: lo que la app escribe se queda un rato en la fila del teléfono y engaña. */
+    private fun sube(ms: Long, tope: Long, gasto: AtomicLong, senal: MutableList<Int>): Float {
+        fun pasado(): Long { Motor.medir(); return Motor.estado.subida }
+        val de = pasado(); val t0 = SystemClock.elapsedRealtime(); val fin = t0 + ms; val n = AtomicLong(); fun sigue() = SystemClock.elapsedRealtime() < fin && n.get() < tope && Motor.estado.fase == Fase.EN_LINEA
+        val hilos = (1..3).map { k -> thread(name = "examen sube $k") { while (sigue()) runCatching {
+            Web.abrir("https://speed.cloudflare.com/__up?bytes=4000000", 5000).run { try { requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "application/octet-stream"); val total = 4_000_000; setFixedLengthStreamingMode(total); val b = ByteArray(16384).also { java.util.Random().nextBytes(it) }; var queda = total; val o = outputStream; while (queda > 0 && sigue()) { val x = minOf(queda, b.size); o.write(b, 0, x); queda -= x }; if (queda == 0) { o.close(); if (responseCode !in 200..299) throw java.io.IOException("contestó $responseCode") } } finally { disconnect() } }
+        }.onFailure { Motor.anotar("examen sube: ${it.message}"); Thread.sleep(300) } } }
+        var n1 = 0L; var t1 = 0L; var antes = 0L; var ta = t0
+        while (sigue()) { Thread.sleep(250); val x = pasado() - de; n.set(x); val t = SystemClock.elapsedRealtime(); if (t1 == 0L && t - t0 > 1200) { n1 = x; t1 = t }; va = (x - antes) * 8f / 1000f / (t - ta).coerceAtLeast(1); antes = x; ta = t; Motor.estado.senal.let { if (it < 0) senal += it }; mano.post { avisa() } }
+        hilos.forEach { it.join(600) }; gasto.addAndGet(n.get()); return if (t1 > 0 && ta - t1 > 700) (antes - n1) * 8f / 1000f / (ta - t1) else if (ta > t0) antes * 8f / 1000f / (ta - t0) else 0f
     }
 
     /** El último examen, aunque se haya hecho otro día. */

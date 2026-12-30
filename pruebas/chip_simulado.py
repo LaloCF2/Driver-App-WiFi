@@ -432,7 +432,7 @@ def on_msg(b):
     elif nm == "DBG_GET_SYS_STAT_REQ": e2a("DBG_GET_SYS_STAT_CFM", struct.pack("<III", 300, 50, 1000))
     elif nm == "ME_RC_STATS_REQ":
         need(p == b"\5", "tasas de nuestro router"); v = [(11, 4, 200, 180, 58000, 2430), (10, 4, 60, 58, 63000, 2200), (9, 4, 12, 12, 65000, 1900)] + [(0, 0, 0, 0, 0, 0)] * 8
-        if os.environ.get("VARIA"): v[0] = (11, 4, (n := random.randint(120, 240)), int(n * random.uniform(.86, .97)), 58000, 2430)       # como uno de verdad: cada muestra es distinta
+        if os.environ.get("VARIA"): v[0] = (11, 4, (n := random.randint(120, 240)), int(n * (random.uniform(.3, .4) if os.path.exists("/tmp/enlace_malo") else random.uniform(.86, .97))), 58000, 2430)       # como uno de verdad: cada muestra es distinta
         e2a("ME_RC_STATS_CFM", struct.pack("<BxHHHIBB4H", 5, 3, 40, 12, 9 << 16, 0, 5, 0, 1, 2, 2) + b"".join(struct.pack("<HHHH4x", a, b, c, m | 1 << 7 | 5 << 11 if a else 0) for m, _, a, b, c, _ in v) + b"\0\0" + struct.pack("<11I", *[x[5] for x in v]))
     elif nm == "MM_GET_STATISTIC_REQ": pass        # este firmware no la sabe
     elif nm == "DBG_EF_USRDATA_READ_REQ": e2a("DBG_EF_USRDATA_READ_CFM", bytes(range(16)))
