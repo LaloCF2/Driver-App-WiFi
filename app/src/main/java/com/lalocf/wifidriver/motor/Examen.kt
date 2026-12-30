@@ -54,8 +54,9 @@ object Examen {
         val preguntadas get() = v.count { it.como == Como.SI || it.como == Como.NO || it.como == Como.TRABO || it.como == Como.VACIO }
         val trabo get() = v.firstOrNull { it.como == Como.TRABO }
 
+        fun velocidades() = listOfNotNull(medida?.baja?.takeIf { it > 0 }?.let { "↓\u00a0${mbps(it)}\u00a0Mbps" }, medida?.sube?.takeIf { it > 0 }?.let { "↑\u00a0${mbps(it)}\u00a0Mbps" })
         /** Lo que más importa, en un renglón. */
-        fun resumen() = listOfNotNull(medida?.baja?.takeIf { it > 0 }?.let { "↓ ${mbps(it)} Mbps" }, medida?.sube?.takeIf { it > 0 }?.let { "↑ ${mbps(it)} Mbps" }, cuenta.llega?.let { "llega $it %" }).joinToString("  ").ifEmpty { "Contestó $contesto de $preguntadas" }
+        fun resumen() = (velocidades() + listOfNotNull(cuenta.llega?.let { "llega\u00a0$it\u00a0%" })).joinToString("  ").ifEmpty { "Contestó $contesto de $preguntadas" }
         fun medido(): List<Pair<String, String>> = buildList {
             medida?.let { m -> if (m.baja > 0) add("Bajada" to "${mbps(m.baja)} Mbps"); if (m.sube > 0) add("Subida" to "${mbps(m.sube)} Mbps"); if (m.ping > 0) add("Ping al módem" to mseg(m.ping)); if (m.pierde >= 0) add("Se pierde" to "${m.pierde.toInt()} %"); if (m.senal < 0) add("Señal" to "${m.senal} dBm") }
             cuenta.llega?.let { add("Llega al módem" to "$it %") }; cuenta.baja?.let { add("Te llega a" to "$it Mbps") }; cuenta.sube?.let { add("Mandas a" to "$it Mbps") }
