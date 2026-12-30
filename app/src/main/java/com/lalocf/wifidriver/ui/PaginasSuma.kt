@@ -45,7 +45,12 @@ class SumaView(c: Context) : View(c) {
         val total = visto[0] + visto[1]; t.textAlign = Paint.Align.CENTER; t.color = Color.TEXTO; t.textSize = 25 * s; val txt = mbps(total); while (t.measureText(txt) > an - dp(12)) t.textSize -= s; cv.drawText(txt, fx + an / 2, yc + dp(6), t); t.textSize = 12 * s; t.color = Color.SUAVE; cv.drawText("Mbps", fx + an / 2, yc + dp(24), t); cv.drawText(if (usa(0) && usa(1)) "juntos" else "", fx + an / 2, yc - dp(26), t)
         if (isShown && !quieto) postInvalidateOnAnimation() else { visto[0] = ps[0] * 8 / 1e6f; visto[1] = ps[1] * 8 / 1e6f }
     }
-    private fun adaptador(cv: Canvas, x: Float, y: Float, va: Boolean) { p.style = Paint.Style.FILL; p.color = if (va) Color.VERDE else Color.SUAVE; for (k in listOf(-1, 1)) cv.drawRoundRect(x + k * dp(10) - dp(2), y - dp(24), x + k * dp(10) + dp(2), y, dp(2).toFloat(), dp(2).toFloat(), p); cv.drawRoundRect(x - dp(14), y - dp(5), x + dp(14), y + dp(14), dp(5).toFloat(), dp(5).toFloat(), p); cv.drawRoundRect(x - dp(5), y + dp(14), x + dp(5), y + dp(22), dp(1).toFloat(), dp(1).toFloat(), p) }
+    /** Dos antenas abiertas, el cuerpo y el conector USB hacia abajo. */
+    private fun adaptador(cv: Canvas, x: Float, y: Float, va: Boolean) {
+        val c = if (va) Color.VERDE else Color.SUAVE; p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = dp(5).toFloat(); p.color = c; for (k in listOf(-1, 1)) cv.drawLine(x + k * dp(11), y, x + k * dp(17), y - dp(30), p)
+        p.style = Paint.Style.FILL; cv.drawRoundRect(x - dp(18), y - dp(4), x + dp(18), y + dp(13), dp(5).toFloat(), dp(5).toFloat(), p); p.color = Color.SUAVE; cv.drawRoundRect(x - dp(7), y + dp(14), x + dp(7), y + dp(25), dp(1).toFloat(), dp(1).toFloat(), p)
+        p.color = Color.FONDO; for (k in listOf(-1, 1)) cv.drawRect(x + k * dp(3) - dp(1), y + dp(17), x + k * dp(3) + dp(1), y + dp(20), p); cv.drawCircle(x, y + dp(4), dp(2).toFloat(), p)
+    }
     private fun abanico(cv: Canvas, x: Float, y: Float, va: Boolean) { val c = if (va) PALETA[0] else Color.SUAVE; p.style = Paint.Style.FILL; p.color = c; cv.drawCircle(x, y + dp(12), dp(3).toFloat(), p); p.style = Paint.Style.STROKE; p.strokeWidth = dp(3).toFloat(); p.strokeCap = Paint.Cap.ROUND; for (k in 1..3) { val r = dp(8 * k).toFloat(); p.color = c and 0xFFFFFF or ((if (va) (150 + 105 * kotlin.math.sin(late * 3f - k)).toInt().coerceIn(60, 255) else 255) shl 24); cv.drawArc(x - r, y + dp(12) - r, x + r, y + dp(12) + r, 225f, 90f, false, p) }; p.style = Paint.Style.FILL }
 }
 
@@ -70,11 +75,11 @@ private fun Context.vueltas(v: List<Tope.Vuelta>) = tarjeta { val alto = v.maxOf
 // ------------------------------------------------------------------ Sumar
 @SuppressLint("SetTextI18n", "ViewConstructor")
 class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar dos internet", casa, 500) {
-    private val v = SumaView(c); private val estado = c.texto("", 15f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.18f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }; private val modo: Segmentos; private val b: TextView; private val r = c.columna(); private var puestas = -1
+    private val v = SumaView(c); private val estado = c.texto("", 15f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.18f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }; private val modo: Segmentos; private val b: TextView; private val r = c.columna(); private var puestas = -1; private var ultima: List<Tope.Vuelta>? = null
     private val apps = c.opcion(R.drawable.ic_apps, "Apps que usan esto", "…") { casa.abrir(VariasApps(c, casa, "Apps que usan los dos", "Escoge las que descargan o pasan video: tienda, navegador, películas. No pongas juegos ni bancos: con dos internet distintos verían dos direcciones.", { it.packageName in Suma.apps }) { i, si -> Suma.apps = if (si) Suma.apps + i.packageName else Suma.apps - i.packageName }) }
     private val conex = c.renglon("Conexiones ahora", "—"); private val cambia: () -> Unit = { if (isAttachedToWindow) prueba() }
     init {
-        cuerpo.addView(v, medidas(TODO, dp(230), arriba = dp(4))); modo = Segmentos(c, listOf("Adaptador", "Los dos", "Wi-Fi"), Suma.camino) { Suma.camino = it; vibrarSuave(c); if (it != Suma.ADAPTADOR && Suma.apps.isEmpty()) sugerir(false); latido() }
+        cuerpo.addView(v, medidas(TODO, dp(230), arriba = dp(4))); modo = Segmentos(c, listOf("Adaptador", "Los dos", "Wi-Fi"), Suma.camino) { Suma.camino = it; vibrarSuave(c); if (it != Suma.ADAPTADOR && Suma.apps.isEmpty()) sugerir(false); latido(); if (!Tope.corriendo) ultima?.let { v -> resultado(v, false) } }
         cuerpo.addView(modo, medidas(TODO, JUSTO, arriba = dp(8))); cuerpo.addView(estado, medidas(TODO, JUSTO, arriba = dp(12), izq = dp(8), der = dp(8)))
         b = c.boton("¿Me conviene sumar?", true) { mide() }; cuerpo.addView(b, medidas(TODO, dp(54), arriba = dp(16))); cuerpo.addView(r, medidas(TODO, JUSTO))
         seccion("Quién lo usa"); tarjeta {
@@ -82,7 +87,7 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
             addView(c.interruptor("Las descargas de esta app", "Las de «Descargas» abren hasta 8 conexiones: son las que mejor aprovechan los dos.", c.packageName in Suma.apps) { Suma.apps = if (it) Suma.apps + c.packageName else Suma.apps - c.packageName; latido() })
             addView(conex)
         }
-        seccion("El segundo internet"); tarjeta { addView(c.eleccion("De dónde sale", "Con datos móviles se gasta tu plan.", listOf("Wi-Fi del teléfono", "Datos móviles"), if (Suma.conDatos) 1 else 0) { Suma.conDatos = it == 1; r.vaciar(); latido() }) }
+        seccion("El segundo internet"); tarjeta { addView(c.eleccion("De dónde sale", "Con datos móviles se gasta tu plan.", listOf("Wi-Fi del teléfono", "Datos móviles"), if (Suma.conDatos) 1 else 0) { Suma.conDatos = it == 1; ultima = null; r.vaciar(); latido() }) }
         parrafo("Tu módem ve dos aparatos, porque el adaptador y el teléfono tienen cada uno su dirección. Pueden estar en la misma red o en dos distintas. Cada conexión va entera por un lado, así que gana lo que abre varias: descargas, tiendas y algunas películas. Un archivo que baja con una sola conexión no va más rápido.", 18).textSize = 14f
         parrafo("Las apps escogidas dejan de usar QUIC e IPv6 mientras tanto, porque esas conexiones no se pueden repartir.", 8).textSize = 14f
     }
@@ -98,16 +103,17 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
     private var curva: CurvaViva? = null; private var dice: TextView? = null
     private fun prueba() {
         if (!Tope.corriendo) { b.text = if (r.childCount > 0) "Medir otra vez" else "¿Me conviene sumar?"; keepScreenOn = false; curva = null; return }
-        b.text = "Cancelar"; if (curva == null) { r.vaciar(); curva = CurvaViva(context); dice = context.texto("", 15f, Color.TEXTO, true).apply { fontFeatureSettings = "tnum" }; r.addView(context.tarjeta { setPadding(dp(16), dp(14), dp(16), dp(14)); addView(dice); addView(curva, medidas(TODO, dp(120), arriba = dp(8))); addView(context.nota("Mido el adaptador solo, el Wi-Fi solo y los dos juntos. Tarda menos de un minuto."), medidas(TODO, JUSTO, arriba = dp(8))) }, medidas(TODO, JUSTO, arriba = dp(14))) }
+        b.text = "Cancelar"; if (curva == null) { ultima = null; r.vaciar(); curva = CurvaViva(context); dice = context.texto("", 15f, Color.TEXTO, true).apply { fontFeatureSettings = "tnum" }; r.addView(context.tarjeta { setPadding(dp(16), dp(14), dp(16), dp(14)); addView(dice); addView(curva, medidas(TODO, dp(120), arriba = dp(8))); addView(context.nota("Mido el adaptador solo, el Wi-Fi solo y los dos juntos. Tarda menos de un minuto."), medidas(TODO, JUSTO, arriba = dp(8))) }, medidas(TODO, JUSTO, arriba = dp(14))) }
         val d = synchronized(Tope.curva) { Tope.curva.toFloatArray() }; curva?.poner(d, 48, when (Tope.camino) { Suma.LOS_DOS -> Color.AMBAR; Suma.TELEFONO -> PALETA[0]; else -> Color.VERDE }); dice?.text = "${Tope.nombre(Tope.camino)}: ${if (d.isEmpty()) "conectando…" else "${mbps(d.last())} Mbps"}"
     }
-    private fun resultado(v: List<Tope.Vuelta>) {
-        val c = context; r.vaciar(); curva = null; val g = Tope.ganancia(v) ?: 0; val solo = v.filter { it.camino != Suma.LOS_DOS }.maxByOrNull { it.prom }!!; val dos = v.first { it.camino == Suma.LOS_DOS }; val misma = Suma.mismoRouter()
+    private fun resultado(v: List<Tope.Vuelta>, entra: Boolean = true) {
+        val c = context; ultima = v; r.vaciar(); curva = null; val g = Tope.ganancia(v) ?: 0; val solo = v.filter { it.camino != Suma.LOS_DOS }.maxByOrNull { it.prom }!!; val dos = v.first { it.camino == Suma.LOS_DOS }; val misma = Suma.mismoRouter()
         val (t, n) = when { g >= 40 -> "Sí, y mucho: $g % más rápido" to "Juntos dan ${mbps(dos.prom)} Mbps contra ${mbps(solo.prom)} del mejor solo."; g >= 10 -> "Sí: $g % más rápido" to "Juntos dan ${mbps(dos.prom)} Mbps contra ${mbps(solo.prom)} del mejor solo."
+            g >= 4 -> "Casi no se gana: $g %" to if (misma) "Uno solo ya casi llega a lo que da tu internet. Con otra red en el teléfono puede subir más." else "Uno de los dos es mucho más lento, así que aporta poco."
             else -> "Aquí no se gana" to if (misma) "Uno solo ya llega a lo que da tu internet: el tope es del módem, no del adaptador. Con otra red en el teléfono sí puede subir." else "Uno de los dos es mucho más lento, o los dos salen del mismo internet." }
         r.addView(c.columna { background = placa(Color.PIEZA, dp(20).toFloat(), if (g >= 10) Color.VERDE else Color.LINEA, dp(1)); setPadding(dp(18), dp(16), dp(18), dp(12)); addView(c.texto(t, 19f, if (g >= 10) Color.BIEN else Color.TEXTO, true)); addView(c.nota(n), medidas(TODO, JUSTO, arriba = dp(4)))
-            val mejor = if (g >= 10) Suma.LOS_DOS else solo.camino; addView(c.enlace(if (Suma.camino == mejor) "Ya está puesto" else "Dejar ${Tope.nombre(mejor).replaceFirstChar(Char::lowercase)}") { Suma.camino = mejor; if (mejor != Suma.ADAPTADOR && Suma.apps.isEmpty()) sugerir(false); vibrarSuave(c); latido(); resultado(v) }, medidas(TODO, JUSTO, arriba = dp(6))) }, medidas(TODO, JUSTO, arriba = dp(14)))
-        r.addView(c.vueltas(v), medidas(TODO, JUSTO, arriba = dp(10))); val otro = v.sumOf { it.otro }; r.addView(c.nota("Gastó ${tamano(v.sumOf { it.gasto })}." + if (otro > 5_000_000) " Ojo: algo más estaba usando internet (${tamano(otro)}), así que repítela con lo demás cerrado." else ""), medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4))); r.entrar(); prueba()
+            val mejor = if (g >= 4) Suma.LOS_DOS else solo.camino; addView(c.enlace(if (Suma.camino == mejor) "Ya está puesto" else "Dejar ${Tope.nombre(mejor).replaceFirstChar(Char::lowercase)}") { Suma.camino = mejor; if (mejor != Suma.ADAPTADOR && Suma.apps.isEmpty()) sugerir(false); vibrarSuave(c); latido(); resultado(v, false) }, medidas(TODO, JUSTO, arriba = dp(6))) }, medidas(TODO, JUSTO, arriba = dp(14)))
+        r.addView(c.vueltas(v), medidas(TODO, JUSTO, arriba = dp(10))); val otro = v.sumOf { it.otro }; r.addView(c.nota("Gastó ${tamano(v.sumOf { it.gasto })}." + if (otro > 5_000_000) " Ojo: algo más estaba usando internet (${tamano(otro)}), así que repítela con lo demás cerrado." else ""), medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4))); if (entra) r.entrar(); prueba()
     }
     private var red: String? = null; private var vuelta = 0
     override fun latido() {

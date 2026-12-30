@@ -116,7 +116,7 @@ def nuevas14():
     for _ in range(6): p = p if "Guardar este lugar" in p else fresca()
     di(f"  se leyó {len(p)}"); m = re.search(r'text="Guardar este lugar"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', p); y = (int(m[2]) + int(m[4])) // 2 if m else 1340; sh(f"input tap 540 {y}"); time.sleep(3); foto("620b-quieto"); time.sleep(6); foto("620c-nombre"); arriba("En la mesa"); time.sleep(1.5); foto("621-guardado"); x = ajuste("lugares_Casa Lalo") or ""; di(f"  {x[:300]}"); revisar("En la mesa" in x, "guarda cuánto rinde en ese lugar"); inicio()
     # enlace malo, con la señal igual de buena
-    open("/tmp/enlace_malo", "w").close(); subprocess.Popen(["adb", "shell", "ping -c 3200 -i 0.1 -s 1200 192.168.50.1 >/dev/null"]); fin = time.time() + 330; ok = False
+    open("/tmp/enlace_malo", "w").close(); [subprocess.Popen(["adb", "shell", "ping -c 1700 -i 0.2 -s 1200 192.168.50.1 >/dev/null"]) for _ in range(3)]; fin = time.time() + 330; ok = False
     while time.time() < fin and not ok: time.sleep(5); ok = "aviso: El enlace se puso malo" in sh("logcat -d -s WifiDriver")
     os.remove("/tmp/enlace_malo"); revisar(ok, "avisa si el enlace se pone malo aunque la señal sea buena"); di("  " + sh(f"run-as {APP} cat files/calidad.csv")[-300:].replace("\n", " / ")); sh("cmd statusbar expand-notifications"); time.sleep(1.5); foto("630-aviso"); sh("cmd statusbar collapse"); time.sleep(.6); inicio()
     # salud
