@@ -34,7 +34,7 @@ def viva():
     PID[0] = p
 @atexit.register
 def guardar_registro():
-    log = sh("logcat -d"); open("capturas/driver.txt", "w").write("\n".join(l[6:19] + l[33:] for l in log.splitlines() if "WifiDriver" in l and " I WifiDriver: " in l)[-3_000_000:]); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:]); open("capturas/cerebro.xml", "w").write(sh(f"run-as {APP} cat shared_prefs/cerebro.xml"))
+    log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:]); open("capturas/cerebro.xml", "w").write(sh(f"run-as {APP} cat shared_prefs/cerebro.xml"))
 def tocar(texto, s=15):
     fin = time.time() + s
     while time.time() < fin:
@@ -47,7 +47,7 @@ def revisar(ok, q):
     di(("BIEN  " if ok else "FALLA ") + q)
     if not ok: fallas.append(q); foto(f"falla{len(fallas)}")
 
-sh("logcat -G 16M"); di(adb("install", "-r", "-g", "app/build/outputs/apk/debug/app-debug.apk").strip())
+sh("logcat -G 16M"); subprocess.Popen("adb logcat -v time -s WifiDriver AndroidRuntime:E > capturas/driver.txt", shell=True); di(adb("install", "-r", "-g", "app/build/outputs/apk/debug/app-debug.apk").strip())
 adb("reverse", "tcp:9999", "tcp:9999")
 sh("settings put global hide_error_dialogs 1")       # si se traba el lanzador del emulador, su aviso tapa la app. Los cierres de la app se buscan en el registro
 sh("settings put secure immersive_mode_confirmations confirmed")      # el aviso de Android de pantalla completa tapaba el tablero
@@ -160,10 +160,13 @@ def chrome(u, espera="Example Domain", s=20):
 def reglas_sin_adaptador():
     """Una app frenada o sin internet con el Wi-Fi del propio teléfono, y que al cambiar de red cambie lo que tiene puesto"""
     sh("svc wifi enable"); sh("svc data disable")
-    for _ in range(30):      # que arranque con Wi-Fi, no con datos
-        if "wlan0" in sh("ip route get 8.8.8.8") and re.search(r"NetworkAgentInfo[^\n]*WIFI[^\n]*IS_VALIDATED", sh("dumpsys connectivity")): break
-        time.sleep(3)
-    time.sleep(3); sh("svc data enable"); time.sleep(4)
+    for v in range(4):       # que arranque con Wi-Fi, no con datos: si no, la regla queda en los datos y la prueba no prueba nada
+        for _ in range(30):
+            if "wlan0" in sh("ip route get 8.8.8.8") and re.search(r"NetworkAgentInfo[^\n]*WIFI[^\n]*IS_VALIDATED", sh("dumpsys connectivity")): break
+            time.sleep(3)
+        time.sleep(3); sh("svc data enable"); time.sleep(6)
+        if "wlan0" in sh("ip route get 8.8.8.8"): break
+        di(f"  vuelta {v + 1}: el teléfono se fue por los datos"); sh("svc data disable; svc wifi disable"); time.sleep(3); sh("svc wifi enable")
     revisar(chrome("http://example.com/?a"), "Chrome navega antes de ponerle nada"); sh(f"am start -n {APP}/.Principal"); time.sleep(1); directo("Tráfico por app"); time.sleep(1); foto("131-reglas"); red = re.search(r'text="([^"]+), sin el adaptador"', pantalla()); di(f"  red: {red and red.group(1)}"); revisar(bool(red), "reconoce el internet del teléfono")
     bajar_a("Escoger otra app"); time.sleep(3); bajar_a("Chrome"); time.sleep(.8); tocar("Sin internet"); time.sleep(1)
     if "Connection request" in pantalla(): tocar("OK"); time.sleep(1.5)
@@ -222,7 +225,8 @@ def nuevas11():
         bajar_a("tele"); time.sleep(1)
         if "Cuánto puede gastar al día" in fresca(): break
     tocar("Que vaya primero"); tocar("1"); tocar("200 MB"); time.sleep(.5); atras(); time.sleep(2); foto("303b-tope"); revisar(ajuste("repTopes") is not None or "1 Mbps y 200 MB al día" in pantalla(), "le pone tope a una visita"); inicio(); time.sleep(1.5); foto("304-inicio"); revisar("Tu red «" in pantalla() or "Tu red «" in (bajar() or pantalla()), "el inicio dice que también reparte")
-    s("Radar", 7); foto("305-radar"); atras(); s("Repetidor", 1); subir(); tocar("Apagar mi red"); time.sleep(2); inicio(); revisar(ver("Conectado a Casa Lalo", 5), "al apagarla la conexión ni se entera")
+    s("Radar", 7); foto("305-radar"); atras(); s("Repetidor", 1); subir(); tocar("Apagar mi red"); time.sleep(2); inicio(); bien = ver("Conectado a Casa Lalo", 5); revisar(bien, "al apagarla la conexión ni se entera")
+    if not bien: di("\n".join("    " + l for l in open("capturas/driver.txt", errors="replace").read().splitlines()[-60:]))
     # invitados
     s("Repetidor", 1.5); tocar("Red para invitados"); time.sleep(1); foto("306-invitar"); tocar("Abrir la red"); revisar(ver("Se cierra sola en", 25), "abre la red de invitados con su tiempo"); time.sleep(1); foto("307-invitados"); subir(); tocar("Cerrar la red de invitados"); time.sleep(1.5); revisar("Tu red está apagada" in pantalla(), "y la cierra"); viva()
     # radar: calibrar con el módem
