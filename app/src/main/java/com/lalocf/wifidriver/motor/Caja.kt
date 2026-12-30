@@ -54,7 +54,7 @@ object Caja {
     // ---- cada segundo ----
     private val seg = FloatArray(LARGO); private var ns = 0; private var suma = 0f; private var topeRato = 0f; private var rato = 0L
     private var minuto = 0L; private var topeMin = 0f; private var bajaMin = 0f; private var subeMin = 0f; private var nMin = 0; @Volatile private var pingMin = -1f; @Volatile private var pidiendo = false
-    private var seguidos = 0; private var ultimoRapido = 0L; private var revisando = false
+    private var seguidos = 0; private var ultimoRapido = 0L; private var midio = 0L; private var revisando = false
     @Volatile var volando = false; private set
     var desde = 0L; private set
     var topeVuelo = 0f; private set
@@ -73,7 +73,9 @@ object Caja {
         if (rato == 0L) rato = t
         if (!volando) { topeRato = maxOf(topeRato, m8); if (t - rato > 600_000) { if (topeRato > .5f) { val v = topes(); v += topeRato; while (v.size > 250) v.removeAt(0); Mem.pon("topes_$deRed", JSONArray().apply { v.forEach { put(it.toDouble()) } }.toString()) }; topeRato = 0f; rato = t } }
         val n = normal(); val rapido = n >= 1f && m8 > n * 1.5f && m8 > n + 2f
-        if (!Afinador.corriendo) { seguidos = if (rapido) seguidos + 1 else 0; if (seguidos >= 5 && !volando) empieza(m8, n) }
+        // Las pruebas de velocidad empujan más que el uso normal: que salgan altas no quiere decir que el internet haya mejorado
+        if (Tope.corriendo || Examen.corriendo) midio = t; val aprueba = midio > 0 && t - midio < 12_000
+        if (!Afinador.corriendo) { seguidos = if (rapido && !aprueba) seguidos + 1 else 0; if (seguidos >= 5 && !volando) empieza(m8, n) }
         if (volando) { if (m8 > topeVuelo) topeVuelo = m8; if (m8 > n * 1.3f) ultimoRapido = t else if (t - ultimoRapido > 3_600_000) comprobar(n) }
         if (minuto == 0L) minuto = t
         if (t - minuto >= 60_000) {

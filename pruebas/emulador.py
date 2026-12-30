@@ -35,12 +35,16 @@ def viva():
 @atexit.register
 def guardar_registro():
     log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:]); open("capturas/cerebro.xml", "w").write(sh(f"run-as {APP} cat shared_prefs/cerebro.xml"))
+# Si va volando, la app pregunta antes de esto
+CANDADO = ("Prender mi red", "Abrir la red", "Desconectar", "Regresar a este")
 def tocar(texto, s=15):
     fin = time.time() + s
     while time.time() < fin:
         for n in re.findall(r"<node[^>]+>", pantalla()):
             if f'text="{texto}"' in n or f'content-desc="{texto}"' in n:
-                a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.6); return True
+                a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.6)
+                if texto in CANDADO and "Tu internet va volando" in fresca(): tocar("Seguir de todos modos")
+                return True
         time.sleep(.4)
     di(f"  no encontré «{texto}»"); return False
 def revisar(ok, q):
@@ -60,7 +64,8 @@ subprocess.check_call(["gcc", f"-I{C}/shim", f"-I{C}/vendor", "/tmp/t.c", "-o", 
 def bajar(n=1):
     for _ in range(n): sh("input swipe 540 1700 540 700 250"); time.sleep(.5)
 def subir():
-    for _ in range(2): sh("input swipe 540 700 540 2000 200"); time.sleep(.4)
+    # despacio: en un emulador cargado, un deslizón corto encima de «Desconectar» puede contar como toque
+    for _ in range(2): sh("input swipe 540 700 540 2000 450"); time.sleep(.4)
 def atras(): sh("input keyevent BACK"); time.sleep(.7)
 def herramienta(t): viva(); directo(t); time.sleep(.6)
 def en3d(n):
