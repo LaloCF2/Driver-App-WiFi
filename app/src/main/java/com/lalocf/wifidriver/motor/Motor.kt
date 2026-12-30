@@ -145,7 +145,8 @@ object Motor {
         estado.red = String(red, Charsets.UTF_8)
         nativeConnect(red, contrasena.toByteArray(), insistir)
     }
-    fun desconectar() = nativeDisconnect()
+    /** Queda anotado quién lo pidió: si la red se suelta sin querer, el Registro lo dice. */
+    fun desconectar() { anotar("desconectar, pedido por " + Throwable().stackTrace.drop(1).take(2).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }); nativeDisconnect() }
     fun tunel(fd: Int) = nativeSetTun(fd)
     fun opciones(v: IntArray, fijo: ByteArray) = nativeOptions(v, fijo)
     /** Mientras alguien mira los datos, el chip se consulta cada 2 segundos. */

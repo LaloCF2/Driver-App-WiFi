@@ -34,7 +34,7 @@ def viva():
     PID[0] = p
 @atexit.register
 def guardar_registro():
-    log = sh("logcat -d"); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:]); open("capturas/cerebro.xml", "w").write(sh(f"run-as {APP} cat shared_prefs/cerebro.xml"))
+    log = sh("logcat -d"); open("capturas/driver.txt", "w").write("\n".join(l[6:19] + l[33:] for l in log.splitlines() if "WifiDriver" in l and " I WifiDriver: " in l)[-3_000_000:]); open("capturas/logcat.txt", "w").write("\n".join(l for l in log.splitlines() if "NodeInfoDumper" not in l and ("WifiDriver" in l or "AndroidRuntime" in l or "DEBUG" in l or APP in l))[-200000:]); open("capturas/cerebro.xml", "w").write(sh(f"run-as {APP} cat shared_prefs/cerebro.xml"))
 def tocar(texto, s=15):
     fin = time.time() + s
     while time.time() < fin:
@@ -47,7 +47,7 @@ def revisar(ok, q):
     di(("BIEN  " if ok else "FALLA ") + q)
     if not ok: fallas.append(q); foto(f"falla{len(fallas)}")
 
-di(adb("install", "-r", "-g", "app/build/outputs/apk/debug/app-debug.apk").strip())
+sh("logcat -G 16M"); di(adb("install", "-r", "-g", "app/build/outputs/apk/debug/app-debug.apk").strip())
 adb("reverse", "tcp:9999", "tcp:9999")
 sh("settings put global hide_error_dialogs 1")       # si se traba el lanzador del emulador, su aviso tapa la app. Los cierres de la app se buscan en el registro
 sh("settings put secure immersive_mode_confirmations confirmed")      # el aviso de Android de pantalla completa tapaba el tablero
@@ -346,7 +346,7 @@ def copia_completa():
 def nuevas10():
     """Lo de la 1.0.0. Con el adaptador en Casa Lalo"""
     s = lambda t, n=1.5: (directo(t), time.sleep(n))
-    inicio(); tocar("Herramientas"); time.sleep(1); subir(); foto("200-herramientas"); bajar_a("Señal y lugar, 9 herramientas"); time.sleep(.8); foto("200b-grupo"); revisar("Mapas de tu casa" in pantalla(), "los grupos de Herramientas se abren"); bajar_a("Señal y lugar, 9 herramientas")
+    inicio(); tocar("Herramientas"); time.sleep(1); subir(); foto("200-herramientas"); bajar_a("Señal y lugar, 10 herramientas"); time.sleep(.8); foto("200b-grupo"); revisar("Mapas de tu casa" in pantalla(), "los grupos de Herramientas se abren"); bajar_a("Señal y lugar, 10 herramientas")
     # un día completo para la calificación y la ciudad
     z = int(time.time()); hoy = z - z % 86400; random.seed(4); l = []
     for d in range(6, -1, -1):

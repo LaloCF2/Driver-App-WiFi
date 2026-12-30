@@ -40,6 +40,8 @@ class FiltroService : VpnService() {
         if (i?.action == PARAR) { cerrar(); return START_NOT_STICKY }
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CANAL, "Bloqueo sin adaptador", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         runCatching { if (Build.VERSION.SDK_INT >= 34) startForeground(7, aviso(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED) else startForeground(7, aviso()) }.onFailure { Motor.anotar("filtro sin adaptador, primer plano: $it") }
+        // Si mientras arrancaba el adaptador ya se puso en línea, abrir otra VPN lo dejaría sin internet
+        if (DriverService.actual?.conTunel == true) { cerrar(); return START_NOT_STICKY }
         if (tubo == null) abrir()
         return START_STICKY
     }
