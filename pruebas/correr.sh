@@ -19,7 +19,7 @@ for caso in "u02 normal" "h arranque" "u01 arranque" "u02 trabado" "u02 examen" 
   set -- $caso; echo "=== chip $1, prueba $2"
   python3 chip_simulado.py "$O/s" ../app/src/main/assets/fw $C/vendor/lmac_msg.h $1 $V & P=$!
   for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$O/s" ] && break; sleep .3; done
-  timeout 120 "$O/arnes" "$O/s" ../app/src/main/assets/fw $2 || bad=1
+  timeout 180 "$O/arnes" "$O/s" ../app/src/main/assets/fw $2 || bad=1
   wait $P || bad=1; rm -f "$O/s"
 done
 [ $bad = 0 ] && echo "PRUEBAS: TODO BIEN" || { echo "PRUEBAS: HAY FALLAS"; exit 1; }

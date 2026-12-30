@@ -209,6 +209,12 @@ object Motor {
     private external fun nativeHosts(): String?
     private external fun nativeExam(which: Int)
     private external fun nativeExamState(): String?
+    private external fun nativeLink(on: Boolean)
+    private external fun nativeLinkState(): String?
+    /** Junta a qué velocidad va cada paquete mientras alguien lo mira. */
+    @Synchronized fun mirarEnlace(quien: String, si: Boolean) { if (si) miran += quien else miran -= quien; nativeLink(miran.isNotEmpty()) }
+    private val miran = HashSet<String>()
+    fun enlace(): String = nativeLinkState() ?: ""
     /** [cuales]: un bit por pregunta de [Examen.TODAS]. */
     fun examinar(cuales: Int) = nativeExam(cuales)
     fun examen(): String = nativeExamState() ?: ""

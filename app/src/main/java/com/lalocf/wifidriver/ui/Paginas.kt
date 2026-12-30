@@ -51,6 +51,8 @@ class InfoPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Toda la informaci
 
     override fun latido() {
         val e = Motor.estado; val i = if (Motor.encendido) Motor.informacion() else emptyMap(); val on = e.fase == Fase.EN_LINEA; val ip = if (on) e.ip else null; fun n(k: String) = i[k]?.toLongOrNull()
+        // Lo que este adaptador no da ni se nombra
+        Sabe.revisar(i); (v["Temperatura"]?.parent as? View)?.visibility = if (Sabe.temperatura) View.VISIBLE else View.GONE; (v["Canal ocupado"]?.parent as? View)?.visibility = if (Sabe.ocupado) View.VISIBLE else View.GONE
         p("Estado", when { on -> "Conectado"; !Motor.encendido -> "Adaptador apagado"; else -> "Sin conectar" }, if (on) Color.VERDE else Color.SUAVE); p("Red", if (on) e.red else null)
         p("Velocidad del router a ti", if (on && e.mbps > 0) "${e.mbps} Mbps · ${megabytes(e.mbps * 125000L)}" else if (on) "Midiendo" else null); p("Velocidad de ti al router", n("tx_mbps")?.let { "$it Mbps · ${megabytes(it * 125000)}" })
         val mod = listOf("BPSK 1/2", "QPSK 1/2", "QPSK 3/4", "16-QAM 1/2", "16-QAM 3/4", "64-QAM 2/3", "64-QAM 3/4", "64-QAM 5/6", "256-QAM 3/4", "256-QAM 5/6", "1024-QAM 3/4", "1024-QAM 5/6")
@@ -68,7 +70,7 @@ class InfoPagina(c: Context, casa: Anfitrion) : PaginaViva(c, "Toda la informaci
         p("DNS", ip?.let { x -> Ajustes.dnsElegidos().ifEmpty { listOf(x.dns1, x.dns2).filter { it != 0 }.map(Ip::texto) }.joinToString("\n") }); p("Servidor DHCP", if (on) n("dhcp")?.let { Ip.texto(it.toInt()) } else null); p("La IP vence en", if (on) n("renta_queda_s")?.let(::tiempo) else null)
         p("Bajada", if (on) "${velocidad(e.bajadaPs)} · ${megabytes(e.bajadaPs)}" else null); p("Subida", if (on) "${velocidad(e.subidaPs)} · ${megabytes(e.subidaPs)}" else null); p("Total de esta conexión", if (on) "${tamano(e.bajada)} abajo, ${tamano(e.subida)} arriba" else null)
         p("Paquetes", n("paquetes_rx")?.let { "%,d abajo, %,d arriba".format(it, n("paquetes_tx")) }); p("Paquetes perdidos", n("perdidos")?.let { x -> val t = (n("paquetes_rx") ?: 0) + x; "%,d (%.2f %%)".format(x, if (t > 0) x * 100.0 / t else 0.0) }); p("Envíos sin confirmar", n("tx_fallidos")?.let { "%,d".format(it) })
-        p("Chip", i["chip"]?.let { "AIC8800 (${it})" }); p("Firmware", i["fw"]); p("Dirección MAC", i["mac"]); p("Bandas", i["banda5"]?.let { if (it == "1") "2.4 y 5 GHz" else "Solo 2.4 GHz" }); p("Temperatura", n("temperatura")?.let { "$it °C" } ?: if (Motor.encendido) "El chip no la da" else null, n("temperatura")?.let { if (it < 70) Color.BIEN else if (it < 90) Color.AMBAR else Color.ROJO } ?: Color.TEXTO)
+        p("Chip", i["chip"]?.let { "AIC8800 (${it})" }); p("Firmware", i["fw"]); p("Dirección MAC", i["mac"]); p("Bandas", i["banda5"]?.let { if (it == "1") "2.4 y 5 GHz" else "Solo 2.4 GHz" }); p("Temperatura", n("temperatura")?.let { "$it °C" } , n("temperatura")?.let { if (it < 70) Color.BIEN else if (it < 90) Color.AMBAR else Color.ROJO } ?: Color.TEXTO)
     }
     private fun consultar() {
         if (proveedor) return

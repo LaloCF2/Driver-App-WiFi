@@ -94,7 +94,7 @@ class DiarioPagina(c: Context, casa: Anfitrion) : Pagina(c, "Lo que hizo la app"
         val c = context; parrafo("Aquí queda lo que notó o arregló por su cuenta.", 4)
         tarjeta(12) {
             addView(c.interruptor("Se arregla sola", "Si el DNS falla pone otro, y si el router deja de contestar vuelve a entrar.", Medico.activo) { Medico.activo = it })
-            addView(c.interruptor("Cuidar del calor", "Baja la potencia cuando el adaptador pasa de 80 °C, antes de que se trabe.", Calor.cuidar) { Calor.cuidar = it })
+            if (Sabe.temperatura) addView(c.interruptor("Cuidar del calor", "Baja la potencia cuando el adaptador pasa de 80 °C, antes de que se trabe.", Calor.cuidar) { Calor.cuidar = it })
         }
         if (Calor.grados > 0) tarjeta(10) { addView(c.renglon("Temperatura ahora", "${Calor.grados} °C" + if (Calor.db > 0) " · potencia bajada" else "", if (Calor.grados < 72) Color.BIEN else if (Calor.grados < 86) Color.AMBAR else Color.ROJO)) }
         val n = Diario.notas(); if (n.isEmpty()) { seccion("Sin novedades"); parrafo("Todavía no ha tenido que hacer nada."); return }

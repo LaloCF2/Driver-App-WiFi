@@ -147,6 +147,20 @@ object Fila {
     }
 }
 
+// ------------------------------------------------------------------ Lo que da el chip
+/**
+ * Hay datos que unos adaptadores dan y otros no. Lo que nunca ha dado el conectado no se enseña, y regresa solo en
+ * cuanto llega uno que sí lo da.
+ */
+object Sabe {
+    val temperatura get() = Mem.b("sabeTemperatura", false); val ocupado get() = Mem.b("sabeOcupado", false)
+    private fun pon(k: String, si: Boolean) { if (Mem.b(k, false) != si) { Mem.pon(k, si); Motor.anotar("$k: ${if (si) "sí" else "no"}") } }
+    fun revisar(i: Map<String, String>) {
+        if ("temperatura" in i) pon("sabeTemperatura", true) else if ("sin_temperatura" in i) pon("sabeTemperatura", false)
+        if ("tx_confirmados" in i) pon("sabeOcupado", (i["ocupado"]?.toIntOrNull() ?: -1) >= 0 || ocupado) else if ("tx_mbps" in i) pon("sabeOcupado", false)
+    }
+}
+
 // ------------------------------------------------------------------ Calor
 /** Baja la potencia antes de que el chip se trabe por caliente, y la regresa cuando se enfría. */
 object Calor {
@@ -155,7 +169,7 @@ object Calor {
     var db = 0; private set
     private fun poner(n: Int) { if (n != db) { db = n; Motor.enfriar(n) } }
     fun revisar() {
-        grados = Motor.informacion()["temperatura"]?.toIntOrNull() ?: 0; if (!cuidar || grados == 0) return
+        val i = Motor.informacion(); Sabe.revisar(i); grados = i["temperatura"]?.toIntOrNull() ?: 0; if (!cuidar || grados == 0) return
         val antes = db; val n = when { grados >= 90 -> 6; grados >= 80 -> maxOf(3, if (grados >= 86) db else 0); grados < 72 -> 0; else -> db }
         if (n == antes) return
         poner(n); Diario.anotar(Diario.CALOR, if (n > antes) "El adaptador llegó a $grados °C: le bajé la potencia para que no se trabe." else if (n == 0) "Ya se enfrió ($grados °C): potencia normal otra vez." else "Va bajando ($grados °C)."); Avisos.calor(grados)

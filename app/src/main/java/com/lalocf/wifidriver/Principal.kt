@@ -104,7 +104,7 @@ class Principal : Activity(), Anfitrion {
         Motor.escuchar(alCambiar)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && b == null)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        faseVista = Motor.estado.fase; pintar(); b?.getInt("parte")?.takeIf { it > 0 }?.let { ir(it) }; if (b?.getBoolean("apariencia") == true) abrir(AparienciaPagina(this, this))
+        faseVista = Motor.estado.fase; pintar(); b?.getInt("parte")?.takeIf { it > 0 }?.let { ir(it) }; if (b?.getBoolean("apariencia") == true) herramientas().abrir("Apariencia")
         if (b == null && intent?.action == Intent.ACTION_MAIN && Entrada.toca()) raiz.addView(Entrada(this) { v -> raiz.removeView(v) }, FrameLayout.LayoutParams(TODO, TODO))
         FiltroService.ajustar(this)
         if (simulador(intent) || encender(intent)) return
@@ -294,6 +294,8 @@ class Principal : Activity(), Anfitrion {
         marco.addView(v); acomodar(); (v as? Pagina)?.alMostrar(); v.deLado(lado); if (nueva) (v as? Pagina)?.cuerpo?.enCascada()
     }
     override fun abrir(p: Pagina) { val d = debajo(); aLaVista()?.alOcultar(); pila += p; raiz.addView(p, FrameLayout.LayoutParams(TODO, TODO)); acomodar(); p.deLado(56, 320); p.cuerpo.enCascada(); d.animate().scaleX(.95f).scaleY(.95f).setDuration(300).start(); p.alMostrar() }
+    /** Cambia la página de encima por otra de la misma familia: el título y las pestañas no se mueven. */
+    override fun cambiar(p: Pagina) { val v = pila.removeLastOrNull() ?: return abrir(p); v.alOcultar(); ocultarTeclado(); pila += p; raiz.addView(p, FrameLayout.LayoutParams(TODO, TODO)); raiz.removeView(v); acomodar(); p.cuerpo.enCascada(); p.alMostrar() }
     /** Lo que queda atrás de la página que se abre o se cierra: se aleja y regresa. */
     private fun debajo(): View = pila.lastOrNull() ?: raiz.getChildAt(0)
     override fun cerrar() { val p = pila.removeLastOrNull() ?: return; p.alOcultar(); p.salir { raiz.removeView(p) }; debajo().animate().scaleX(1f).scaleY(1f).setDuration(260).start(); ocultarTeclado(); aLaVista()?.alMostrar() }

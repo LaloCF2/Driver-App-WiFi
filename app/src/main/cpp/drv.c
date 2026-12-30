@@ -84,7 +84,7 @@ static uint64_t n_rx, n_tx; static volatile int last_rssi, last_freq, last_rate,
 
 static struct drv_opts opt;
 /* Lo que se le muestra a la persona. Lo escribe el hilo de control o el de USB y lo lee la app */
-static struct { char fw[64]; u32 feat, last_rx, failed, acks, noacks, chan, busy; int tx_rate, busy_pct, temp; bool temp_ok, temp_bad; u16 aid; u8 vendedor; } inf;
+static struct { char fw[64]; u32 feat, last_rx, failed, acks, noacks, chan, busy; int tx_rate, busy_pct, temp; bool temp_ok, temp_bad, con_acks; u16 aid; u8 vendedor; } inf;
 /* Lo que cada paquete del router dice de como llego. Solo se cuenta */
 static struct { u32 antena[4]; int rcpi[2], evm[2]; u32 n; } oye_ant;
 static uint64_t p_rx, p_tx, n_lost, n_late; static volatile bool watching; static int64_t info_at, temp_at, online_at; static int64_t lease_until;
@@ -654,6 +654,14 @@ static int pack_rate(int gen, int mcs, int gi, int nss, int bw) {
     unsigned r; if (gen == 6) r = t * 10 / 60 / (gi == 0 ? 136 : gi == 1 ? 144 : 160); else r = gi ? t * 10 / 60 / 36 : t / 60 / 4;
     return gen << 24 | (20 << bw) << 12 | (int)(r & 0xfff);
 }
+/* Mientras alguien mira el enlace (o se examina) se junta a que velocidad va cada paquete, de ida y de vuelta. Las cuentas
+ * solo suben; quien mira saca la diferencia. De ida las da el chip cada tanto: es una muestra, no todo lo enviado */
+enum { N_VEL = 24 };
+static struct { volatile bool va; int64_t at; int muestras, fallas; bool mal; u8 antes[200]; struct { int r; u32 n; } rx[N_VEL]; struct { int r; u32 n, si; u16 prob; } tx[N_VEL]; } vel;
+static pthread_mutex_t vel_mx = PTHREAD_MUTEX_INITIALIZER;
+static void vel_rx(int r) { pthread_mutex_lock(&vel_mx); for (int i = 0; i < N_VEL; i++) if (vel.rx[i].r == r || !vel.rx[i].n) { vel.rx[i].r = r; vel.rx[i].n++; break; } pthread_mutex_unlock(&vel_mx); }
+/* mcs:7 ancho:2 guarda:2 formato:3 */
+static int rate_de(u32 x) { int m = x & 0x7f, bw = x >> 7 & 3, gi = x >> 9 & 3, f = x >> 11 & 7; return f == 2 || f == 3 ? pack_rate(4, m & 7, gi, 1 + (m >> 3 & 7), bw) : f == 4 ? pack_rate(5, m & 15, gi, 1 + (m >> 4 & 7), bw) : f >= 5 ? pack_rate(6, m & 15, gi, 1 + (m >> 4 & 7), bw) : 0; }
 /* A que velocidad mando el router este paquete */
 static void note_rate(const struct rx_vector_1 *v) {
     int r = 0, m = 0, g = 0, s = 1;
@@ -663,6 +671,7 @@ static void note_rate(const struct rx_vector_1 *v) {
     case 5: case 6: case 7: case 8: m = v->he.mcs; s = 1 + v->he.nss; g = v->he.gi_type; r = pack_rate(6, m, g, s, v->ch_bw); break;
     default: return;
     }
+    if (vel.va && r) vel_rx(r);
     static int n40, nt; static int64_t desde; int64_t t = now_ms(); if (t - desde > 4000 && (nt >= 8 || t - desde > 20000)) { last_bw40 = nt >= 8 ? n40 * 100 / nt : -1; n40 = nt = 0; desde = bw40_at = t; }        /* con poco trafico se junta mas rato, y si no alcanza no se afirma nada */
     nt++; n40 += v->ch_bw > 0;
     if (r) { last_rate = r; inf.last_rx = (u32)(m | g << 8 | s << 16); }
@@ -1237,20 +1246,42 @@ static void ask_link(int64_t t) {
     struct mm_get_sta_info_compat_req *q = NEW(mm_get_sta_info_compat_req, MM_GET_STA_INFO_REQ, TASK_MM); if (!q) return;
     q->sta_idx = lk.sta; memcpy(q->pattern, "sta", 3);
     if (!ASK(q, MM_GET_STA_INFO_CFM, &s)) {
-        /* mcs:7 ancho:2 guarda:2 formato:3 */
-        int m = s.rate_info & 0x7f, bw = s.rate_info >> 7 & 3, gi = s.rate_info >> 9 & 3, f = s.rate_info >> 11 & 7;
-        inf.tx_rate = f == 2 || f == 3 ? pack_rate(4, m & 7, gi, 1 + (m >> 3 & 7), bw) : f == 4 ? pack_rate(5, m & 15, gi, 1 + (m >> 4 & 7), bw) : f >= 5 ? pack_rate(6, m & 15, gi, 1 + (m >> 4 & 7), bw) : 0;
-        inf.failed = s.txfailed; inf.acks = s.ack_succ_stat; inf.noacks = s.ack_fail_stat;
+        inf.tx_rate = rate_de(s.rate_info); inf.failed = s.txfailed;
+        if (cmd_llego < sizeof s) { inf.con_acks = false; inf.busy_pct = -1; return; }       /* el firmware de 2022 solo contesta 12 bytes: ni acuses ni canal ocupado */
+        inf.con_acks = true; inf.acks = s.ack_succ_stat; inf.noacks = s.ack_fail_stat;
         u32 a = s.chan_time, b = s.chan_busy_time;      /* si son acumulados se usa la diferencia */
         if (a > inf.chan && b >= inf.busy && inf.chan) { a -= inf.chan; b -= inf.busy; }
         inf.busy_pct = a && b <= a ? (int)((uint64_t)b * 100 / a) : -1; inf.chan = s.chan_time; inf.busy = s.chan_busy_time;
     }
 }
+/* Cuanto de lo que se manda le llega al router, segun el propio chip */
+static void ask_vel(int64_t t) {
+    vel.at = t + 350; u8 *q = aic_msg_alloc(ME_RC_STATS_REQ, (u16)(ME_RC_STATS_REQ >> 10), DRV_TASK_ID, 1); if (!q) return;
+    q[0] = lk.sta; static u8 d[256]; int antes = cmd_fail; cmd_ms = 1500; int e = aic_msg_send(q, 1, ME_RC_STATS_CFM, d, sizeof d); cmd_ms = 0;
+    if (e) { if (!usb_dead) cmd_fail = antes; if (++vel.fallas >= 2) vel.mal = true; return; }
+    vel.fallas = 0; if (cmd_llego < 142) { vel.mal = true; return; }
+    pthread_mutex_lock(&vel_mx);
+    if (memcmp(vel.antes, d, sizeof vel.antes)) {        /* la misma muestra no se cuenta dos veces */
+        memcpy(vel.antes, d, sizeof vel.antes); vel.muestras++;
+        for (int i = 0; i < 10; i++) {
+            const u8 *x = d + 22 + i * 12; u32 n = x[0] | x[1] << 8, si = x[2] | x[3] << 8; int r = rate_de(x[6] | x[7] << 8); if (!n || !r) continue; if (si > n) si = n;
+            for (int k = 0; k < N_VEL; k++) if (vel.tx[k].r == r || !vel.tx[k].n) { vel.tx[k].r = r; vel.tx[k].n += n; vel.tx[k].si += si; vel.tx[k].prob = (u16)(x[4] | x[5] << 8); break; }
+        }
+    }
+    pthread_mutex_unlock(&vel_mx);
+}
+void drv_mira_enlace(bool on) { pthread_mutex_lock(&vel_mx); if (on && !vel.va) { memset(&vel, 0, sizeof vel); } vel.va = on; pthread_mutex_unlock(&vel_mx); }
+void drv_enlace_dice(char *out, size_t cap) {
+    pthread_mutex_lock(&vel_mx); size_t n = (size_t)snprintf(out, cap, "va=%d\nmuestras=%d\nmal=%d\n", vel.va, vel.muestras, vel.mal);
+    for (int i = 0; i < N_VEL && n + 60 < cap; i++) if (vel.rx[i].n) n += (size_t)snprintf(out + n, cap - n, "r|%d|%d|%d|%u\n", vel.rx[i].r >> 24, vel.rx[i].r >> 12 & 0xfff, vel.rx[i].r & 0xfff, vel.rx[i].n);
+    for (int i = 0; i < N_VEL && n + 60 < cap; i++) if (vel.tx[i].n) n += (size_t)snprintf(out + n, cap - n, "t|%d|%d|%d|%u|%u|%d\n", vel.tx[i].r >> 24, vel.tx[i].r >> 12 & 0xfff, vel.tx[i].r & 0xfff, vel.tx[i].n, vel.tx[i].si, vel.tx[i].prob * 100 / 65535);
+    pthread_mutex_unlock(&vel_mx);
+}
 static void ask_temp(int64_t t) {
     if (inf.temp_bad || t < temp_at) return;
     struct mm_get_chip_temp_req *k = NEW(mm_get_chip_temp_req, MM_SET_VENDOR_HWCONFIG_REQ, TASK_MM); struct mm_set_vendor_hwconfig_cfm tc; if (!k) return;
     k->hwconfig_id = CHIP_TEMP_GET_REQ; temp_at = t + (watching ? 5000 : 15000);
-    if (ASK(k, MM_SET_VENDOR_HWCONFIG_CFM, &tc)) { inf.temp_bad = true; cmd_fail = 0; return; }        /* este firmware no la da */
+    if (ASK(k, MM_SET_VENDOR_HWCONFIG_CFM, &tc) || cmd_llego < 5) { inf.temp_bad = true; inf.temp_ok = false; cmd_fail = 0; return; }        /* este firmware no la da, o contesta vacio */
     inf.temp = tc.chip_temp_cfm.degree; inf.temp_ok = inf.temp > -40 && inf.temp < 130 && inf.temp != 0;
 }
 /* Cada pocos segundos sin recibir nada se le pregunta al router si sigue ahi. Si no contesta, se
@@ -1275,6 +1306,7 @@ static void tick(void) {
     watch(t); if (!c.fw_ready) return;
     if (watching && c.associated && t > info_at) ask_link(t);
     if (c.associated || c.ap || c.apx) ask_temp(t);
+    if (vel.va && !vel.mal && c.state == ST_ONLINE && !ex.va && !c.scanning && t > vel.at) ask_vel(t);
     if (c.ap || c.apx) ap_tick();
     if (c.cooled != cool_db) {      /* se vuelve a leer la tabla de potencia y se manda como al arrancar */
         c.cooled = cool_db; if (udev.chipid == PRODUCT_ID_AIC8800DW) rwnx_plat_userconfig_load_8800dw(&hw); else rwnx_plat_userconfig_load_8800dc(&hw);
@@ -1394,7 +1426,7 @@ void drv_info(char *out, size_t cap) {
     pthread_mutex_lock(&link_mx); bool as = lk.assoc, on = lk.online, qos = lk.qos, vi = lk.vi_ok; u8 bs[6], me[6]; memcpy(bs, lk.bssid, 6); memcpy(me, lk.mac, 6);
     unsigned long long a = p_rx, b = p_tx; pthread_mutex_unlock(&link_mx);
     PUT("mac=" MACF, MACV(me)); if (ap_como) PUT("reparte=%d\n", ap_como); if (latido_ms) PUT("latido=%d\n", latido_ms);
-    if (inf.temp_ok) PUT("temperatura=%d\n", inf.temp);
+    if (inf.temp_ok) PUT("temperatura=%d\n", inf.temp); else if (inf.temp_bad) PUT("sin_temperatura=1\n");
     if (c.cooled) PUT("enfriando=%d\n", c.cooled);
     if (as) {
         struct bss k = c.cur; u32 r = inf.last_rx; int tx = inf.tx_rate;
@@ -1405,7 +1437,7 @@ void drv_info(char *out, size_t cap) {
         if (k.tsf) { uint64_t s = k.tsf / 1000000 + (uint64_t)(t - k.tsf_at) / 1000; if (s < 157680000) PUT("router_s=%llu\n", (unsigned long long)s); }        /* mas de 5 anos: el router no lo llena bien */
         if (last_rate) PUT("rx_mcs=%d\nrx_guarda=%d\nrx_flujos=%d\n", r & 15, r >> 8 & 3, r >> 16);
         if (tx) PUT("tx_gen=%d\ntx_ancho=%d\ntx_mbps=%d\n", tx >> 24, tx >> 12 & 0xfff, tx & 0xfff);
-        PUT("tx_fallidos=%u\ntx_confirmados=%u\ntx_sin_confirmar=%u\nocupado=%d\n", inf.failed, inf.acks, inf.noacks, inf.busy_pct);
+        PUT("tx_fallidos=%u\nocupado=%d\n", inf.failed, inf.busy_pct); if (inf.con_acks) PUT("tx_confirmados=%u\ntx_sin_confirmar=%u\n", inf.acks, inf.noacks);
     }
     PUT("paquetes_rx=%llu\npaquetes_tx=%llu\nperdidos=%llu\ntarde=%llu\n", a, b, (unsigned long long)n_lost, (unsigned long long)n_late);
     if (on) { u8 g[6]; bool x; pthread_mutex_lock(&link_mx); bool hay = arp_find(lk.ip.gw, g, &x); pthread_mutex_unlock(&link_mx); if (hay) PUT("puerta_mac=" MACF, MACV(g)); }

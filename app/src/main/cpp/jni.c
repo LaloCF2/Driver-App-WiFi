@@ -198,6 +198,8 @@ JNIEXPORT void F(nativeWatch)(JNIEnv *e, jobject self, jboolean on) { (void)e; (
 JNIEXPORT jstring F(nativeInfo)(JNIEnv *e, jobject self) { (void)self; char b[2048]; drv_info(b, sizeof b); return str(e, b); }
 JNIEXPORT void F(nativeExam)(JNIEnv *e, jobject self, jint which) { (void)e; (void)self; drv_examen((uint32_t)which); }
 JNIEXPORT jstring F(nativeExamState)(JNIEnv *e, jobject self) { (void)self; size_t n = 20000; char *b = malloc(n); if (!b) return NULL; drv_examen_dice(b, n); jstring s = str(e, b); free(b); return s; }
+JNIEXPORT void F(nativeLink)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; drv_mira_enlace(on); }
+JNIEXPORT jstring F(nativeLinkState)(JNIEnv *e, jobject self) { (void)self; char b[4096]; drv_enlace_dice(b, sizeof b); return str(e, b); }
 JNIEXPORT jstring F(nativeHosts)(JNIEnv *e, jobject self) { (void)self; size_t n = 1024 * 40; char *b = malloc(n); if (!b) return NULL; drv_find_hosts(b, n); jstring s = str(e, b); free(b); return s; }
 JNIEXPORT jint F(nativeClearHalt)(JNIEnv *e, jobject self, jint fd, jint ep) { (void)e; (void)self; return usbfs_clear_halt(fd, (unsigned)ep); }
 

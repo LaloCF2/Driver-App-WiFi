@@ -34,8 +34,12 @@ object Fichas {
         Ficha("canal", "Canal", "En cuál estás y de qué ancho"), Ficha("ocupado", "Canal ocupado", "Qué tanto lo usan los vecinos"), Ficha("tope", "Lo más rápido", "Desde que abriste el tablero"), Ficha("normal", "Lo normal", "Lo que suele dar esta red"), Ficha("sesion", "Aquí llevas", "Lo que ha pasado desde que abriste el tablero"), Ficha("hoy", "Hoy", "Todo lo que has usado hoy"),
         Ficha("paquete", "Te quedan", "De tu paquete de datos"), Ficha("modem", "Módem encendido", "Cuánto lleva prendido"), Ficha("calor", "Adaptador", "Su temperatura"), Ficha("sincortes", "Sin cortes", "Cuánto llevas sin que se caiga"), Ficha("anuncios", "Bloqueados hoy", "Anuncios y rastreadores"), Ficha("pila", "Tu pila", "La batería de este aparato"))
     private const val DE_FABRICA = "subida,ping,varia,pierde,senal,enlace,canal,tope,sesion,hoy,modem,calor"
-    fun puestas(): List<Ficha> = (Mem.s("tablero") ?: DE_FABRICA).split(',').mapNotNull { k -> TODAS.firstOrNull { it.id == k } }
-    fun poner(f: Ficha, si: Boolean) { val v = puestas().map { it.id }.toMutableSet(); if (si) v += f.id else v -= f.id; Mem.pon("tablero", TODAS.map { it.id }.filter { it in v }.joinToString(",")) }
+    private fun escogidas(): List<Ficha> = (Mem.s("tablero") ?: DE_FABRICA).split(',').mapNotNull { k -> TODAS.firstOrNull { it.id == k } }
+    /** La temperatura y el canal ocupado solo salen si el adaptador los da. */
+    private fun hay(f: Ficha) = when (f.id) { "calor" -> Sabe.temperatura; "ocupado" -> Sabe.ocupado; else -> true }
+    fun disponibles() = TODAS.filter(::hay)
+    fun puestas() = escogidas().filter(::hay)
+    fun poner(f: Ficha, si: Boolean) { val v = escogidas().map { it.id }.toMutableSet(); if (si) v += f.id else v -= f.id; Mem.pon("tablero", TODAS.map { it.id }.filter { it in v }.joinToString(",")) }
 }
 
 /** Velocidad, ping y señal en grande, para dejarlo en la tablet o en un monitor. También graba lo que pasa en un archivo. */
@@ -84,7 +88,7 @@ class TableroPagina(c: Context, private val casa: Anfitrion) : Pagina(c, "Tabler
     private fun opciones() = Hoja(context, "Tablero") { h -> val c = context
         addView(c.opcion(R.drawable.ic_diario, "Mis grabaciones", "Cada una con su gráfica y sus datos") { h.dismiss(); casa.abrir(ArchivosPagina(c, casa, Archivos.GRABACION)) })
         addView(c.interruptor("Grabar solas las descargas", "Cuando una app baje más de 10 MB seguidos, de donde empieza a donde termina, con el nombre de la app. Solo con el adaptador.", Grabacion.sola) { Grabacion.sola = it; if (!it && Grabacion.sesion?.manual == false) Grabacion.terminar(null) })
-        addView(c.texto("Qué se ve", 16f, Color.TEXTO, true), medidas(TODO, JUSTO, arriba = dp(14), abajo = dp(4), izq = dp(18))); Fichas.TODAS.forEach { f -> addView(c.interruptor(f.nombre, f.nota, f in Fichas.puestas()) { Fichas.poner(f, it); v.acomodar() }) }; addView(c.boton("Listo", true) { h.dismiss() }, medidas(TODO, dp(52), arriba = dp(12))) }
+        addView(c.texto("Qué se ve", 16f, Color.TEXTO, true), medidas(TODO, JUSTO, arriba = dp(14), abajo = dp(4), izq = dp(18))); Fichas.disponibles().forEach { f -> addView(c.interruptor(f.nombre, f.nota, f in Fichas.puestas()) { Fichas.poner(f, it); v.acomodar() }) }; addView(c.boton("Listo", true) { h.dismiss() }, medidas(TODO, dp(52), arriba = dp(12))) }
 }
 
 @SuppressLint("ViewConstructor")
@@ -97,7 +101,7 @@ class TableroView(c: Context) : View(c) {
     /** Con más fichas el tablero se alarga y se desliza, en vez de encimarse. */
     fun acomodar() { val n = Fichas.puestas().size; val ancha = resources.displayMetrics.let { it.widthPixels > it.heightPixels }; minimumHeight = if (ancha) dp(330 + (n - 1).coerceAtLeast(0) / 6 * 84) else dp(400 + (n + 2) / 3 * 76); latido(on) }
     fun latido(conectado: Boolean) { on = conectado; bajo += baja; subio += sube; tope = max(tope, baja * 8 / 1e6f); fichas = juntar(); invalidate() }
-    private fun juntar(): List<Triple<String, String, Int>> { val e = Motor.estado; val i = if (on) Motor.informacion() else emptyMap(); val nada = "—" to Color.SUAVE; return Fichas.puestas().map { f -> val (t, k) = when (f.id) {
+    private fun juntar(): List<Triple<String, String, Int>> { val e = Motor.estado; val i = if (on) Motor.informacion() else emptyMap(); val antes = Fichas.puestas().size; Sabe.revisar(i); if (Fichas.puestas().size != antes) post { acomodar() }; val nada = "—" to Color.SUAVE; return Fichas.puestas().map { f -> val (t, k) = when (f.id) {
         "subida" -> mbps(sube * 8 / 1e6f) to PALETA[0]; "ping" -> ping?.let { "%.0f ms".format(it) to colorPing(it) } ?: nada; "varia" -> if (ping == null) nada else "%.0f ms".format(varia) to (if (varia < 15) Color.BIEN else if (varia < 40) Color.AMBAR else Color.ROJO); "pierde" -> if (enviados == 0) nada else (perdidos * 100f / enviados).let { "${if (it in .01f..9.9f) "%.1f".format(it) else "%.0f".format(it)} %" to (if (it < 1) Color.BIEN else if (it < 5) Color.AMBAR else Color.ROJO) }
         "senal" -> if (on && e.senal < 0) "${e.senal} dBm" to colorSenal(e.senal) else nada; "enlace" -> if (on && e.mbps > 0) "${e.mbps} Mbps" to Color.TEXTO else nada; "canal" -> if (on) "${canalDe(e.frecuencia)}${if (e.ancho > 0) " · ${e.ancho} MHz" else ""}" to Color.TEXTO else nada; "ocupado" -> i["ocupado"]?.toIntOrNull()?.takeIf { it >= 0 }?.let { "$it %" to (if (it < 40) Color.BIEN else if (it < 65) Color.AMBAR else Color.ROJO) } ?: nada
         "tope" -> "${mbps(tope)} Mbps" to Color.TEXTO; "normal" -> Caja.normal().let { if (on && it > 0) "${mbps(it)} Mbps" to Color.TEXTO else nada }; "sesion" -> tamano(bajo + subio) to Color.TEXTO; "hoy" -> Consumo.dia(java.time.LocalDate.now().toEpochDay()).let { tamano(it.first + it.second) } to Color.TEXTO

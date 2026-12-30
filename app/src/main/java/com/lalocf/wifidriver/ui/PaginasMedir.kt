@@ -182,7 +182,7 @@ class FrentePagina(c: Context, casa: Anfitrion, a: Long, b: Long) : Pagina(c, "F
         parrafo("En verde, la que salió mejor. Diferencias chicas son normales entre una medición y otra.", 14).textSize = 14f; cuerpo.enCascada()
     }
     /** 1 si gana la primera, -1 la segunda, 0 si no se puede decir o van casi iguales. */
-    private fun gana(k: String, a: String, b: String): Int { val n = k.lowercase(); val menos = "ping" in n || "variación" in n || "dns" in n || "tarda" in n; val mas = "mbps" in a.lowercase() && "mbps" in b.lowercase() || "señal" == n; if (!menos && !mas || "normal" in n || "enlace" in n) return 0
+    private fun gana(k: String, a: String, b: String): Int { val n = k.lowercase(); val menos = "ping" in n || "variación" in n || "dns" in n || "tarda" in n || "se pierde" in n; val mas = n.startsWith("llega al módem") || "mbps" in a.lowercase() && "mbps" in b.lowercase() || "señal" == n; if (!menos && !mas || "normal" in n || "enlace" in n) return 0
         fun num(s: String) = Regex("-?[0-9]+(\\.[0-9]+)?").find(s)?.value?.toFloatOrNull()
         val x = num(a) ?: return 0; val y = num(b) ?: return 0; if (kotlin.math.abs(x - y) < maxOf(kotlin.math.abs(x), kotlin.math.abs(y)) * .06f) return 0; return if ((x > y) != menos) 1 else -1 }
     private fun curva(u: Curva, w: Curva, metros: Boolean = false) {

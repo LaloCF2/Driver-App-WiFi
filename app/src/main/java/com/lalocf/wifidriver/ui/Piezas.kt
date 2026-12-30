@@ -61,7 +61,7 @@ class DosPartes(c: Context, private val una: View, private val otra: View) : Vie
 }
 
 /** Una pantalla completa: título y contenido que se desliza. Con [atras] lleva flecha y tapa a las demás. */
-abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit)? = null, ancha: Boolean = false, tope: Int = if (ancha) 1160 else 620) : LinearLayout(c) {
+abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit)? = null, ancha: Boolean = false, private val tope: Int = if (ancha) 1160 else 620) : LinearLayout(c) {
     val cuerpo = c.columna()
     private val desliza = ScrollView(c).apply { isFillViewport = true; clipToPadding = false; addView(Centrado(c, cuerpo, tope)) }
     /** Donde caen [seccion], [tarjeta] y [parrafo]. */
@@ -79,6 +79,8 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
         addView(Centrado(c, cabeza, tope), medidas(TODO, JUSTO)); addView(desliza, medidas(TODO, 0, 1f)); margenes(0, 0)
         cuerpo.setPadding(dp(20), dp(6), dp(20), dp(24))
     }
+    /** Herramientas parecidas, una junto a otra, debajo del título. */
+    fun pestanas(v: View) = addView(Centrado(context, v, tope), 1, medidas(TODO, JUSTO))
     open fun margenes(arriba: Int, abajo: Int) { setPadding(0, arriba + dp(6), 0, 0); desliza.setPadding(0, 0, 0, abajo) }
     /** Se ve: aquí empieza lo que gasta (ping, consultas). */
     open fun alMostrar() {}
@@ -143,6 +145,16 @@ class Segmentos(c: Context, private val textos: List<String>, inicial: Int, priv
 fun Context.eleccion(titulo: String, nota: String, textos: List<String>, inicial: Int, f: (Int) -> Unit): View = columna {
     setPadding(dp(18), dp(12), dp(18), dp(14)); addView(texto(titulo, 16f)); if (nota.isNotEmpty()) addView(texto(nota, 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.12f) }, medidas(TODO, JUSTO, arriba = dp(2)))
     addView(Segmentos(context, textos, inicial, f), medidas(TODO, JUSTO, arriba = dp(10)))
+}
+
+/** Las partes de una herramienta. La escogida queda a la vista aunque no quepan todas. */
+@android.annotation.SuppressLint("ViewConstructor")
+class Pestanas(c: Context, textos: List<String>, puesta: Int, alFijar: (Int) -> Unit, f: (Int) -> Unit) : android.widget.HorizontalScrollView(c) {
+    init {
+        isHorizontalScrollBarEnabled = false; clipToPadding = false; setPadding(dp(16), dp(2), dp(8), dp(8)); val l = c.fila()
+        textos.forEachIndexed { i, t -> val si = i == puesta; l.addView(c.texto(t, 14f, if (si) Color.VERDE_TINTA else Color.TEXTO, si).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(dp(16), 0, dp(16), 0); isSelected = si; tocable(if (si) Color.VERDE else Color.PIEZA, 21) { if (!si) f(i) }; setOnLongClickListener { alFijar(i); true } }, medidas(JUSTO, dp(42), der = dp(8))) }
+        addView(l); post { l.getChildAt(puesta)?.let { scrollTo((it.left - (width - it.width) / 2).coerceAtLeast(0), 0) } }
+    }
 }
 
 /** Ventana chica con contenido propio. */

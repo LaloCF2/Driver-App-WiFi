@@ -92,6 +92,8 @@ int main(int argc, char **argv) {
           CHECK(strstr(t, "tx_mbps=286\n") && strstr(t, "ocupado=34\n") && strstr(t, "temperatura=47\n") && strstr(t, "rx_mcs=11\n") && strstr(t, "equipos=3\n") && strstr(t, "prioridad=1\n") && strstr(t, "ancho_router=40\n") && strstr(t, "router_s=259"), "da la informacion completa del enlace");
           drv_examen(0xffff); for (int i = 0; i < 1500; i++) { usleep(10000); drv_examen_dice(t, sizeof t); if (strstr(t, "van=16\n")) break; } printf("%s", t);
           CHECK(strstr(t, "va=0\nvan=16\n") && strstr(t, "p|firmware|1|") && strstr(t, "p|tasas|1|200|") && strstr(t, "p|contadores|2|0|") && strstr(t, "p|fabrica|1|16|") && strstr(t, "000102030405060708090a0b0c0d0e0f\n") && strstr(t, "p|filtro|2|"), "examen: dice que contesta y que no");
+          drv_mira_enlace(true); { int m = bad; for (int i = 0; i < 20; i++) { grande(gw); usleep(100000); } bad = m; } drv_enlace_dice(t, sizeof t); printf("%s", t); drv_mira_enlace(false); CHECK(strstr(t, "t|6|40|286|200|180|88\n") && strstr(t, "r|6|40|286|") && strstr(t, "muestras=1\nmal=0\n") && state == ST_ONLINE, "enlace en vivo: cuenta por velocidad y no repite la misma muestra");
+          FILE *viejo = fopen("/tmp/firmware_viejo", "w"); if (viejo) fclose(viejo); usleep(6500000); drv_info(t, 2048); remove("/tmp/firmware_viejo"); CHECK(strstr(t, "sin_temperatura=1\n") && strstr(t, "ocupado=-1\n") && !strstr(t, "tx_confirmados") && strstr(t, "tx_mbps=286\n") && state == ST_ONLINE, "un firmware que contesta corto no inventa datos");
           pongs = 0; ping(gw); usleep(300000); CHECK(pongs == 1 && state == ST_ONLINE, "y el examen no suelta la conexion");
           drv_find_hosts(t, sizeof t); printf("%s", t); CHECK(strstr(t, "192.168.50.1|0a:0b:0c:0d:0e:0f\n") && strstr(t, "192.168.50.77|0a:0b:0c:0d:0e:77\n"), "encuentra los equipos de la red");
           struct drv_opts q2 = {.priority = 1, .power_save = 1}; drv_set_opts(&q2); pongs = 0; ping(gw); usleep(300000); CHECK(pongs == 1, "los paquetes con prioridad tambien llegan"); q2.priority = q2.power_save = 0; drv_set_opts(&q2); }
@@ -102,7 +104,7 @@ int main(int argc, char **argv) {
         ping(inet_addr("10.99.0.3")); CHECK(wait_state(ST_LOST, 3000), "nota cuando el router lo saca"); CHECK(wait_state(ST_ONLINE, 20000), "se reconecta solo");
         { uint8_t u[40] = {0x45, [9] = 17, [22] = 0x23, 0x28}; bool g = is_urgent(u, 40); u[22] = 1; u[23] = 0xbb; CHECK(g && !is_urgent(u, 40), "distingue un juego de una descarga"); }
         CHECK(acks_ok(), "quita solo los acuses TCP que sobran");
-        ping(inet_addr("10.99.0.5")); CHECK(wait_state(ST_LOST, 20000), "nota que el router dejo de contestar sin avisar"); CHECK(wait_state(ST_ONLINE, 20000), "y vuelve a entrar solo");
+        usleep(500000); ping(inet_addr("10.99.0.5")); CHECK(wait_state(ST_LOST, 20000), "nota que el router dejo de contestar sin avisar"); CHECK(wait_state(ST_ONLINE, 20000), "y vuelve a entrar solo");
         drv_disconnect(); CHECK(wait_state(ST_READY, 5000) && code == E_BY_USER, "se desconecta al pedirlo");
         { /* una copia abierta con el mismo nombre, y ademas fijada: no se entra a ella ni se queda sin red */
           struct drv_opts q = {.ipv6 = 1, .bssid = {0xde, 0xad, 0xbe, 0, 0, 1}}; drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false); wait_state(ST_ONLINE, 15000); ping(inet_addr("10.99.0.8")); usleep(200000); drv_scan(); usleep(1500000); drv_set_opts(&q); drv_disconnect(); wait_state(ST_READY, 5000); drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false);

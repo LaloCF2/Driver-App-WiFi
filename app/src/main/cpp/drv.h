@@ -79,4 +79,7 @@ void drv_info(char *out, size_t cap);               /* lineas "clave=valor" */
 /* Examen del chip: solo preguntas que leen. cuales: un bit por pregunta, en el orden de la lista. Lineas p|clave|estado|bytes|ms|hex */
 void drv_examen(uint32_t cuales);
 void drv_examen_dice(char *out, size_t cap);
+/* A que velocidad van los paquetes mientras se mira. Lineas r|gen|ancho|mbps|paquetes y t|gen|ancho|mbps|enviados|llegaron|probabilidad */
+void drv_mira_enlace(bool on);
+void drv_enlace_dice(char *out, size_t cap);
 void drv_find_hosts(char *out, size_t cap);         /* pregunta por ARP a toda la red; tarda unos 3 s. Lineas ip|mac */

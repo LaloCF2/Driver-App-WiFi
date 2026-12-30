@@ -236,12 +236,34 @@ def arriba(t, s=8):
         time.sleep(.4)
     di(f"  no encontré arriba «{t}»"); return False
 def nuevas13():
-    """Lo de la 1.0.0-1: el examen del chip. Con el adaptador en Casa Lalo"""
-    inicio(); directo("Examen del chip"); time.sleep(2); foto("500-examen"); revisar("Examinar el chip" in pantalla(), "abre el examen del chip"); sh("ping -c 60 -i 0.2 -s 1200 192.168.50.1 >/dev/null"); arriba("Examinar el chip"); time.sleep(1.2); foto("500b-preguntando"); time.sleep(1.2); foto("500c-preguntando")
-    revisar(ver("no las contestó", 40), "termina y dice cuántas no contestó"); time.sleep(1.5); foto("501-resultado"); p = fresca(); revisar("14 de 16" in p, "contestan 14 de 16, como el adaptador simulado")
-    for i in range(6): sh("input swipe 540 1800 540 700 500"); time.sleep(.9); foto(f"501-{i + 1}")
-    subir(); subir(); arriba("Ver el archivo y compartirlo"); time.sleep(1.5); foto("502-archivo"); g = [l for l in guardadas() if '"t":"chip"' in l]; revisar(len(g) == 1 and "00010203" in g[0] and "02:11:22:33" not in g[0], "se guarda en un archivo sin la dirección completa"); di("  " + (g[0][:1500] if g else "nada")); inicio(); revisar(ver("Conectado a Casa Lalo", 5), "y la conexión sigue igual")
-    r = sh("ping -c 5 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "sin perder paquetes"); viva()
+    """Lo de la 1.0.0-2: herramientas juntas, enlace en vivo y varias pruebas del chip. Con el adaptador en Casa Lalo"""
+    import base64, json, pareja
+    exam = lambda: [json.loads(l) for l in guardadas() if '"t":"chip"' in l]
+    # las que se parecen, en un solo botón
+    inicio(); tocar("Herramientas"); time.sleep(1); foto("510-herramientas"); tocar("Mi conexión"); time.sleep(1); foto("510b-grupo"); p = pantalla(); revisar("Tu adaptador" in p and "Ping en vivo" not in p.split("Mi conexión")[-1], "las parecidas salen en un solo botón"); arriba("Ping"); time.sleep(1.5); foto("511-pestanas"); revisar("Ping en vivo" in fresca(), "abre la primera"); arriba("Por qué brinca"); time.sleep(1.2); foto("511b-otra"); p = fresca(); revisar("¿Por qué brinca el ping?" in p, "y con la pestaña pasa a la otra"); atras(); revisar("Buscar: ping, QR" in fresca(), "un solo regreso cierra todas"); tocar("Mi conexión"); inicio()
+    directo("Horas buenas y malas"); time.sleep(1.2); foto("511c-directo"); revisar("Calendario" in fresca(), "y buscando cada una sigue saliendo"); atras()
+    # enlace en vivo
+    directo("Enlace en vivo"); time.sleep(2); foto("512-enlace"); arriba("Mandar algo para medir"); time.sleep(5); foto("512b-mandando"); p = fresca(); revisar("Va muy bien" in p or "Va bien, con algunos reintentos" in p, "el enlace en vivo dice cuántos llegan"); time.sleep(6); foto("512c-enlace"); bajar(); foto("512d-barras"); atras()
+    # una prueba que no gusta, se borra y se repite
+    directo("Examen del chip"); time.sleep(2); foto("500-examen"); p = fresca(); revisar("Examinar el chip" in p and "Sin cable" in p, "abre el examen del chip"); arriba("Examinar el chip"); time.sleep(1.2); foto("500b-preguntando"); time.sleep(8); foto("500c-midiendo"); time.sleep(5); foto("500d-midiendo")
+    revisar(ver("¿Se queda o la repites?", 90), "termina y pregunta si se queda"); time.sleep(1.5); foto("501-resultado"); p = fresca(); revisar("14 de 16" in p, "contestan 14 de 16, como el adaptador simulado"); revisar(not exam(), "nada se guarda sin decirlo")
+    arriba("Borrarla y repetir"); time.sleep(3); revisar("Haciendo la prueba" in fresca(), "se puede borrar y repetir"); ver("¿Se queda o la repites?", 90); time.sleep(1); arriba("Guardar esta prueba"); time.sleep(2.5); foto("502-guardada"); g = exam(); di("  " + json.dumps(g, ensure_ascii=False)[:1800]); revisar(len(g) == 1 and g[0]["n"].endswith("sin cable") and "02:11:22:33" not in json.dumps(g), "se guarda con el aparato y cómo estaba conectado, sin la dirección completa")
+    revisar(any(x[0] == "Llega al módem" for x in g[0]["x"]) if g else False, "con lo que llega al módem"); revisar(any(x[0] == "Bajada" for x in g[0]["x"]) if g else False, "y la velocidad medida")
+    # la que sigue: con cable
+    arriba("Hacer otra prueba"); ver("¿Se queda o la repites?", 90); time.sleep(1); foto("503-con-cable"); arriba("Guardar esta prueba"); time.sleep(2.5); g = exam(); revisar(sorted(x["n"].split(", ")[-1] for x in g) == ["con cable", "sin cable"], "la segunda queda con cable")
+    yo = g[0]["n"].split(", ")[0] if g else ""; bajar(); foto("503b-lista"); bajar_a("Compararlas"); time.sleep(2); foto("504-comparar"); revisar("Comparar las pruebas" in fresca(), "las compara"); bajar(); foto("504b-comparar"); bajar(); foto("504c-comparar"); atras(); time.sleep(.6)
+    bajar_a("Mandar todas"); time.sleep(3); foto("505-mandar"); t = sh(f"run-as {APP} cat cache/investigacion.txt"); revisar("2 pruebas juntas" in t and "con cable" in t and "sin cable" in t and "1 de 2" in t, "y las junta en un solo archivo"); atras(); time.sleep(1)
+    # con el otro aparato
+    adb("forward", "tcp:47815", "tcp:47815"); directo("Mi otro aparato"); time.sleep(1.5); arriba("Mostrar mi código"); time.sleep(2.5); m = re.search(r'content-desc="Código ([a-z0-9 ]+)"', pantalla()); revisar(bool(m), "da el código para enlazar")
+    if m:
+        k = base64.b64decode(pareja.pide(pareja.llave(m.group(1).replace(" ", "")), {"q": "enlace", "n": "Tablet de prueba"}, 2)["l"]); time.sleep(1); mia = {**g[0], "id": g[0]["id"] + 5, "n": "Tablet de prueba, con cable", "x": [["Aparato", "Tablet de prueba"], ["Cable", "Con cable"], ["Bajada", "44.0 Mbps"], ["Señal", "-50 dBm"]]}
+        otra = {**mia, "id": mia["id"] + 1, "t": "velocidad", "n": "colada"}; r = pareja.pide(k, {"q": "examenes", "d": {"b": [], "v": [{"i": x["id"], "t": json.dumps(x)} for x in (mia, otra)]}}); time.sleep(.8); revisar(r["n"] == 1 and len(r["d"]["v"]) == 2 and any(x["n"] == mia["n"] for x in exam()) and not any('"colada"' in l for l in guardadas()), "las pruebas pasan de un aparato al otro, y solo las del chip")
+        directo("Examen del chip"); time.sleep(2.5); bajar(); foto("506-los-dos"); p = fresca(); revisar("Tablet de prueba, sin cable" in p and "Falta" in p, "y dice cuál falta"); bajar_a("Compararlas"); time.sleep(2); foto("506b-comparar"); atras(); time.sleep(.6); subir(); bajar(); arriba(f"Borrar {yo}, con cable"); time.sleep(1); foto("507-borrar"); arriba("Borrar"); time.sleep(2)
+        r = pareja.pide(k, {"q": "examenes", "d": {"b": [str(mia["id"])], "v": [{"i": x["id"], "t": json.dumps(x)} for x in g]}}); time.sleep(.8); q = [x["n"] for x in exam()]; di(f"  quedan {q}"); revisar(len(r["d"]["b"]) >= 1 and q == [f"{yo}, sin cable"], "lo que se borra en uno no regresa del otro")
+        inicio(); directo("Mi otro aparato"); time.sleep(1.5); bajar_a("Separarlos"); time.sleep(1); arriba("Separar"); time.sleep(1)
+    inicio(); revisar(ver("Conectado a Casa Lalo", 5), "y la conexión sigue igual"); r = sh("ping -c 5 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "sin perder paquetes"); viva()
+    if NUEVO:      # al final: un chip que contesta como el de Lalo no vuelve a dar la temperatura hasta reiniciarse
+        directo("Toda la información"); time.sleep(5); bajar(3); revisar("Temperatura" in fresca(), "si el chip da la temperatura, se ve"); atras(); open("/tmp/firmware_viejo", "w").close(); time.sleep(40); directo("Toda la información"); time.sleep(6); bajar(3); foto("508-sin-temperatura"); p = fresca(); revisar("Firmware" in p and "Temperatura" not in p, "si no la da, ni se nombra"); os.remove("/tmp/firmware_viejo"); atras(); directo("Lo que hizo la app"); time.sleep(1); revisar("Cuidar del calor" not in fresca(), "ni se ofrece cuidar del calor"); atras(); inicio()
 def nuevas12():
     """Ideas 94 a 105 y las grabaciones. Con el adaptador en Casa Lalo"""
     import zipfile, io
@@ -424,7 +446,7 @@ def sin_adaptador():
     herramienta("Bloqueo de anuncios"); tocar("También sin el adaptador"); r = ""; fin = time.time() + 20
     while time.time() < fin and "0.0.0.0" not in r and "127.0.0.1" not in r: time.sleep(2); r = sh("ping -c 1 -W 1 www.googletagmanager.com")
     revisar("0.0.0.0" in r or "127.0.0.1" in r, "sin el adaptador también bloquea anuncios"); sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS"); sh("am start -a android.intent.action.VIEW -d http://example.com/?sin com.android.chrome"); bien = ver("Example Domain", 30); foto("107b-chrome"); revisar(bien, "y las páginas abren normal"); sh(f"am start -n {APP}/.Principal"); time.sleep(1); foto("107-sin-adaptador"); di(sh("dumpsys activity services " + APP + " | grep -i 'foregroundServiceType\\|isForeground'").strip()[:300]); tocar("También sin el adaptador"); time.sleep(2); r = sh("ip addr"); revisar("10.111.222.1" not in r, "y se apaga al quitarlo"); atras()
-def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT); time.sleep(1); return p
+def simular(): p = subprocess.Popen([sys.executable, "pruebas/chip_simulado.py", "tcp:9999", "app/src/main/assets/fw", f"{C}/vendor/lmac_msg.h", "u02", *v], stdout=open("capturas/simulador.txt", "a"), stderr=subprocess.STDOUT, env={**os.environ, "VARIA": "1"}); time.sleep(1); return p
 
 sh("logcat -c"); sh(f"am start -W -n {APP}/.Principal")
 telMode = ver("Revisar mi conexión", 10)

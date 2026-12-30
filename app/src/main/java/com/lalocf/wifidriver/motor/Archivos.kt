@@ -70,7 +70,20 @@ object Archivos {
     fun leer(id: Long): Pair<Archivo, Curva?>? = cola.submit<Pair<Archivo, Curva?>?> { runCatching { f(id).readLines().let { l -> Archivo.de(JSONObject(l[0])) to l.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Curva.de(JSONObject(it)) } } }.getOrNull() }.get()
     fun peso(): Long = carpeta.listFiles().orEmpty().sumOf { it.length() }
     fun renombrar(id: Long, n: String) = cola.execute { runCatching { val l = f(id).readLines(); escribir(Archivo.de(JSONObject(l[0])).con(n.trim().take(60)), l.getOrNull(1)?.takeIf { it.isNotEmpty() }); avisa() } }
-    fun borrar(v: Collection<Long>) = cola.execute { v.forEach { f(it).delete() }; avisa() }
+    fun borrar(v: Collection<Long>) = cola.execute { val chip = v.filter { cabeza(it)?.tipo == CHIP }; if (chip.isNotEmpty()) borradas = (borradas + chip.map { "$it" }).sortedDescending().take(300).toSet(); v.forEach { f(it).delete() }; avisa() }
+    /** Los exámenes que se borraron: para que el otro aparato también los quite y no regresen al sincronizar. */
+    private var borradas get() = Mem.lista("examenBorrados"); set(v) = Mem.pon("examenBorrados", v)
+    fun deTipo(t: String): List<Archivo> = todos().filter { it.tipo == t }
+
+    // ---- exámenes del chip, iguales en los dos aparatos: fuera del hilo principal ----
+    fun llevaExamenes(): JSONObject = cola.submit<JSONObject> { JSONObject().put("b", JSONArray(borradas.toList())).put("v", JSONArray().apply { ids().filter { cabeza(it)?.tipo == CHIP }.take(60).forEach { put(JSONObject().put("i", it).put("t", f(it).readText())) } }) }.get()
+    /** Cuántos llegaron nuevos. */
+    fun traeExamenes(o: JSONObject): Int = cola.submit<Int> {
+        val b = o.optJSONArray("b") ?: JSONArray(); val fuera = (0 until minOf(b.length(), 300)).mapNotNull { b.optString(it).toLongOrNull() }.toSet(); var cambio = false
+        fuera.forEach { if (cabeza(it)?.tipo == CHIP) { f(it).delete(); cambio = true } }; if (fuera.any { "$it" !in borradas }) borradas = (borradas + fuera.map { "$it" }).sortedDescending().take(300).toSet()
+        val v = o.optJSONArray("v") ?: JSONArray(); var n = 0
+        for (i in 0 until minOf(v.length(), 60)) runCatching { val x = v.getJSONObject(i); val id = x.getLong("i"); val t = x.getString("t"); val a = Archivo.de(JSONObject(t.substringBefore('\n'))); if (id > 0 && a.id == id && a.tipo == CHIP && t.length < 200_000 && "$id" !in borradas && !f(id).exists()) { f(id).writeText(t); n++ } }
+        if (n > 0 || cambio) avisa(); n }.get()
 
     // ---- para llevar ----
     private val MX = Locale("es", "MX")
@@ -94,7 +107,7 @@ object Archivos {
     // ---- copia de seguridad ----
     /** Para la copia completa. Primero las más nuevas, hasta 14 MB. */
     fun lleva(): JSONArray = cola.submit<JSONArray> { var queda = 14_000_000L; JSONArray().apply { ids().forEach { id -> val x = f(id); if (x.length() <= queda) { queda -= x.length(); put(JSONObject().put("i", id).put("t", x.readText())) } } } }.get()
-    fun trae(a: JSONArray): Int = cola.submit<Int> { var n = 0; for (i in 0 until minOf(a.length(), TOPE)) runCatching { val o = a.getJSONObject(i); val id = o.getLong("i"); val t = o.getString("t"); Archivo.de(JSONObject(t.substringBefore('\n'))); if (id > 0 && !f(id).exists()) { f(id).writeText(t); n++ } }; avisa(); n }.get()
+    fun trae(a: JSONArray): Int = cola.submit<Int> { var n = 0; for (i in 0 until minOf(a.length(), TOPE)) runCatching { val o = a.getJSONObject(i); val id = o.getLong("i"); val t = o.getString("t"); Archivo.de(JSONObject(t.substringBefore('\n'))); if (id > 0 && !f(id).exists()) { f(id).writeText(t); n++; if ("$id" in borradas) borradas = borradas - "$id" } }; avisa(); n }.get()
 
     /** Una copia en Descargas/WiFi Driver, que se queda aunque se quite la app. Siempre es el mismo archivo. */
     var copiaSola get() = Mem.b("archivosCopia", true); set(v) = Mem.pon("archivosCopia", v)
