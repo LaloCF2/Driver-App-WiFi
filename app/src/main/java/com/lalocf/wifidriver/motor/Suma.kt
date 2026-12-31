@@ -118,7 +118,7 @@ object Suma {
     private fun revisar() {
         val si = camino == TELEFONO && red != null && validada && malas < 2; if (si == directo) return
         directo = si; Motor.anotar(if (si) "camino: las apps van directo por el teléfono" else "camino: el adaptador cubre al teléfono"); DriverService.actual?.rehacerTunel()
-        if (camino == TELEFONO && paso == null) { val n = if (conDatos) "Tus datos" else "Tu Wi-Fi"; if (si) DriverService.actual?.avisar("Regresó ${n.lowercase()}", "Tus apps ya van otra vez por ahí.") else DriverService.actual?.avisar("$n se quedó sin internet", "El adaptador lo está cubriendo.") }
+        if (camino == TELEFONO && paso == null) { val n = if (conDatos) "Tus datos" else "Tu Wi-Fi"; if (si) DriverService.actual?.avisar("Regresó ${n.replaceFirstChar(Char::lowercase)}", "Tus apps ya van otra vez por ahí.") else DriverService.actual?.avisar("$n se quedó sin internet", "El adaptador lo está cubriendo.") }
         pesar(); Motor.avisar()
     }
     /** Android tarda en notar que un Wi-Fi conectado ya no tiene internet, así que se le pregunta aparte. */

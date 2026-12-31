@@ -434,7 +434,7 @@ class Principal : Activity(), Anfitrion {
             Fase.CONECTANDO -> "Conectando a ${e.red}" to "Buscando al router"
             Fase.VERIFICANDO -> "Conectando a ${e.red}" to "Comprobando la contraseña"
             Fase.PIDIENDO_IP -> "Conectando a ${e.red}" to "Pidiendo una dirección"
-            Fase.EN_LINEA -> "Conectado a ${e.red}" to if (Caja.volando) "¡Va volando! Hasta ${Caja.topeVuelo.toInt()} Mbps, no le muevas" else if (Suma.directo) "En espera: tus apps van por ${if (Suma.conDatos) "tus datos" else "el Wi-Fi del teléfono"}" else if (Relevo.encendido) "Usando ${if (RedTelefono.conDatos) "tus datos móviles" else "el Wi-Fi del teléfono"}" + (if (Relevo.aMano) "" else " mientras regresa tu módem") else (e.internet ?: "Abriendo el paso a las demás apps")
+            Fase.EN_LINEA -> "Conectado a ${e.red}" to if (Suma.directo) "En espera: tus apps van por ${if (Suma.conDatos) "tus datos" else "el Wi-Fi del teléfono"}" else if (Caja.volando) "¡Va volando! Hasta ${Caja.topeVuelo.toInt()} Mbps, no le muevas" else if (Relevo.encendido) "Usando ${if (RedTelefono.conDatos) "tus datos móviles" else "el Wi-Fi del teléfono"}" + (if (Relevo.aMano) "" else " mientras regresa tu módem") else (e.internet ?: "Abriendo el paso a las demás apps")
             Fase.PERDIDO -> "Se cortó la conexión" to "Volviendo a conectar a ${e.red}"
             Fase.LISTO -> when (e.codigo) {
                 5 -> if (e.detalle == "banda") "${e.red} no está en esa banda" to "En Ajustes escogiste ${Ajustes.banda.let { if (it == 2) "2.4" else "5" }} GHz. Ponla en Automática." else "No encontré ${e.red}" to "Acércate al router y vuelve a buscar."
