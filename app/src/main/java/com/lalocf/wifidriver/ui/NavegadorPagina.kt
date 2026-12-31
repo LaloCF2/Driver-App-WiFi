@@ -67,7 +67,7 @@ class CargaView(c: Context) : View(c) {
     }
 }
 
-private fun iconoTipo(tipo: String, nombre: String): Int { val e = nombre.substringAfterLast('.', "").lowercase(); return when { tipo.startsWith("image/") || e in setOf("jpg", "jpeg", "png", "gif", "webp") -> R.drawable.ic_camara; tipo.startsWith("video/") || tipo.startsWith("audio/") || e in setOf("mp4", "mkv", "webm", "mp3", "m4a", "ogg") -> R.drawable.ic_sigue; e == "apk" || e == "xapk" -> R.drawable.ic_apps; else -> R.drawable.ic_bajar } }
+private fun iconoTipo(tipo: String, nombre: String): Int { val e = nombre.substringAfterLast('.', "").lowercase(); return when { tipo.startsWith("image/") || e in setOf("jpg", "jpeg", "png", "gif", "webp") -> R.drawable.ic_camara; tipo.startsWith("video/") || tipo.startsWith("audio/") || e in setOf("mp4", "mkv", "webm", "mp3", "m4a", "ogg") -> R.drawable.ic_video; e == "apk" || e == "xapk" -> R.drawable.ic_apps; else -> R.drawable.ic_bajar } }
 
 /** Un navegador chico: se busca, se entra y lo que se baja lo descarga la app en partes. */
 @SuppressLint("ViewConstructor", "SetJavaScriptEnabled", "SetTextI18n")
@@ -86,7 +86,7 @@ class NavegadorPagina(c: Context, private val casa: Anfitrion, inicial: String? 
         cabeza.addView(c.fila { background = placa(Color.PIEZA, dp(23).toFloat(), Color.LINEA, dp(1)); addView(candado, medidas(dp(18), dp(18), izq = dp(16))); dir.apply { background = null; setPadding(dp(10), 0, dp(14), 0); textSize = 15f; imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI; setSelectAllOnFocus(true) }; addView(dir, medidas(0, dp(46), 1f)) }, medidas(0, dp(46), 1f))
         cabeza.addView(recarga.apply { setPadding(dp(12), dp(12), dp(12), dp(12)); contentDescription = "Volver a cargar"; tocable(0, 24) { if (cargando) web?.stopLoading() else if (!enPortada) { quitaFallo(); web?.reload() } } }, medidas(dp(46), dp(46)))
         addView(carga, medidas(TODO, dp(3)))
-        portada.setPadding(dp(20), dp(26), dp(20), dp(24)); tapa.isFillViewport = true; tapa.addView(Centrado(c, portada)); capa.addView(AuroraView(c), FrameLayout.LayoutParams(TODO, TODO)); capa.addView(tapa, FrameLayout.LayoutParams(TODO, TODO)); marco.addView(capa, FrameLayout.LayoutParams(TODO, TODO))
+        portada.setPadding(dp(20), dp(26), dp(20), dp(24)); tapa.isFillViewport = true; tapa.addView(Centrado(c, portada)); capa.setBackgroundColor(Color.FONDO); capa.isClickable = true; capa.addView(AuroraView(c), FrameLayout.LayoutParams(TODO, TODO)); capa.addView(tapa, FrameLayout.LayoutParams(TODO, TODO)); marco.addView(capa, FrameLayout.LayoutParams(TODO, TODO))
         pistas.apply { background = placa(Color.PIEZA, dp(18).toFloat(), Color.LINEA, dp(1)); setPadding(0, dp(6), 0, dp(6)); elevation = dp(8).toFloat(); visibility = GONE; clipToOutline = true }; marco.addView(pistas, FrameLayout.LayoutParams(TODO, JUSTO).apply { setMargins(dp(12), dp(4), dp(12), 0) }); addView(marco, medidas(TODO, 0, 1f))
         tira.addView(tiraTexto, medidas(0, JUSTO, 1f, der = dp(8))); tira.addView(c.enlace("Ver") { casa.abrir(DescargasPagina(c, casa)) }); tira.isClickable = true; tira.setOnClickListener { casa.abrir(DescargasPagina(c, casa)) }; addView(tira, medidas(TODO, dp(48), arriba = dp(6), izq = dp(12), der = dp(12)))
         fun boton(res: Int, dice: String, f: () -> Unit) = c.icono(res, Color.TEXTO).apply { setPadding(dp(14), dp(13), dp(14), dp(13)); scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE; contentDescription = dice; tocable(0, 24) { f() } }
@@ -144,7 +144,7 @@ class NavegadorPagina(c: Context, private val casa: Anfitrion, inicial: String? 
         if (enPortada) { dir.setText(""); candado.setImageResource(R.drawable.ic_lupa); candado.imageTintList = android.content.res.ColorStateList.valueOf(Color.SUAVE) }
         else { dir.setText(Navega.casa(aqui)); val s = aqui.startsWith("https"); candado.setImageResource(if (s) R.drawable.ic_candado else R.drawable.ic_info); candado.imageTintList = android.content.res.ColorStateList.valueOf(if (s) Color.VERDE else Color.AMBAR) }
     }
-    private fun flechas() { bAtras.alpha = if (enPortada) .35f else 1f; bAdelante.alpha = if (enPortada && aqui.isNotEmpty() || web?.canGoForward() == true) 1f else .35f }
+    private fun flechas() { recarga.alpha = if (enPortada) .35f else 1f; bAtras.alpha = if (enPortada) .35f else 1f; bAdelante.alpha = if (enPortada && aqui.isNotEmpty() || web?.canGoForward() == true) 1f else .35f }
     private fun verPortada(si: Boolean) {
         baja(); if (si) armaPortada(); enPortada = si; capa.animate().cancel(); if (si) { capa.visibility = VISIBLE; capa.alpha = 0f; capa.animate().alpha(1f).setDuration(220).start(); web?.onPause() } else { web?.onResume(); capa.animate().alpha(0f).setDuration(180).withEndAction { capa.visibility = GONE }.start() }
         titula(); flechas()
@@ -244,7 +244,7 @@ class HistorialNavegador(c: Context, casa: Anfitrion, private val ir: (String) -
 class AjustesNavegador(c: Context, casa: Anfitrion, private val cambia: () -> Unit) : Pagina(c, "Ajustes del navegador", casa::cerrar) {
     init {
         tarjeta(6) { addView(c.eleccion("Buscador", "Con cuál se busca al escribir arriba.", Navega.BUSCADORES.map { it.first }, Navega.buscador) { Navega.buscador = it }) }
-        seccion("Al bajar"); tarjeta { addView(c.interruptor("Preguntar antes de bajar", "Enseña el nombre, cuánto pesa y en cuántas partes va.", Navega.pregunta) { Navega.pregunta = it }); addView(c.eleccion("En cuántas partes", "«Sola» lo decide por lo que pesa.", listOf("Sola", "2", "4", "8", "16"), listOf(0, 2, 4, 8, 16).indexOf(Descargas.conexiones).coerceAtLeast(0)) { Descargas.conexiones = listOf(0, 2, 4, 8, 16)[it] }) }
+        seccion("Al bajar"); tarjeta { addView(c.interruptor("Preguntar antes de bajar", "Enseña el nombre, cuánto pesa y en cuántas partes va.", Navega.pregunta) { Navega.pregunta = it }); addView(c.eleccion("En cuántas partes", "«Auto» lo decide por lo que pesa.", listOf("Auto", "2", "4", "8", "16"), listOf(0, 2, 4, 8, 16).indexOf(Descargas.conexiones).coerceAtLeast(0)) { Descargas.conexiones = listOf(0, 2, 4, 8, 16)[it] }) }
         seccion("Las páginas"); tarjeta { if (Build.VERSION.SDK_INT >= 33) addView(c.interruptor("Páginas oscuras", "Oscurece las que no traen su propio modo oscuro.", Navega.oscuro) { Navega.oscuro = it; cambia() }); addView(c.interruptor("Navegar sin rastro", "No guarda por dónde andas, y al salir borra sesiones y cookies.", Navega.sinRastro) { Navega.sinRastro = it }) }
         cuerpo.addView(c.boton("Borrar historial, sesiones y cookies") { NavegadorPagina.borrarRastro(); Toast.makeText(c, "Listo, quedó limpio", Toast.LENGTH_SHORT).show() }, medidas(TODO, dp(52), arriba = dp(18)))
         parrafo("Usa el motor web de tu Android, por eso pesa casi nada. El bloqueo de anuncios de la app también cuida estas páginas. Google no deja iniciar sesión dentro de navegadores así: si una página te pide tu cuenta de Google, ábrela en Chrome.", 16).textSize = 14f

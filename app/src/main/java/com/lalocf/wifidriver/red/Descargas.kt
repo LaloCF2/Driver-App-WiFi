@@ -133,7 +133,7 @@ object Descargas {
     /** Pregunta qué es el archivo y lo deja listo para empezar. */
     private fun preparar(d: Descarga) {
         val c = abrir(d, 0, 1, ""); try {
-            val r = c.responseCode; if (r !in 200..299) throw Fatal(when (r) { 401, 403 -> "el sitio no dejó bajarlo ($r)"; 404, 410 -> "el archivo ya no está ahí"; else -> "el sitio contestó $r" })
+            val r = c.responseCode; if (r !in 200..299) throw Fatal(when (r) { 401, 403 -> { d.esPagina = true; "el sitio no dejó bajarlo ($r). Entra con el navegador y baja desde ahí" }; 404, 410 -> "el archivo ya no está ahí"; else -> "el sitio contestó $r" })
             val tipo = c.contentType?.substringBefore(';')?.trim() ?: "application/octet-stream"
             if (tipo == "text/html" && c.getHeaderField("Content-Disposition")?.contains("attachment", true) != true) { d.esPagina = true; throw Fatal("ese enlace es una página, no un archivo. Ábrela en el navegador y baja desde ahí") }
             d.tipo = tipo; d.nombre = nombreDe(c); val rango = r == 206; d.total = if (rango) c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1 else c.contentLengthLong
