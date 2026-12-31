@@ -87,6 +87,7 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
         seccion("Quién lo usa"); tarjeta {
             addView(c.eleccion("Al usar los dos", "Cada conexión nueva se va por el lado que tenga lugar.", listOf("Todas mis apps", "Las que escoja"), if (Suma.todas) 0 else 1) { Suma.todas = it == 0; if (it == 1 && Suma.apps.isEmpty()) sugerir(); puestas = ""; latido() }); addView(apps)
             addView(c.interruptor("Empujar al lado libre", "Si una app amontona sus descargas en el adaptador, le cierro una para que la abra por el Wi-Fi. Casi todas siguen solas; si alguna falla, apágalo.", Suma.empuja) { Suma.empuja = it })
+            addView(c.opcion(R.drawable.ic_bajar, "Bajar un archivo por los dos", "Pega su enlace y se baja en pedazos, unos por cada lado") { casa.abrir(DescargasPagina(c, casa)) })
         }
         seccion("El segundo internet"); tarjeta { addView(c.eleccion("De dónde sale", "Con datos móviles se gasta tu plan.", listOf("Wi-Fi del teléfono", "Datos móviles"), if (Suma.conDatos) 1 else 0) { Suma.conDatos = it == 1; ultima = null; r.vaciar(); latido() }) }
         parrafo("Una conexión no se puede partir: va entera por un lado. Por eso suma lo que abre varias, y un archivo que baja con una sola va a la velocidad de un lado. Para sumar con un archivo grande, comparte su enlace a WiFi Driver: aquí se baja en pedazos por los dos.", 18).textSize = 14f

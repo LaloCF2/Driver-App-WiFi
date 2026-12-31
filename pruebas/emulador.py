@@ -114,7 +114,7 @@ def nuevas14():
     s = lambda t, n=1.5: (directo(t), time.sleep(n)); inicio()
     s("Tu tope de verdad"); foto("600-tope"); arriba("Medir 30 segundos"); time.sleep(9); foto("600b-midiendo"); time.sleep(12); foto("600c-midiendo"); revisar(ver("En descargas", 60), "mide el tope de verdad"); time.sleep(1); foto("601-tope"); bajar(); foto("601b-tope"); atras(); g = [l for l in guardadas() if '"n":"Tope en' in l]; di("  " + (g[0][:500] if g else "nada")); revisar(bool(g) and "Lo más alto" in g[0], "y lo guarda con su promedio y lo más alto")
     s("Sumar dos internet"); foto("610-suma"); arriba("¿Me conviene sumar?"); time.sleep(12); foto("610b-midiendo"); time.sleep(26); foto("610c-midiendo"); revisar(ver("Gastó ", 60), "compara uno, otro y los dos juntos"); time.sleep(1.5); foto("611-resultado"); p = fresca(); revisar("Los dos juntos" in p and "Wi-Fi del teléfono" in p, "con una barra por camino"); bajar(); foto("611b-suma"); g = [l for l in guardadas() if "¿Conviene sumar?" in l]; di("  " + (g[0][:700] if g else "nada")); revisar(bool(g), "y queda guardado")
-    subir(); arriba("Los dos"); revisar(ver("Sumando", 20), "se quedan los dos"); time.sleep(1); foto("612-los-dos"); arriba("Wi-Fi"); time.sleep(2); foto("612b-solo-wifi"); revisar(ver("El adaptador espera", 25), "y se puede escoger solo uno"); arriba("Adaptador"); time.sleep(1); inicio(); revisar(ver("Conectado a Casa Lalo", 6), "la conexión sigue igual"); viva()
+    camino(1); revisar(ver("Sumando", 20), "se quedan los dos"); time.sleep(1); foto("612-los-dos"); camino(2); time.sleep(2); foto("612b-solo-wifi"); revisar(ver("El adaptador espera", 25), "y se puede escoger solo uno"); camino(0); time.sleep(1); inicio(); revisar(ver("Conectado a Casa Lalo", 6), "la conexión sigue igual"); viva()
     # el mejor lugar: la página se mueve siempre, así que se toca por lugar
     s("El mejor lugar", 6); foto("620-lugar"); p = ""
     for _ in range(6): p = p if "Guardar este lugar" in p else fresca()
@@ -126,6 +126,19 @@ def nuevas14():
     # salud
     s("Salud del adaptador", 2); foto("640-salud"); p = fresca(); revisar("Veces que se trabó" in p or "Todavía no sé" in p, "dice cómo está el adaptador"); atras(); s("Tablero", 2); foto("641-tablero"); atras(); inicio(); viva()
 
+def baja_a(t, veces=8):
+    for _ in range(veces):
+        p = fresca()
+        if t in p: return p
+        bajar()
+    return fresca()
+def camino(k):
+    """Escoge el camino por lugar: con las velocidades moviéndose, a veces la pantalla no se puede leer. Reintenta hasta que quede"""
+    quiero = [("false", None), ("true", "false"), ("true", "true")][k]
+    for _ in range(4):
+        subir(); sh(f"input tap {(220, 540, 857)[k]} 1137"); time.sleep(1.5)
+        if (ajuste("suma") or "false") == quiero[0] and (k == 0 or (ajuste("sumaSolo") or "false") == quiero[1]): return True
+    di(f"  no se pudo escoger el camino {k}: {ajuste('suma')} {ajuste('sumaSolo')}"); return False
 def nuevas15():
     """Lo de la 1.0.0-4: los tres caminos de verdad, el respaldo y compartir el resultado. Con el adaptador en Casa Lalo"""
     s = lambda t, n=1.5: (directo(t), time.sleep(n)); por = lambda: (re.search(r"dev (\w+)", sh("ip route get 8.8.8.8")) or [0, "?"])[1]; inicio()
@@ -137,12 +150,12 @@ def nuevas15():
         return False
     vpn = lambda: (re.search(r"NetworkAgentInfo\{[^\n]*VPN[^\n]*?Transports: ([A-Z|]+)", sh("dumpsys connectivity")) or [0, "?"])[1]
     sh("svc wifi enable"); s("Sumar dos internet"); foto("700-sumar"); di(f"  antes: sale por {por()}, abajo {vpn()}"); revisar(por().startswith("tun"), "de fábrica todo va por el adaptador")
-    arriba("Los dos"); time.sleep(1.2); foto("701-cambiando"); revisar(ver("Sumando", 25), "cambia a los dos sin salir de la app"); time.sleep(2); foto("702-los-dos"); di(f"  los dos: sale por {por()}, abajo {vpn()}"); revisar("WIFI" in vpn(), "y Android ve el Wi-Fi junto a la llave"); bajar(); foto("703-aparatos"); revisar("192.168.50" in pantalla(), "enseña la dirección de cada aparato"); subir()
-    arriba("Wi-Fi"); revisar(hasta(lambda: por() == "wlan0"), "en Wi-Fi las apps van directo, sin pasar por el adaptador"); time.sleep(3); foto("704-wifi"); revisar(ver("El adaptador espera", 10), "y el adaptador se queda de respaldo"); inicio(); time.sleep(1); foto("705-inicio"); revisar("En espera" in pantalla(), "el inicio lo dice")
+    camino(1); time.sleep(.2); foto("701-cambiando"); revisar(ver("Sumando", 25), "cambia a los dos sin salir de la app"); time.sleep(2); foto("702-los-dos"); di(f"  los dos: sale por {por()}, abajo {vpn()}"); revisar("WIFI" in vpn(), "y Android ve el Wi-Fi junto a la llave"); bajar(); foto("703-aparatos"); revisar("192.168.50" in pantalla(), "enseña la dirección de cada aparato"); subir()
+    camino(2); revisar(hasta(lambda: por() == "wlan0"), "en Wi-Fi las apps van directo, sin pasar por el adaptador"); time.sleep(3); foto("704-wifi"); revisar(ver("El adaptador espera", 10), "y el adaptador se queda de respaldo"); inicio(); time.sleep(1); foto("705-inicio"); revisar("En espera" in pantalla(), "el inicio lo dice")
     revisar(chrome("http://example.com/?w"), "y las páginas abren"); sh(f"am start -n {APP}/.Principal"); time.sleep(1)
     # el Wi-Fi sigue conectado pero se queda sin internet
     di("  " + sh("su 0 iptables -I OUTPUT -o wlan0 -p tcp --dport 443 -j REJECT").strip()); revisar(hasta(lambda: por().startswith("tun"), 90), "si el Wi-Fi se queda sin internet, lo cubre el adaptador"); s("Sumar dos internet"); foto("706-cubre"); sh("su 0 iptables -D OUTPUT -o wlan0 -p tcp --dport 443 -j REJECT"); revisar(hasta(lambda: por() == "wlan0", 90), "y al regresar, vuelve al Wi-Fi")
-    sh("svc data disable; svc wifi disable"); revisar(hasta(lambda: por().startswith("tun"), 30), "si el Wi-Fi se apaga, también"); time.sleep(2); foto("707-sin-wifi"); sh("svc wifi enable; svc data enable"); revisar(hasta(lambda: por() == "wlan0", 90), "y regresa solo"); arriba("Adaptador"); revisar(hasta(lambda: por().startswith("tun"), 20), "y de vuelta al adaptador"); ver("Todo va por el adaptador", 15); foto("708-adaptador")
+    sh("svc data disable; svc wifi disable"); revisar(hasta(lambda: por().startswith("tun"), 30), "si el Wi-Fi se apaga, también"); time.sleep(2); foto("707-sin-wifi"); sh("svc wifi enable; svc data enable"); revisar(hasta(lambda: por() == "wlan0", 90), "y regresa solo"); camino(0); revisar(hasta(lambda: por().startswith("tun"), 20), "y de vuelta al adaptador"); ver("Todo va por el adaptador", 15); foto("708-adaptador")
     s("Tu tope de verdad"); arriba("Los dos"); arriba("Medir 30 segundos" if "Medir 30 segundos" in pantalla() else "Medir otra vez"); time.sleep(36); revisar(ver("Puso el adaptador", 40), "el tope de los dos dice cuánto puso cada uno"); foto("710-tope"); bajar(); foto("710b-tope"); revisar(ver("Compartir este resultado", 5), "y se puede compartir"); g = [l for l in guardadas() if '"n":"Tope en' in l]; di("  " + (g[0][:900] if g else "nada")); inicio(); revisar(ver("Conectado a Casa Lalo", 6), "la conexión no se cayó"); viva()
 
 class Archivo(http.server.BaseHTTPRequestHandler):
@@ -309,7 +322,7 @@ def nuevas13():
         inicio(); directo("Mi otro aparato"); time.sleep(1.5); bajar(4); tocar("Separarlos"); time.sleep(1); arriba("Separar"); time.sleep(1)
     inicio(); revisar(ver("Conectado a Casa Lalo", 5), "y la conexión sigue igual"); r = sh("ping -c 5 -i 0.3 192.168.50.1"); revisar(" 0% packet loss" in r, "sin perder paquetes"); viva()
     if NUEVO:      # al final: un chip que contesta como el de Lalo no vuelve a dar la temperatura hasta reiniciarse
-        directo("Toda la información"); time.sleep(5); bajar(3); revisar("Temperatura" in fresca(), "si el chip da la temperatura, se ve"); atras(); open("/tmp/firmware_viejo", "w").close(); time.sleep(40); directo("Toda la información"); time.sleep(6); bajar(3); foto("508-sin-temperatura"); p = fresca(); revisar("Firmware" in p and "Temperatura" not in p, "si no la da, ni se nombra"); os.remove("/tmp/firmware_viejo"); atras(); directo("Lo que hizo la app"); time.sleep(1); revisar("Cuidar del calor" not in fresca(), "ni se ofrece cuidar del calor"); atras(); inicio()
+        directo("Toda la información"); time.sleep(5); revisar("Temperatura" in baja_a("Temperatura"), "si el chip da la temperatura, se ve"); atras(); open("/tmp/firmware_viejo", "w").close(); time.sleep(40); directo("Toda la información"); time.sleep(6); p = baja_a('text="Firmware"'); foto("508-sin-temperatura"); revisar("Firmware" in p and "Temperatura" not in p, "si no la da, ni se nombra"); os.remove("/tmp/firmware_viejo"); atras(); directo("Lo que hizo la app"); time.sleep(1); revisar("Cuidar del calor" not in fresca(), "ni se ofrece cuidar del calor"); atras(); inicio()
 def nuevas12():
     """Ideas 94 a 105 y las grabaciones. Con el adaptador en Casa Lalo"""
     import zipfile, io
