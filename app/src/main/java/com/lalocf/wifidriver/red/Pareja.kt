@@ -42,6 +42,11 @@ class Tubo(private val s: Socket, private val llave: ByteArray, private val serv
     fun manda(j: JSONObject) { val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(llave, "AES")); updateAAD(atado(true)) }; val x = ByteArrayOutputStream().also { b -> DeflaterOutputStream(b, Deflater(6)).use { it.write(j.toString().toByteArray()) } }.toByteArray(); val b = c.iv + c.doFinal(x); o.writeInt(b.size); o.write(b); o.flush() }
     fun recibe(): JSONObject { val k = e.readInt(); if (k !in 28..TOPE) throw java.io.IOException("tamaño"); val b = ByteArray(k).also { e.readFully(it) }; val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(llave, "AES"), GCMParameterSpec(128, b, 0, 12)); updateAAD(atado(false)) }
         val x = InflaterInputStream(c.doFinal(b, 12, k - 12).inputStream()).use { i -> val r = ByteArrayOutputStream(); val q = ByteArray(16384); while (true) { val m = i.read(q); if (m < 0) break; r.write(q, 0, m); if (r.size() > TOPE * 4) throw java.io.IOException("muy grande") }; r.toByteArray() }; return JSONObject(String(x)) }
+    /** Un pedazo de archivo, cifrado y con su número para que no se pueda repetir ni cambiar de lugar. Vacío: se acabó. */
+    private var va = 0L; private var viene = 0L
+    private fun numero(n: Long) = java.nio.ByteBuffer.allocate(9).put(7).putLong(n).array()
+    fun mandaBytes(b: ByteArray, n: Int) { val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(llave, "AES")); updateAAD(atado(true)); updateAAD(numero(va++)) }; val x = c.doFinal(b, 0, n); o.writeInt(c.iv.size + x.size); o.write(c.iv); o.write(x); if (n == 0) o.flush() }
+    fun recibeBytes(): ByteArray { val k = e.readInt(); if (k !in 28..TOPE) throw java.io.IOException("tamaño"); val b = ByteArray(k).also { e.readFully(it) }; val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(llave, "AES"), GCMParameterSpec(128, b, 0, 12)); updateAAD(atado(false)); updateAAD(numero(viene++)) }; return c.doFinal(b, 12, k - 12) }
     override fun close() { runCatching { s.close() } }
     companion object { const val TOPE = 6_000_000; val AZAR = SecureRandom() }
 }
@@ -87,7 +92,7 @@ object Pareja {
     private fun contesta(s: Socket) { runCatching { s.use { x -> x.soTimeout = 8000; val quien = x.inetAddress.hostAddress ?: ""; val tipo = x.getInputStream().read(); val k = when (tipo) { 1 -> llave(); 2 -> if (codigo != null && System.currentTimeMillis() < vence && fallos < 20) llaveCodigo else null; else -> null } ?: return
         Tubo(x, k, true).use { t -> t.presenta(); val q = try { t.recibe() } catch (e: javax.crypto.AEADBadTagException) { if (tipo == 2) fallos++; throw e }
             if (tipo == 2) { if (q.optString("q") == "hola") { t.manda(JSONObject().put("n", yo())); return }; if (q.optString("q") != "enlace") return; val l = Base64.encodeToString(ByteArray(32).also { Tubo.AZAR.nextBytes(it) }, Base64.NO_WRAP); Guardado(app).secreto("pareja", l); t.manda(JSONObject().put("l", l).put("n", yo())); guarda(l, q.getString("n"), quien); return }
-            if (ip != quien) { ip = quien; Mem.pon("parejaIp", quien) }; t.manda(atiende(q)) } } } }
+            if (ip != quien) { ip = quien; Mem.pon("parejaIp", quien) }; if (q.optString("q") == "archivo") { t.manda(JSONObject().put("ok", true)); Descargas.mandar(q.getLong("id"), q.optLong("desde")) { b, n -> t.mandaBytes(b, n) }; t.mandaBytes(ByteArray(0), 0) } else t.manda(atiende(q)) } } }.onFailure { if (it !is java.io.EOFException && it !is java.net.SocketException) Motor.anotar("pareja: $it") } }
 
     // ---- preguntar ----
     private fun abre(d: String, ms: Int = 700) = runCatching { Socket().use { it.connect(InetSocketAddress(d, PUERTO), ms) }; true }.getOrDefault(false)
@@ -111,6 +116,10 @@ object Pareja {
         val k = llave() ?: return null; val d = encuentra(listOf(ip)) { runCatching { pide(it, k, JSONObject().put("q", "hola"), 1500, 1); true }.getOrDefault(false) } ?: return null; ip = d; Mem.pon("parejaIp", d); return runCatching { pide(d, q, ms) }.getOrNull()
     }
     fun buscarYa() { buscado = 0 }
+    /** Si el otro ya bajó ese mismo archivo, con qué número lo tiene. No espera: si no contesta pronto, se baja de internet. */
+    fun tiene(d: Descarga): Long? { if (ip.isEmpty()) ip = Mem.s("parejaIp") ?: ""; if (ip.isEmpty()) return null; return pide(ip, JSONObject().put("q", "tienes").put("u", d.url).put("n", d.nombre).put("t", d.total).put("k", d.marca), 2500).takeIf { it.optBoolean("si") }?.getLong("id") }
+    /** [f] recibe cada pedazo y dice si sigue. */
+    fun traeArchivo(id: Long, desde: Long, f: (ByteArray, Int) -> Boolean) = Socket().use { s -> s.connect(InetSocketAddress(ip, PUERTO), 2500); s.soTimeout = 10_000; s.getOutputStream().write(1); Tubo(s, llave() ?: throw java.io.IOException("sin enlazar"), false).use { t -> t.espera(); t.manda(JSONObject().put("q", "archivo").put("id", id).put("desde", desde)); if (!t.recibe().optBoolean("ok")) throw java.io.IOException("no lo dio"); while (true) { val b = t.recibeBytes(); if (b.isEmpty() || !f(b, b.size)) break } } }
 
     // ---- lo que contesta este aparato ----
     fun estado(): JSONObject { val e = Motor.estado; val on = e.fase == Fase.EN_LINEA; val x = if (on) null else runCatching { Enlaces.leer(app) }.getOrNull(); return JSONObject().put("n", yo()).put("v", com.lalocf.wifidriver.BuildConfig.VERSION_NAME).put("fase", e.fase.name).put("red", if (on || e.fase == Fase.REPARTE) (if (on) e.red else Repetidor.nombre) else x?.nombre ?: Donde.nombre()).put("por", if (on) "Adaptador" else Donde.nombre().let { if (Donde.clave.startsWith("wifi:")) "Su Wi-Fi" else it }).put("baja", if (on) e.bajadaPs else 0).put("sube", if (on) e.subidaPs else 0).put("senal", if (on) e.senal else x?.senal ?: 0)
@@ -120,6 +129,8 @@ object Pareja {
         "junta" -> { val mio = lleva(); val r = trae(q.getJSONObject("d")); JSONObject().put("d", mio).put("r", r) }
         "examenes" -> { val mio = Archivos.llevaExamenes(); val n = Archivos.traeExamenes(q.getJSONObject("d")); JSONObject().put("d", mio).put("n", n) }
         "medir" -> JSONObject().put("mbps", (Medir.bajadaCorta(8_000_000) ?: -1f).toDouble()).put("ping", (Medir.ping("1.1.1.1", 8, 120).mediana ?: -1f).toDouble())
+        "tienes" -> Descargas.igual(q.optString("u"), q.optString("n"), q.optLong("t", -1), q.optString("k")).let { d -> JSONObject().put("si", d != null && q.optLong("t", -1) > 0).put("id", d?.id ?: 0) }
+        "baja" -> { val u = q.optString("u"); val si = u.startsWith("http"); if (si) Motor.enPrincipal { if (Descargas.yaEsta(u) == null) Descargas.agregar(u, false) { agente = q.optString("a"); viene = q.optString("v") } }; JSONObject().put("ok", si) }
         "orden" -> { val h = q.optString("h"); Diario.anotar(Diario.AVISO, "Desde $nombre: ${when (h) { "perfil" -> "perfil ${Perfil.nombres.getOrNull(q.optInt("x"))}"; "anuncios" -> if (q.optBoolean("x")) "prendió el bloqueo de anuncios" else "apagó el bloqueo de anuncios"; "suena" -> "lo hizo sonar"; "reentra" -> "volvió a entrar a la red"; "corta" -> "desconectó el adaptador"; else -> h }}.")
             Motor.enPrincipal { when (h) { "perfil" -> q.optInt("x").let { if (it in Perfil.nombres.indices) Perfil.actual = it }; "anuncios" -> { Filtro.anuncios = q.optBoolean("x"); Filtro.aplicar() }; "suena" -> suena(); "reentra" -> Motor.reentrar(); "corta" -> Motor.desconectar() } }; JSONObject().put("ok", true) }
         else -> JSONObject().put("ok", false)

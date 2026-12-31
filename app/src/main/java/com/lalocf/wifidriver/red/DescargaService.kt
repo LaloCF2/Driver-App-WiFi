@@ -50,6 +50,7 @@ class DescargaService : Service() {
         private fun canal(c: Context) = c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CANAL, "Descargas", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         /** Desde segundo plano Android puede negarlo; las descargas siguen mientras el adaptador mantenga viva la app. */
         fun prender(c: Context) { runCatching { c.startForegroundService(Intent(c, DescargaService::class.java)) }.onFailure { Motor.anotar("descargas: sin servicio propio, ${it.javaClass.simpleName}") } }
+        fun danada(c: Context, d: Descarga) { canal(c); c.getSystemService(NotificationManager::class.java).notify((d.id % 100_000).toInt() + 1000, Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_info).setContentTitle("${d.nombre} llegó dañado").setContentText("${d.dictamen} Toca para bajarlo otra vez.").setAutoCancel(true).setColor(Color.ROJO).setContentIntent(abrir(c)).build()) }
         fun lista(c: Context, d: Descarga) { canal(c); Sonido.tocar(c, Sonido.LISTA); val i = Descargas.abrirCon(d)?.let { PendingIntent.getActivity(c, (d.id % 100_000).toInt() + 1000, it, PendingIntent.FLAG_IMMUTABLE) } ?: abrir(c)
             c.getSystemService(NotificationManager::class.java).notify((d.id % 100_000).toInt() + 1000, Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_bajar).setContentTitle(d.nombre).setContentText("Descarga lista, ${tamano(d.total)}").setAutoCancel(true).setColor(Color.VERDE).setContentIntent(i).build()) }
     }

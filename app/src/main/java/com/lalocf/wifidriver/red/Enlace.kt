@@ -29,6 +29,8 @@ class Enlace(
 }
 
 object Enlaces {
+    /** El Wi-Fi propio del teléfono, aunque las apps vayan por el adaptador. */
+    @Suppress("DEPRECATION") fun wifi(c: Context): Pair<android.net.Network, Enlace>? { val cm = c.getSystemService(ConnectivityManager::class.java); return cm.allNetworks.firstOrNull { n -> cm.getNetworkCapabilities(n)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true }?.let { it to leer(c, it) } }
     /** Con [cual], esa red aunque el teléfono esté saliendo por otra. */
     fun leer(c: Context, cual: android.net.Network? = null): Enlace {
         val cm = c.getSystemService(ConnectivityManager::class.java)

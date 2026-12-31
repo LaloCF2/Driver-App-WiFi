@@ -38,6 +38,13 @@ object Suma {
     @Volatile private var validada = false
     /** Las apps van directo por el Wi-Fi del teléfono y el adaptador espera de respaldo. */
     @Volatile var directo = false; private set
+    /** Las apps que en este momento salen directo por el teléfono porque así se repartió. */
+    @Volatile var aparte: Set<String> = emptySet(); private set
+    /** Cada internet hace lo suyo, en vez de sumarse. */
+    val reparte get() = camino == LOS_DOS && Reparto.encendido
+    /** Lo que baja esta app sale por el teléfono: preguntarle al internet desde aquí no dice nada del adaptador. */
+    val propiaFuera get() = red != null && (reparte && !cubre() && propia && Reparto.bajaTelefono)
+    private fun cubre() = malas >= 2 || !validada
 
     /** Por dónde salen las apps. Al cambiarlo se cierra lo que iba bajando, para que cada app lo abra por el lado nuevo. */
     var camino get() = if (!Mem.b("suma", false)) ADAPTADOR else if (Mem.b("sumaSolo", false)) TELEFONO else LOS_DOS; set(v) = cambiar(v)
@@ -55,7 +62,7 @@ object Suma {
     /** Las conexiones de esta app solo se reparten mientras descarga: si no, al revisar el internet del adaptador contestaría el otro. */
     private val propia get() = Descargas.activas.isNotEmpty()
     /** Ya hay otro internet y las descargas de aquí van por los dos. */
-    fun sumandoAqui(paquete: String) = ahora == LOS_DOS && red != null && (todas || paquete in apps)
+    fun sumandoAqui(paquete: String) = ahora == LOS_DOS && !Reparto.encendido && red != null && (todas || paquete in apps)
 
     private var tope = 0f; private var antes = 0L; private var t = 0L
     /** Bytes por segundo del otro lado, y cuántas conexiones están pasando datos por cada uno. */
@@ -89,7 +96,7 @@ object Suma {
     /** Con el adaptador en línea. */
     fun aplicar() {
         val s = DriverService.actual
-        if (camino == ADAPTADOR && ahora == ADAPTADOR || s == null || Motor.estado.fase != Fase.EN_LINEA) { val era = directo; parar(); if (era) s?.rehacerTunel(); return }
+        if (camino == ADAPTADOR && ahora == ADAPTADOR || s == null || Motor.estado.fase != Fase.EN_LINEA) { val era = directo || aparte.isNotEmpty(); parar(); if (era) s?.rehacerTunel(); return }
         if (oyente != null) { revisar(); pesar(); return }
         val c = s.getSystemService(ConnectivityManager::class.java); cm = c; tope = 0f
         Motor.preparaSocket = { fd -> val n = red; val d = DriverService.actual; n != null && d != null && d.protect(fd) && runCatching { ParcelFileDescriptor.fromFd(fd).use { n.bindSocket(it.fileDescriptor) } }.isSuccess }
@@ -108,7 +115,7 @@ object Suma {
     fun parar() {
         oyente?.let { o -> val v = Motor.cuentasSuma(); if (v[3] > 0) Motor.anotar("suma: por el otro lado pasaron ${(v[0] + v[1]) / 1000} KB en ${v[3]} conexiones"); runCatching { cm?.unregisterNetworkCallback(o) }; Motor.preparaSocket = null }
         runCatching { candado?.let { if (it.isHeld) it.release() } }; candado = null
-        val habia = red != null; oyente = null; red = null; enlace = null; validada = false; directo = false; puesto = ""; porSegundo = 0; porTelefono = 0; porAdaptador = 0; Motor.sumar(IntArray(0), 1, 0, false); if (habia) DriverService.actual?.debajo()
+        val habia = red != null; oyente = null; red = null; enlace = null; validada = false; directo = false; aparte = emptySet(); puesto = ""; porSegundo = 0; porTelefono = 0; porAdaptador = 0; Motor.sumar(IntArray(0), 1, 0, false); if (habia) DriverService.actual?.debajo()
     }
     /** En el hilo principal. Null: se regresa a lo escogido. */
     fun probar(c: Int?) { prueba = c; aplicar(); Fila.revisar() }
@@ -116,7 +123,14 @@ object Suma {
     // ---- el Wi-Fi al mando y el adaptador de respaldo ----
     private var malas = 0; private var mirando = false
     private fun revisar() {
-        val si = camino == TELEFONO && red != null && validada && malas < 2; if (si == directo) return
+        val bien = red != null && validada && malas < 2; val fuera = if (reparte && bien) Reparto.fuera else emptySet(); val si = bien && camino == TELEFONO
+        // Si el que falla es el adaptador lo cubre [Relevo]; aquí solo se cuida el lado del teléfono
+        if (reparte || aparte.isNotEmpty()) {
+            if (si == directo && fuera == aparte) return
+            val habia = aparte.isNotEmpty(); directo = si; aparte = fuera; Motor.anotar("reparto: ${fuera.size} apps por el teléfono"); DriverService.actual?.rehacerTunel()
+            if (reparte && habia && !bien && paso == null) DriverService.actual?.avisar("${if (conDatos) "Tus datos se quedaron" else "Tu Wi-Fi se quedó"} sin internet", "El adaptador lo está cubriendo."); pesar(); Motor.avisar(); return
+        }
+        if (si == directo) return
         directo = si; Motor.anotar(if (si) "camino: las apps van directo por el teléfono" else "camino: el adaptador cubre al teléfono"); DriverService.actual?.rehacerTunel()
         if (camino == TELEFONO && paso == null) { val n = if (conDatos) "Tus datos" else "Tu Wi-Fi"; if (si) DriverService.actual?.avisar("Regresó ${n.replaceFirstChar(Char::lowercase)}", "Tus apps ya van otra vez por ahí.") else DriverService.actual?.avisar("$n se quedó sin internet", "El adaptador lo está cubriendo.") }
         pesar(); Motor.avisar()
@@ -139,6 +153,8 @@ object Suma {
             }
         }
     }
+    /** Cuánto tarda en contestar un lado, varias veces. Las que fallan no salen. Fuera del hilo principal. */
+    fun tiempos(porTelefono: Boolean): List<Int> = (1..9).mapNotNull { val t = SystemClock.elapsedRealtime(); runCatching { pide("connectivitycheck.gstatic.com", "/generate_204", porTelefono) }.getOrNull()?.let { (SystemClock.elapsedRealtime() - t).toInt() } }.drop(1)
     private fun responde(porTelefono: Boolean) = runCatching { " 204" in pide("connectivitycheck.gstatic.com", "/generate_204", porTelefono).substringBefore('\r') }.onFailure { Motor.anotar("camino: ${if (porTelefono) "teléfono" else "adaptador"} no contesta, ${it.message}") }.getOrDefault(false)
     private fun salida(porTelefono: Boolean) = runCatching { Regex("(?m)^ip=(\\S+)").find(pide("www.cloudflare.com", "/cdn-cgi/trace", porTelefono))?.groupValues?.get(1) }.getOrNull()
     /** Los dos lados salen a internet con la misma dirección: casi seguro es el mismo internet. Null: no se sabe. No se guarda la dirección. */
@@ -159,6 +175,11 @@ object Suma {
     private fun pesar() {
         val n = red; val s = DriverService.actual; val cubre = prueba == null && (malas >= 2 || camino == TELEFONO && !directo)
         if (n == null || s == null || ahora == ADAPTADOR || cubre) { puesto = ""; Motor.sumar(IntArray(0), 1, 0, false); return }
+        if (reparte && prueba == null) {
+            // Las apps apartadas ni pasan por aquí; lo de esta app sí, porque la VPN es suya
+            val uid = if (propiaFuera) intArrayOf(android.os.Process.myUid()) else IntArray(0); val k = "reparto ${uid.size}"; if (k == puesto) return
+            puesto = k; if (uid.isEmpty()) Motor.sumar(uid, 1, 0, false) else pesos().let { (a, b) -> Motor.sumar(uid, a, b, true) }; return
+        }
         val yo = setOf(s.packageName); val menosDe = prueba == null && todas
         val quienes = if (prueba != null) yo else if (menosDe) menos + bancos(s) + (if (propia) emptySet() else yo) else if (propia) apps else apps - yo
         val uid = quienes.mapNotNull { k -> runCatching { s.packageManager.getApplicationInfo(k, 0).uid }.getOrNull() }.distinct().toIntArray(); val (a, b) = pesos(); val k = "${uid.joinToString()} $a $b $ahora $menosDe"; if (k == puesto) return
@@ -172,11 +193,11 @@ object Suma {
         if (oyente == null) { porSegundo = 0; deTelefono.mas(0f); return }
         val h = SystemClock.elapsedRealtime(); val v = Motor.cuentasSuma(); val total = v[0] + v[1]
         // Yendo directo no pasa por la app: lo cuenta Android
-        val x: Long = if (directo) delTelefono() else 0L; if (directo) { porSegundo = if (rx in 1..x) (x - rx) * 1000 / (h - t).coerceAtLeast(1) else 0 } else if (t > 0 && total >= antes) porSegundo = (total - antes) * 1000 / (h - t).coerceAtLeast(1)
+        val pasa = directo || reparte && prueba == null; val x: Long = if (pasa) delTelefono() else 0L; if (pasa) { porSegundo = if (rx in 1..x) (x - rx) * 1000 / (h - t).coerceAtLeast(1) else 0 } else if (t > 0 && total >= antes) porSegundo = (total - antes) * 1000 / (h - t).coerceAtLeast(1)
         rx = x; antes = total; t = h; porTelefono = v[2].toInt(); porAdaptador = v[5].toInt()
-        deTelefono.mas(porSegundo * 8 / 1e6f); if (!directo) tope = maxOf(tope * .9995f, porSegundo * .008f); pesar()
-        if (++vuelta % 10 == 0) { if (red != null) leer(); if (camino == TELEFONO || vuelta % 20 == 0) vigila() }
-        if (ahora != LOS_DOS || red == null) return
+        deTelefono.mas(porSegundo * 8 / 1e6f); if (!pasa) tope = maxOf(tope * .9995f, porSegundo * .008f); pesar()
+        if (++vuelta % 10 == 0) { if (red != null) leer(); if (camino == TELEFONO || reparte || vuelta % 20 == 0) vigila(); if (reparte) revisar() }
+        if (ahora != LOS_DOS || red == null || reparte && prueba == null) return
         val a = (Motor.estado.bajadaPs * .008f).toInt(); val b = (porSegundo * .008f).toInt(); val (pa, pb) = pesos(); Motor.carga(a, b)
         if (!empuja || prueba != null) return
         if (b > pb * .25f) empujones = 0

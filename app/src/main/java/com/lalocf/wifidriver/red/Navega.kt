@@ -15,6 +15,10 @@ object Navega {
     /** No guarda por dónde se anduvo, y al salir borra las cookies. */
     var sinRastro get() = Mem.b("navSinRastro", false); set(v) { Mem.pon("navSinRastro", v); if (v) olvidar() }
     var oscuro get() = Mem.b("navOscuro", false); set(v) = Mem.pon("navOscuro", v)
+    /** Tamaño de la letra en las páginas, en porciento. */
+    var letra get() = Mem.n("navLetra", 100); set(v) = Mem.pon("navLetra", v)
+    /** Las pestañas que quedaron abiertas. */
+    var abiertas: List<Sitio> get() = lee("navPestanas") ?: emptyList(); set(v) = if (sinRastro) Mem.pon("navPestanas", null as String?) else guarda("navPestanas", v.take(30))
     /** La última página, para seguir donde se quedó. */
     var ultima: String? get() = Mem.s("navUltima"); set(v) { if (!sinRastro || v == null) Mem.pon("navUltima", v) }
 
@@ -27,10 +31,16 @@ object Navega {
     fun esFavorito(u: String) = favoritos.any { it.url == u }
     fun favorito(u: String, nombre: String) { favoritos = if (esFavorito(u)) favoritos.filterNot { it.url == u } else favoritos + Sitio(u, nombre.trim().take(40).ifEmpty { casa(u) }) }
 
+    // ---- los iconos de cada sitio ----
+    private val vistos = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
+    private fun archivoIcono(c: android.content.Context, casa: String) = java.io.File(java.io.File(c.filesDir, "iconos").apply { mkdirs() }, casa.filter { it.isLetterOrDigit() || it == '.' || it == '-' } + ".png")
+    fun icono(c: android.content.Context, casa: String): android.graphics.Bitmap? = vistos[casa] ?: runCatching { archivoIcono(c, casa).takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path) } }.getOrNull()?.also { vistos[casa] = it }
+    fun ponerIcono(c: android.content.Context, casa: String, b: android.graphics.Bitmap) { if (casa.isEmpty() || b.width < 16 || (vistos[casa]?.width ?: 0) >= b.width) return; vistos[casa] = b; if (!sinRastro) kotlin.concurrent.thread { runCatching { archivoIcono(c, casa).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } } }
+
     val historial: List<Sitio> get() = lee("navHistorial") ?: emptyList()
     fun visito(u: String, nombre: String) { if (sinRastro || !u.startsWith("http")) return; ultima = u; guarda("navHistorial", (listOf(Sitio(u, nombre.trim().take(80).ifEmpty { casa(u) })) + historial.filterNot { it.url == u }).take(150)) }
     fun quitar(u: String) = guarda("navHistorial", historial.filterNot { it.url == u })
-    fun olvidar() { Mem.pon("navHistorial", null as String?); Mem.pon("navUltima", null as String?) }
+    fun olvidar() { Mem.pon("navHistorial", null as String?); Mem.pon("navUltima", null as String?); Mem.pon("navPestanas", null as String?) }
 
     /** Lo que se escribió, como dirección o como búsqueda. */
     fun aDonde(t: String): String {

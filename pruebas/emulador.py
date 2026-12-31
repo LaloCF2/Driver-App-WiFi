@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """La app completa en un Android virtual, con el adaptador simulado por TCP."""
-import atexit, hashlib, http.server, os, random, re, subprocess, sys, threading, time
+import atexit, base64, hashlib, http.server, io, json, os, random, re, struct, subprocess, sys, threading, time, zipfile
 APP = "com.lalocf.wifidriver"; os.makedirs("capturas", exist_ok=True); fallas = []; diario = open("capturas/diario.txt", "w")
 def adb(*a, bin=False):
     r = subprocess.run(["adb", *a], capture_output=True); return r.stdout if bin else (r.stdout + r.stderr).decode(errors="replace")
@@ -207,6 +207,80 @@ def nuevas16():
     tocar("Otra pagina"); ver("hola", 10); atras(); revisar(ver("Bajar con llave", 10), "regresar va a la página anterior y no se sale"); tocar("Inicio del navegador"); time.sleep(1.2); foto("809-inicio"); revisar("Hace poco" in baja_a("Hace poco", 3), "recuerda por dónde se anduvo"); subir()
     tocar("Buscar en Google"); time.sleep(1); sh("input text 'mods%sfnf'"); sh("input keyevent 66"); time.sleep(9); foto("810-google"); revisar("google" in fresca(), "busca en Google"); tocar("Más opciones"); tocar("Ajustes del navegador"); time.sleep(1.2); foto("811-ajustes"); revisar("Navegar sin rastro" in fresca(), "tiene sus ajustes aparte"); atras(); inicio(); viva()
     compartir("http://10.99.2.2:8099/video.bin"); time.sleep(9); foto("812-partes"); revisar(ver("Lista · 50", 90), "un enlace compartido empieza solo y termina"); foto("813-listo"); compartir("http://10.99.2.2:8099/llave.zip"); revisar(ver("¿Lo bajo?", 25), "si el sitio no deja, abre el navegador y desde ahí sí"); foto("814-con-permiso"); atras(); inicio(); revisar(ver("Conectado a Casa Lalo", 8), "y la conexión sigue"); viva()
+def uid_de(k): return (re.search(rf"package:{re.escape(k)} uid:(\d+)", sh(f"pm list packages -U {k}")) or [0, "0"])[1]
+def por_de(k): return (re.search(r"dev (\w+)", sh(f"ip route get 8.8.8.8 uid {uid_de(k)}")) or [0, "?"])[1]
+def zip_de(malo=False):
+    b = io.BytesIO(); z = zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED); z.writestr("mods/uno.txt", b"hola " * 300_000); z.writestr("mods/dos.bin", Archivo.D[:2 << 20], zipfile.ZIP_STORED); z.close(); x = bytearray(b.getvalue())
+    if malo: x[len(x) // 2] ^= 1
+    return bytes(x)
+class Mas(http.server.BaseHTTPRequestHandler):
+    """Archivos buenos y dañados, y un video de 20 MB con su índice al final, a 250 KB/s por conexión"""
+    protocol_version = "HTTP/1.1"; F = {}; pidio = []
+    def log_message(self, *a): pass
+    def do_GET(self):
+        d = self.F.get(self.path)
+        if d is None: self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
+        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")); a, b = (int(m[1]), int(m[2]) + 1 if m[2] else len(d)) if m else (0, len(d)); b = min(b, len(d)); self.pidio.append((self.path, a, b)); n = self.path[1:]
+        self.send_response(206 if m else 200); self.send_header("Content-Type", "text/html; charset=utf-8" if n.endswith("html") else "video/mp4" if n.endswith("mp4") else "application/zip"); self.send_header("ETag", f'"{n}"'); self.send_header("Content-Length", str(b - a))
+        if m: self.send_header("Content-Range", f"bytes {a}-{b - 1}/{len(d)}")
+        self.end_headers()
+        try:
+            for o in range(a, b, 25_000): self.wfile.write(d[o:min(o + 25_000, b)]); time.sleep(.1)
+        except OSError: pass
+def nuevas17():
+    """Lo de la 1.0.0-7: repartir trabajos, las redes de la casa, descargas que se revisan y se ven, y pestañas. Con el adaptador en Casa Lalo"""
+    s = lambda t, n=1.5: (directo(t), time.sleep(n)); inicio()
+    def hasta(q, seg=30):
+        fin = time.time() + seg
+        while time.time() < fin:
+            if q(): return True
+            time.sleep(1)
+        return False
+    # cada internet lo suyo
+    CH = "com.android.chrome"; sh("svc wifi enable"); s("Sumar dos internet"); camino(1); ver("Sumando", 25); time.sleep(1); foto("900-dos"); tocar("Cada uno lo suyo"); revisar(ver("Cada internet hace lo suyo", 15), "se puede repartir en vez de sumar"); time.sleep(3); foto("901-reparto"); p = fresca()
+    revisar("Videos y series" in p and "Descargas" in p, "enseña los trabajos de cada lado"); revisar(hasta(lambda: por_de(CH).startswith("tun")), "de inicio navegar va por el adaptador"); di(f"  chrome {por_de(CH)}, tienda {por_de('com.android.vending')}"); revisar(por_de("com.android.vending") == "wlan0", "y la tienda, que descarga, por el Wi-Fi")
+    m = re.search(r'content-desc="Navegar, por el adaptador[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', p); revisar(bool(m), "la ficha dice por dónde va")
+    if m: a, b, c, d = map(int, m.groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.25); foto("902-brinca"); revisar(hasta(lambda: por_de(CH) == "wlan0"), "al tocar «Navegar» Chrome pasa al Wi-Fi"); time.sleep(1); foto("903-pasada")
+    revisar(chrome("http://example.com/?r"), "y sus páginas abren"); sh(f"am start -n {APP}/.Principal"); time.sleep(1.5); tocar("Invertir"); revisar(hasta(lambda: por_de(CH).startswith("tun")), "el botón invierte los dos"); revisar(hasta(lambda: por_de("com.android.vending").startswith("tun")), "y las descargas también cambian de lado"); time.sleep(1); foto("904-invertido")
+    revisar("Invertir internet" in sh("dumpsys notification --noredact"), "la notificación trae el botón de invertir"); bajar(); foto("905-opciones"); bajar_a("Combinaciones listas"); time.sleep(.8); foto("906-combinaciones"); arriba("Todo al Wi-Fi"); revisar(hasta(lambda: por_de(CH) == "wlan0" and por_de("com.android.vending") == "wlan0"), "«Todo al Wi-Fi» manda todas"); time.sleep(1); subir(); foto("907-todo-wifi")
+    bajar_a("App por app"); revisar(ver("Buscar una app", 10), "abre app por app"); time.sleep(3); foto("908-por-app"); sh("input text chrome"); time.sleep(1.2); m = re.search(r'content-desc="Chrome, por Wi-Fi"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', fresca())
+    if m: a, b, c, d = map(int, m.groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(1); foto("909-chrome")
+    revisar(hasta(lambda: por_de(CH).startswith("tun") and por_de("com.android.vending") == "wlan0"), "y una sola app se puede cambiar"); sh("input keyevent 111"); atras(); subir()
+    sh("svc wifi disable"); revisar(hasta(lambda: por_de("com.android.vending").startswith("tun")), "si el Wi-Fi se va, el adaptador lo cubre"); sh("svc wifi enable"); revisar(hasta(lambda: por_de("com.android.vending") == "wlan0", 60), "y al regresar, cada quien a lo suyo"); bajar_a("Que la app decida"); time.sleep(16); foto("910-decide"); revisar("más parejo" in baja_a("más parejo", 2), "la app puede decidir midiendo los dos")
+    # descarga de esta app por el lado de las descargas
+    subir(); tocar("Sumar velocidad"); time.sleep(2); foto("911-suma-otra-vez"); revisar(hasta(lambda: por_de("com.android.vending").startswith("tun")), "al volver a sumar ninguna queda aparte"); camino(0); inicio()
+    # las redes de la casa
+    s("Tu red dibujada", 9); foto("920-tu-red"); p = fresca(); revisar("Este teléfono" in p and "Adaptador" in p, "dibuja la red de la casa"); time.sleep(1); foto("921-tu-red"); m = re.search(r'content-desc="Adaptador, [^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', p)
+    if m: a, b, c, d = map(int, m.groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(1); foto("922-toca"); atras()
+    bajar(); foto("923-tu-red"); atras(); s("Canales de tus redes", 5); foto("924-canales"); revisar("Casa Lalo, canal 6" in baja_a("Casa Lalo, canal 6", 2), "enseña el canal de cada red"); atras(); s("La mejor de tus redes", 2); foto("925-mejor"); arriba("Comparar mis redes"); time.sleep(3); foto("926-comparando"); hasta(lambda: "Cancelar" not in fresca(), 90); time.sleep(1); foto("927-comparada"); inicio(); revisar(ver("Conectado a Casa Lalo", 20), "al terminar de comparar sigue conectado")
+    # descargas: bueno, dañado, del otro aparato y ver mientras baja
+    Mas.F.update({"/bueno.zip": zip_de(), "/malo.zip": zip_de(True)})
+    for i in range(1, 5): Mas.F[f"/p{i}.html"] = f"""<html><head><meta name=viewport content="width=device-width"><meta name=theme-color content="#7a3cff"><title>Pagina {i}</title></head><body style="font:18px sans-serif;padding:24px"><h2>Pagina numero {i}</h2><p><a href="/p{i % 4 + 1}.html" style="font-size:40px">Ir a la otra</a></p>{"<p>renglon de relleno para bajar</p>" * 90}</body></html>""".encode()
+    try: x = http.server.ThreadingHTTPServer(("127.0.0.1", 8098), Mas); threading.Thread(target=x.serve_forever, daemon=True).start()
+    except OSError: pass
+    try: x = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=x.serve_forever, daemon=True).start()
+    except OSError: pass
+    U = "http://10.99.2.2:8098"; compartir(f"{U}/bueno.zip"); revisar(ver("archivos de adentro y están bien", 60), "revisa un ZIP al terminar y dice que está bien"); foto("930-bien"); compartir(f"{U}/malo.zip"); revisar(ver("Está dañado", 60), "y avisa si llegó dañado"); time.sleep(1); foto("931-danado"); revisar("Otra vez" in fresca(), "con botón para bajarlo otra vez")
+    r = sh("ls '/sdcard/Download/WiFi Driver'"); revisar("bueno.zip" in r and "uno.txt" not in r, "sin descomprimir ni mover nada")
+    adb("forward", "tcp:47815", "tcp:47815"); s("Mi otro aparato", 1.5); arriba("Mostrar mi código"); time.sleep(2.5); m = re.search(r'content-desc="Código ([a-z0-9 ]+)"', pantalla())
+    if m:
+        import pareja; k = base64.b64decode(pareja.pide(pareja.llave(m.group(1).replace(" ", "")), {"q": "enlace", "n": "Mi tablet"}, 2)["l"]); time.sleep(1); r = pareja.pide(k, {"q": "tienes", "u": f"{U}/bueno.zip", "n": "bueno.zip", "t": len(Mas.F["/bueno.zip"]), "k": ""}); revisar(r.get("si") is True, "el otro aparato puede preguntar si ya está")
+        # la app se tiene a sí misma como «el otro»: así se prueban los dos lados
+        n = len(Mas.pidio); compartir(f"{U}/bueno.zip"); time.sleep(5); foto("932-del-otro"); y = [q for q in Mas.pidio[n:] if q[0] == "/bueno.zip"]; di(f"  pidió {y}"); revisar(sum(b - a for _, a, b in y) < 1000, "si el otro ya lo tiene, no se baja otra vez de internet"); d = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/bueno (1).zip'", bin=True); revisar(d == Mas.F["/bueno.zip"], "y llega idéntico")
+    else: revisar(False, "da el código para enlazar")
+    sh("rm -f /sdcard/g.mp4"); h = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 12 --bit-rate 6000000 --size 720x1280 /sdcard/g.mp4"]); s("Tu día en 3D", 4); atras(); s("Reposo", 5); atras(); h.wait(timeout=40); time.sleep(2); v = adb("exec-out", "cat /sdcard/g.mp4", bin=True); i = v.rfind(b"moov") - 4; di(f"  video {len(v)}, índice en {i}")
+    if i > 0:
+        libre = struct.pack(">I", 12 << 20) + b"free" + bytes((12 << 20) - 8); Mas.F["/peli.mp4"] = v[:i] + libre + v[i:]; compartir(f"{U}/peli.mp4"); revisar(ver("Ver mientras baja", 25), "un video se puede ver mientras baja"); time.sleep(1); foto("933-ver"); arriba("Ver mientras baja"); time.sleep(9); foto("934-viendo"); time.sleep(3); foto("935-viendo"); sh("input tap 540 400"); time.sleep(.4); foto("936-controles"); r = sh("logcat -d -s WifiDriver"); revisar("ver: peli.mp4" in r and "ver: error" not in r, "lo abre aunque no haya terminado"); di("  " + " / ".join(l[-90:] for l in r.splitlines() if "ver:" in l)); sh("settings put system accelerometer_rotation 0"); atras(); time.sleep(1); revisar(ver("El video está completo", 90), "termina de bajar completo"); foto("937-video")
+    s("Descargas", 1.5); bajar(2); foto("938-opciones"); revisar("Dejarle lugar a los demás" in baja_a("Dejarle lugar", 3), "se escoge cuándo ceder"); bajar_a("Siempre"); subir(); compartir("http://10.99.2.2:8099/otra.bin"); time.sleep(9); foto("939-cede"); revisar("le deja lugar" in fresca(), "la descarga cede el paso"); foto("939b-cede"); bajar(2); bajar_a("Si uso algo"); subir()
+    # navegador
+    s("Navegador", 2); foto("940-inicio"); tocar("Buscar en Google"); time.sleep(1); sh("input text '10.99.2.2:8098/p1.html'"); time.sleep(1); sh("input keyevent 66"); revisar(ver("Pagina numero 1", 20), "abre la página"); time.sleep(1.5); foto("941-pagina"); m = re.search(r'text="Ir a la otra"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla()) or re.search(r'content-desc="Ir a la otra"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
+    if m: a, b, c, d = map(int, m.groups()); X, Y = (a + c) // 2, (b + d) // 2; sh(f"input swipe {X} {Y} {X} {Y} 900"); time.sleep(1); foto("942-sostener"); arriba("Abrir en otra pestaña"); time.sleep(2.5)
+    revisar("2 abiertas" in fresca() or "Pestañas, " in fresca(), "la abre en otra pestaña sin quitar la primera"); sh("input swipe 540 1700 540 700 300"); sh("input swipe 540 1700 540 700 300"); time.sleep(1); foto("943-plegada"); sh("input swipe 540 900 540 1500 300"); time.sleep(1); foto("944-regresa")
+    m = re.search(r'content-desc="(Pestañas, [^"]*)"', fresca()); tocar(m[1] if m else "Pestañas"); time.sleep(1.2); foto("945-pestanas"); p = fresca(); di(f"  {re.findall(r'(?:Cerrar )(Pagina[^\"]*)', p)}"); revisar("Pagina 1" in p and "Pagina 2" in p, "enseña las pestañas abiertas"); tocar("Pagina 2"); revisar(ver("Pagina numero 2", 15), "y se pasa a la otra"); time.sleep(1); foto("946-la-otra")
+    tocar("Más opciones"); time.sleep(.8); foto("947-menu"); tocar("Buscar en la página"); time.sleep(1); sh("input text relleno"); time.sleep(1.5); foto("948-buscar"); revisar("de 90" in fresca(), "busca dentro de la página"); tocar("Cerrar la búsqueda"); time.sleep(.8); tocar("Más opciones"); time.sleep(.8); tocar("Guardar para leer sin internet"); time.sleep(4); tocar("Inicio del navegador"); time.sleep(1.5); foto("949-inicio"); revisar("Para leer sin internet" in baja_a("Para leer sin internet", 3), "guarda la página completa")
+    Mas.F.clear(); bajar_a("Para leer sin internet"); time.sleep(1); foto("950-guardadas"); tocar("Pagina 2"); time.sleep(3); foto("951-leer"); revisar(ver("Pagina numero 2", 10), "y se lee aunque el sitio ya no conteste"); atras(); atras(); time.sleep(1); m = re.search(r'content-desc="(Pestañas, [^"]*)"', fresca())
+    if m: tocar(m[1]); time.sleep(1); tocar("Cerrar todas"); time.sleep(1); foto("952-cerradas")
+    revisar(ver("¿Qué vas a bajar?", 8), "cerrar todas deja el inicio"); atras(); inicio(); revisar(ver("Conectado a Casa Lalo", 8), "y la conexión sigue"); viva()
 def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.Principal"); time.sleep(1.5)
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
 def inicio():
@@ -569,15 +643,15 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if NUEVO: nuevas16(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
-    else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
+    if NUEVO: nuevas17(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
+    else: ancho(); nuevas17(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); solo_adaptador()
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas17(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); solo_adaptador()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")

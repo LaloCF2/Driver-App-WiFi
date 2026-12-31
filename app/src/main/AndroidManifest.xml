@@ -69,6 +69,10 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/adaptadores" />
         </activity>
+        <activity
+            android:name=".VerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false" />
         <!-- Un icono a la vez. El primero lleva el nombre de siempre para que no se mueva de donde la persona lo tiene -->
         <activity-alias
             android:name=".MainActivity"

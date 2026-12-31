@@ -78,10 +78,13 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
     private val apps = c.opcion(R.drawable.ic_apps, "Cuáles", "…") {
         casa.abrir(if (Suma.todas) VariasApps(c, casa, "Apps que no suman", "Las que marques aquí se quedan en el adaptador. Los bancos ya se quedan solos: con dos internet distintos verían dos direcciones.", { it.packageName in Suma.menos }) { i, si -> Suma.menos = if (si) Suma.menos + i.packageName else Suma.menos - i.packageName }
         else VariasApps(c, casa, "Apps que usan los dos", "Escoge las que descargan o pasan video: tienda, navegador, juegos con descargas, películas.", { it.packageName in Suma.apps }) { i, si -> Suma.apps = if (si) Suma.apps + i.packageName else Suma.apps - i.packageName }) }
+    /** Con los dos prendidos: que se sumen, o que cada uno haga lo suyo. */
+    private val como = Segmentos(c, listOf("Sumar velocidad", "Cada uno lo suyo"), if (Reparto.encendido) 1 else 0) { Reparto.encendido = it == 1; vibrarSuave(c); latido() }; private val parte = RepartoParte(c, casa); private var soloSuma: List<View> = emptyList(); private var vista = -1
     private val conex = c.renglon("Conexiones ahora", "—"); private val uno = c.renglon("Adaptador", "—"); private val dos = c.renglon("Teléfono", "—"); private val ve = c.renglon("Tu módem ve", "—"); private val cambia: () -> Unit = { if (isAttachedToWindow) prueba() }
     init {
         cuerpo.addView(v, medidas(TODO, dp(230), arriba = dp(4))); modo = Segmentos(c, listOf("Adaptador", "Los dos", "Wi-Fi"), Suma.camino) { escoger(it) }
         cuerpo.addView(modo, medidas(TODO, JUSTO, arriba = dp(8))); cuerpo.addView(barra, medidas(TODO, dp(4), arriba = dp(12), izq = dp(24), der = dp(24))); cuerpo.addView(estado, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(8), der = dp(8)))
+        cuerpo.addView(como, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(parte, medidas(TODO, JUSTO, arriba = dp(16))); val desde = cuerpo.childCount
         b = c.boton("¿Me conviene sumar?", true) { mide() }; cuerpo.addView(b, medidas(TODO, dp(54), arriba = dp(16))); cuerpo.addView(r, medidas(TODO, JUSTO))
         seccion("Los dos aparatos"); tarjeta { addView(uno); addView(dos); addView(ve); addView(conex) }
         seccion("Quién lo usa"); tarjeta {
@@ -89,6 +92,7 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
             addView(c.interruptor("Empujar al lado libre", "Si una app amontona sus descargas en el adaptador, le cierro una para que la abra por el Wi-Fi. Casi todas siguen solas; si alguna falla, apágalo.", Suma.empuja) { Suma.empuja = it })
             addView(c.opcion(R.drawable.ic_bajar, "Bajar un archivo por los dos", "Pega su enlace y se baja en pedazos, unos por cada lado") { casa.abrir(DescargasPagina(c, casa)) })
         }
+        soloSuma = (desde until cuerpo.childCount).map { cuerpo.getChildAt(it) }
         seccion("El segundo internet"); tarjeta { addView(c.eleccion("De dónde sale", "Con datos móviles se gasta tu plan.", listOf("Wi-Fi del teléfono", "Datos móviles"), if (Suma.conDatos) 1 else 0) { Suma.conDatos = it == 1; ultima = null; r.vaciar(); latido() }) }
         parrafo("Una conexión no se puede partir: va entera por un lado. Por eso suma lo que abre varias, y un archivo que baja con una sola va a la velocidad de un lado. Para sumar con un archivo grande, comparte su enlace a WiFi Driver: aquí se baja en pedazos por los dos.", 18).textSize = 14f
         parrafo("En «Wi-Fi» tus apps van directo, sin pasar por aquí. Por eso ahí descansan el bloqueo de anuncios y los frenos por app. La llave sigue arriba porque el adaptador se queda listo para cubrirlo.", 8).textSize = 14f
@@ -129,8 +133,13 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
         r.addView(c.vueltas(v), medidas(TODO, JUSTO, arriba = dp(10))); val otro = v.sumOf { it.otro }; r.addView(c.nota("Gastó ${tamano(v.sumOf { it.gasto })}." + if (otro > 5_000_000) " Ojo: algo más estaba usando internet (${tamano(otro)}), así que repítela con lo demás cerrado." else ""), medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4)))
         if (Tope.guardado > 0) r.addView(c.boton("Compartir este resultado") { mandarTexto(c, Tope.guardado) }, medidas(TODO, dp(50), arriba = dp(10))); if (entra) r.entrar(); prueba()
     }
+    /** Enseña lo de sumar o lo de repartir, según lo que esté puesto. */
+    private fun acomoda() {
+        val k = if (Suma.camino != Suma.LOS_DOS) 0 else if (Reparto.encendido && !Tope.corriendo) 2 else 1; if (k != vista) { val entra = vista >= 0 && k == 2; vista = k; como.visibility = if (k == 0) GONE else VISIBLE; parte.visibility = if (k == 2) VISIBLE else GONE; soloSuma.forEach { it.visibility = if (k == 2) GONE else VISIBLE }; if (entra) parte.entrar() }
+        como.poner(if (Reparto.encendido) 1 else 0); if (k == 2) parte.latido()
+    }
     override fun latido() {
-        val e = Motor.estado; val on = e.fase == Fase.EN_LINEA; val cam = if (Tope.corriendo) Tope.camino else Suma.camino; val hay = Suma.red != null; val t = Suma.enlace; val tel = if (Suma.conDatos) "teléfono" else "Wi-Fi"
+        acomoda(); val e = Motor.estado; val on = e.fase == Fase.EN_LINEA; val cam = if (Tope.corriendo) Tope.camino else Suma.camino; val hay = Suma.red != null; val t = Suma.enlace; val tel = if (Suma.conDatos) "teléfono" else "Wi-Fi"
         v.poner(if (on) e.bajadaPs else 0, Suma.porSegundo, if (cam == Suma.TELEFONO && !Suma.directo && !Tope.corriendo) Suma.ADAPTADOR else cam, on, hay); modo.poner(Suma.camino)
         conex.dato.di(if (on && hay && !Suma.directo) "${Suma.porAdaptador} adaptador, ${Suma.porTelefono} $tel" else "—")
         val ipA = e.ip?.let { Ip.texto(it.direccion) }; uno.dato.di(if (on) listOfNotNull(e.red, ipA).joinToString(" · ") else "Sin conectar"); uno.dato.setTextColor(if (on && Suma.sirveAdaptador == false) Color.AMBAR else Color.TEXTO)
@@ -146,6 +155,7 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
             !hay -> { col = Color.AMBAR; if (Suma.conDatos) "Buscando los datos móviles. Préndelos." else "Prende el Wi-Fi del teléfono y conéctalo. Mientras, sigue el adaptador." }
             Suma.camino == Suma.TELEFONO -> if (Suma.directo) "Tus apps van por ${if (Suma.conDatos) "tus datos" else t?.nombre ?: "el Wi-Fi del teléfono"}. El adaptador espera, listo para cubrirlo." else { col = Color.AMBAR; "Tu $tel no tiene internet: el adaptador lo está cubriendo." }
             Suma.sirveTelefono == false -> { col = Color.AMBAR; "Tu $tel está conectado pero sin internet: por ahora va todo por el adaptador." }
+            Reparto.encendido -> "Cada internet hace lo suyo. Si uno falla, el otro lo cubre."
             !Suma.todas && Suma.apps.isEmpty() -> { col = Color.AMBAR; "Escoge abajo al menos una app." }
             Suma.mismoRouter() -> "Sumando ${e.red} dos veces: tu módem ve dos aparatos."
             else -> "Sumando ${e.red} con ${if (Suma.conDatos) "los datos del teléfono" else t?.nombre ?: "el Wi-Fi del teléfono"}."

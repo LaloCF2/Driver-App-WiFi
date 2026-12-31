@@ -62,7 +62,7 @@ class DriverService : VpnService() {
         if (f == Fase.LISTO && antes == Fase.CARGANDO) conectarGuardada()
         if (f == Fase.EN_LINEA) { estuvoEnLinea = true; Motor.intento?.let { (red, clave) -> guardado.poner(red, clave); guardado.ultima = red } }
         if (f == Fase.LISTO) Visitas.irse()
-        if (f == Fase.EN_LINEA) { PerfilRed.alConectar(); Visitas.alConectar(Motor.estado.red); Punto.alConectar(Motor.estado.red); mano.postDelayed({ if (Motor.estado.fase == Fase.EN_LINEA) Modelo.alConectar(this) }, 6000) }
+        if (f == Fase.EN_LINEA) { PerfilRed.alConectar(); Visitas.alConectar(Motor.estado.red); Punto.alConectar(Motor.estado.red); MejorRed.alConectar(); mano.postDelayed({ if (Motor.estado.fase == Fase.EN_LINEA) Modelo.alConectar(this) }, 6000) }
         if (f == Fase.EN_LINEA) Vigilante.entro() else if (antes == Fase.EN_LINEA) Portal.olvidar()
         if (antes == Fase.EN_LINEA) Ordenes.olvidar()
         if (f == Fase.EN_LINEA || antes == Fase.EN_LINEA) Donde.pronto(if (f == Fase.EN_LINEA) 0 else 1200)
@@ -95,7 +95,7 @@ class DriverService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); com.lalocf.wifidriver.ui.Tema.aplicar(); Consumo.iniciar(this); Caja.iniciar(this); com.lalocf.wifidriver.red.Descargas.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this)
+        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); com.lalocf.wifidriver.ui.Tema.aplicar(); Consumo.iniciar(this); Caja.iniciar(this); com.lalocf.wifidriver.red.Descargas.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this); Reparto.iniciar(this); if (Reparto.encendido) Reparto.calcular()
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).apply {
@@ -113,6 +113,7 @@ class DriverService : VpnService() {
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         if (i?.action == PARAR) { terminar(reiniciar = true, porPersona = true); return START_NOT_STICKY }
+        if (i?.action == INVERTIR) { if (enPrimerPlano) Reparto.invertir() else stopSelf(); return START_NOT_STICKY }
         if (BuildConfig.DEBUG && i?.hasExtra(SIMULADOR) == true) {
             startForeground(1, aviso()); enPrimerPlano = true; simulador = i.getIntExtra(SIMULADOR, 0)
             abrirSimulador()
@@ -192,7 +193,7 @@ class DriverService : VpnService() {
                     if (propios.isNotEmpty()) propios.forEach { addDnsServer(it) } else if (dns.isEmpty()) addDnsServer("1.1.1.1") else dns.forEach { addDnsServer(direccion(it)) }
                     if (propios.isEmpty() && seis != null) seis.dns.take(1).forEach { d -> runCatching { addDnsServer(d) } }
                     // Con el Wi-Fi del teléfono al mando, las demás apps van directo por él y el adaptador se queda listo de respaldo
-                    if (Suma.directo) addAllowedApplication(packageName) else Ajustes.fuera.forEach { runCatching { addDisallowedApplication(it) } }
+                    if (Suma.directo) addAllowedApplication(packageName) else (Ajustes.fuera + Suma.aparte).forEach { runCatching { addDisallowedApplication(it) } }
                     if (Build.VERSION.SDK_INT >= 29) setMetered(false)
                 }
                 .setConfigureIntent(abrirApp())
@@ -216,7 +217,7 @@ class DriverService : VpnService() {
         Cortes.empezar(); mano.removeCallbacks(vigia); mano.postDelayed(vigia, 60_000)
         mano.removeCallbacks(ronda); mano.postDelayed(ronda, 40_000)
         if (seis != null) Medico.revisar6()
-        Suma.aplicar(); Horarios.revisar(); Fila.revisar()
+        if (!misma) Reparto.alConectar(Motor.estado.red); Suma.aplicar(); Horarios.revisar(); Fila.revisar()
     }
 
     /** Cambió el DNS, el MTU o las apps: se hace de nuevo la VPN y el Wi-Fi ni se entera. */
@@ -338,7 +339,7 @@ class DriverService : VpnService() {
     private val vigia = object : Runnable {
         override fun run() {
             val para = activa ?: return
-            thread(name = "vigia") { val ok = chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok && (!Relevo.encendido || Relevo.aMano)); Medico.internet(ok); Avisos.minuto(); Calidad.minuto(); Archivos.revisarCopia(); Regreso.minuto(this@DriverService, ok); if (ok) { Ancho.revisar(); Horas.revisar(); Vigilante.revisar(this@DriverService); Nota.cierre() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
+            thread(name = "vigia") { val ok = if (Suma.propiaFuera) com.lalocf.wifidriver.red.Sondas.dns("1.1.1.1", 3).second > 0 else chequeo204(para) || (activa === para && chequeo204(para)); Motor.enPrincipal { if (activa === para) { Cortes.reporte(ok && (!Relevo.encendido || Relevo.aMano)); Medico.internet(ok); Avisos.minuto(); MejorRed.minuto(this@DriverService, ok); Calidad.minuto(); Archivos.revisarCopia(); Regreso.minuto(this@DriverService, ok); if (ok) { Ancho.revisar(); Horas.revisar(); Vigilante.revisar(this@DriverService); Nota.cierre() }; Vigilados.revisar(::avisarVigilado); if (ok) { Punto.revisar(); Madrugada.revisar(this@DriverService) }; Paquete.revisar(::avisarVigilado); com.lalocf.wifidriver.red.Descargas.minuto() } } }
             mano.postDelayed(this, if (Cortes.caido) 20_000 else if (Perfil.ligero) 120_000 else 60_000)      // caído se pregunta más seguido, para avisar pronto que regresó
         }
     }
@@ -449,7 +450,7 @@ class DriverService : VpnService() {
         val datos = if (e.fase == Fase.EN_LINEA && Ajustes.velocidadEnAviso && mt > 0) "Bajada ${com.lalocf.wifidriver.ui.velocidad(e.bajadaPs)}  ·  Subida ${com.lalocf.wifidriver.ui.velocidad(e.subidaPs)}" else null
         return Notification.Builder(this, CANAL).setSmallIcon(R.drawable.ic_antena).setContentTitle(texto).setContentText(datos).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .setContentIntent(abrirApp()).setColor(com.lalocf.wifidriver.ui.Color.VERDE).setSubText(if (Perfil.actual == Perfil.NORMAL) null else Perfil.nombres[Perfil.actual])
-            .addAction(Notification.Action.Builder(null, "Apagar", parar).build()).build()
+            .addAction(Notification.Action.Builder(null, "Apagar", parar).build()).apply { if (e.fase == Fase.EN_LINEA && Suma.reparte) addAction(Notification.Action.Builder(null, "Invertir internet", PendingIntent.getService(this@DriverService, 2, Intent(this@DriverService, DriverService::class.java).setAction(INVERTIR), PendingIntent.FLAG_IMMUTABLE)).build()) }.build()
     }
 
     private fun notificar() { if (enPrimerPlano && !terminando) getSystemService(NotificationManager::class.java).notify(1, aviso()) }
@@ -460,6 +461,7 @@ class DriverService : VpnService() {
         const val VIGILADOS = "vigilados"
         const val VUELO = "vuelo"
         const val PARAR = "parar"
+        const val INVERTIR = "invertir"
         const val SIMULADOR = "simulador"
         const val SIN_VPN = 100
 
