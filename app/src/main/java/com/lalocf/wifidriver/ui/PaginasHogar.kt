@@ -33,13 +33,13 @@ class TuRedView(c: Context, private val alTocar: (String) -> Unit) : ViewGroup(c
     fun poner(m: TuRed.Mapa) {
         val primera = mapa == null; mapa = m; grados = TuRed.grados(m); removeAllViews(); val azul = PALETA[0]; val n = ArrayList<Nodo>(); val l = ArrayList<Linea>(); fun mas(id: String, ic: Int, a: String, b: String, k: Int, col: Float, fila: Int) { n += Nodo(id, ficha(ic, a, b, k, id), col, fila) }
         val t = m.tel; val dos = m.red != null && t != null; val junta = !dos || m.mismaRaiz; val izq = if (dos) 0f else .5f; val nombreTel = t?.nombre ?: "Wi-Fi"
-        mas("linea", R.drawable.ic_mundo, "Internet", if (m.linea.ms == null) "sin salida" else "la compañía", Color.TEXTO, .5f, 0); mas("raiz", R.drawable.ic_modem, m.raiz, m.puerta, Color.TEXTO, if (junta) .5f else 0f, 1); l += Linea("linea", "raiz", "linea", if (junta && dos) 2 else if (m.red == null) 1 else 0)
+        mas("linea", R.drawable.ic_mundo, "Internet", if (m.linea.ms == null) "sin salida" else "la compañía", Color.TEXTO, .5f, 0); val juntas = !junta && m.equipos > 0; mas("raiz", R.drawable.ic_modem, m.raiz, if (juntas) "${m.equipos} equipo${if (m.equipos == 1) "" else "s"} más" else m.puerta, Color.TEXTO, if (junta) .5f else 0f, 1); l += Linea("linea", "raiz", "linea", if (junta && dos) 2 else if (m.red == null) 1 else 0)
         var arriba = "raiz"; var fila = 2
         if (m.red != null) { if (m.punto != null) { mas("punto", R.drawable.ic_reparte, m.punto, "canal ${canalDe(Motor.estado.frecuencia)}", Color.VERDE, izq, fila++); l += Linea("raiz", "punto", if (m.cable != null) "cable" else null, 0); arriba = "punto" }
             mas("adaptador", R.drawable.ic_antena, "Adaptador", "${Motor.estado.senal} dBm", Color.VERDE, izq, fila); l += Linea(arriba, "adaptador", "aire", 0) }
         if (t != null) { val f = if (m.red == null) 2 else if (junta) fila else 1; if (m.red == null) { l += Linea("raiz", "yo", "aireTel", 1) } else { mas("wifi", R.drawable.ic_senal, nombreTel, if (t.canal > 0) "canal ${t.canal}" else "Wi-Fi", azul, 1f, if (junta) 2 else f); l += Linea(if (junta) "raiz" else "linea", "wifi", null, 1); l += Linea("wifi", "yo", "aireTel", 1) } }
         val fin = if (m.red != null) fila + 1 else 2; mas("yo", R.drawable.ic_dos, "Este teléfono", if (dos) "por los dos lados" else if (m.red != null) "por el adaptador" else "por $nombreTel", Color.TEXTO, .5f, fin); if (m.red != null) l += Linea("adaptador", "yo", null, 0)
-        if (m.equipos > 0) mas("equipos", R.drawable.ic_equipos, "${m.equipos}", if (m.equipos == 1) "equipo más" else "equipos más", Color.SUAVE, if (junta) 1.6f else .5f, if (junta) 1 else 2)
+        if (m.equipos > 0 && junta) mas("equipos", R.drawable.ic_equipos, "${m.equipos}", if (m.equipos == 1) "equipo más" else "equipos más", Color.SUAVE, 1.6f, 1)
         nodos = n; lineas = l; n.forEach { addView(it.v) }; requestLayout(); invalidate(); if (primera) n.forEachIndexed { i, x -> x.v.entrar(i * 60L) }
     }
     private val paso get() = dp(126)
@@ -88,7 +88,8 @@ class TuRedPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Tu r
             else -> Triple("Este teléfono", listOf("Por el adaptador" to (Motor.estado.ip?.let { Ip.texto(it.direccion) } ?: "—"), "Por su Wi-Fi" to (m.tel?.ip ?: "—")), null)
         }
         Hoja(c, t) { h -> filas.forEach { (a, x) -> addView(c.renglon(a, x).apply { setPadding(0, dp(9), 0, dp(9)) }) }
-            if (mac != null && mac.length == 17) { val n = c.campo("Cómo le dices", Conocidos.etiqueta(mac) ?: ""); addView(n, medidas(TODO, JUSTO, arriba = dp(12))); addView(c.boton("Guardar nombre", true) { Conocidos.etiquetar(mac, n.text.toString()); h.dismiss(); mirar() }, medidas(TODO, dp(50), arriba = dp(12))) } else addView(c.enlace("Listo") { h.dismiss() }, medidas(TODO, JUSTO, arriba = dp(6))) }
+            if (mac != null && mac.length == 17) { val n = c.campo("Cómo le dices", Conocidos.etiqueta(mac) ?: ""); addView(n, medidas(TODO, JUSTO, arriba = dp(12))); addView(c.boton("Guardar nombre", true) { Conocidos.etiquetar(mac, n.text.toString()); h.dismiss(); mirar() }, medidas(TODO, dp(50), arriba = dp(12))) } else addView(c.enlace("Listo") { h.dismiss() }, medidas(TODO, JUSTO, arriba = dp(6)))
+            if (id == "raiz" && m.equipos > 0) addView(c.enlace("Ver los equipos") { h.dismiss(); casa.abrir(EquiposPagina(c, casa)) }, medidas(TODO, JUSTO, arriba = dp(4))) }
     }
     private fun Marca(c: Context, m: String) = com.lalocf.wifidriver.red.Marcas.de(c, m) ?: "No la dice"
     override fun latido() {
@@ -134,9 +135,9 @@ class CanalesCasaView(c: Context) : View(c) {
     override fun onDraw(cv: Canvas) {
         sale = if (ValueAnimator.areAnimatorsEnabled()) sale + (1f - sale) * .09f else 1f; val aba = height - dp(26).toFloat(); fun x(k: Float): Float { return dp(14) + (width - dp(28)) * (k + 1.4f) / 15.8f }
         p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.color = Color.LINEA; cv.drawLine(0f, aba, width.toFloat(), aba, p); for (k in 1..13) { t.color = if (v.any { it.canal == k }) Color.TEXTO else Color.SUAVE; cv.drawText("$k", x(k.toFloat()), aba + dp(18), t) }
-        val choca = CanalCasa.choque(v); v.forEachIndexed { i, m -> val c = if (i == 0) Color.VERDE else PALETA[(i - 1) % PALETA.size]; val a = ((m.senal + 100) / 65f).coerceIn(.3f, 1f) * (aba - dp(40)) * sale; val x0 = x(m.canal - 2.2f); val x1 = x(m.canal + 2.2f); val e = (x1 - x0) * .22f
+        val puestos = ArrayList<FloatArray>(); val choca = CanalCasa.choque(v); v.forEachIndexed { i, m -> val c = if (i == 0) Color.VERDE else PALETA[(i - 1) % PALETA.size]; val a = ((m.senal + 100) / 65f).coerceIn(.3f, 1f) * (aba - dp(40)) * sale; val x0 = x(m.canal - 2.2f); val x1 = x(m.canal + 2.2f); val e = (x1 - x0) * .22f
             r.reset(); r.moveTo(x0, aba); r.cubicTo(x0 + e * .6f, aba, x0 + e * .4f, aba - a, x0 + e, aba - a); r.lineTo(x1 - e, aba - a); r.cubicTo(x1 - e * .4f, aba - a, x1 - e * .6f, aba, x1, aba); p.style = Paint.Style.FILL; p.color = c and 0xFFFFFF or (0x2E shl 24); cv.drawPath(r, p); p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.color = if (choca != null && (choca.first === m || choca.second === m)) Color.AMBAR else c; cv.drawPath(r, p)
-            t.color = c; var n = m.nombre; while (t.measureText(n) > width * .42f && n.length > 4) n = n.dropLast(2).trimEnd('…') + "…"; val w = t.measureText(n) / 2; cv.drawText(n, x(m.canal.toFloat()).coerceIn(w + dp(2), width - w - dp(2)), aba - a - dp(8) - (if (i % 2 == 1) dp(14) else 0), t) }
+            t.color = c; var n = m.nombre; while (t.measureText(n) > width * .42f && n.length > 4) n = n.dropLast(2).trimEnd('…') + "…"; val w = t.measureText(n) / 2; val cx = x(m.canal.toFloat()).coerceIn(w + dp(2), width - w - dp(2)); var cy = aba - a - dp(8); while (puestos.any { kotlin.math.abs(it[0] - cx) < it[2] + w + dp(6) && kotlin.math.abs(it[1] - cy) < dp(16) }) cy -= dp(4); puestos += floatArrayOf(cx, cy, w); cv.drawText(n, cx, cy, t) }
         if (1f - sale > .004f) postInvalidateOnAnimation()
     }
 }

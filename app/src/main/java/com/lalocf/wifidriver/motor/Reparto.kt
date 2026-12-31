@@ -81,8 +81,8 @@ object Reparto {
             if (a.size < 3 && t.size < 3) return null
             if (t.size < 3) return Consejo(emptySet(), "El $tel no contestó bien, así que todo se queda en el adaptador."); if (a.size < 3) return Consejo(todos, "El adaptador no contestó bien, así que todo se va al $tel.")
             // Lo que cuenta es la respuesta usual y qué tan seguido se tarda de más
-            fun nota(v: List<Int>): Float { val s = v.sorted(); return s[s.size / 2] + (s[s.size * 3 / 4] - s[s.size / 4]) * 1.5f + (8 - s.size).coerceAtLeast(0) * 120 }
-            val na = nota(a); val nt = nota(t); fun medio(v: List<Int>): Int { return v.sorted()[v.size / 2] }; val dice = "El adaptador contesta en ${medio(a)} ms y el $tel en ${medio(t)} ms."
+            fun nota(v: List<Int>): Float { val s = v.sorted(); return s[s.size / 2] + (s[s.size * 3 / 4] - s[s.size / 4]) * .8f + (8 - s.size).coerceAtLeast(0) * 120 }
+            val na = nota(a); val nt = nota(t); fun medio(v: List<Int>): Int { return v.sorted()[v.size / 2] }; val dice = "El adaptador contesta en ${medio(a)} ms y el $tel en ${medio(t)} ms" + (if ((na <= nt) == (medio(a) <= medio(t))) "." else ", pero brinca menos el que tarda más.")
             return if (na <= nt) Consejo(setOf(BAJAR), "$dice El adaptador va más parejo: se queda con videos y juegos, y el $tel con las descargas.") else Consejo(todos - BAJAR, "$dice El $tel va más parejo: se queda con videos y juegos, y el adaptador con las descargas.")
         } finally { midiendo = false }
     }
