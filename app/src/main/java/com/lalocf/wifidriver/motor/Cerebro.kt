@@ -121,7 +121,8 @@ object Fila {
     @Volatile var sube = 0; private set
     val activa get() = viva != null
     fun revisar() {
-        val si = Motor.estado.fase == Fase.EN_LINEA && Perfil.actual != Perfil.DESCARGAR && !Afinador.corriendo && (modo == SIEMPRE || (modo == JUGANDO && (Juego.jugando != null || Perfil.actual == Perfil.JUGAR)))
+        // Midiendo el tope o sumando estorba: solo conoce al adaptador y lo frenaría por la fila que hace el otro lado
+        val si = Motor.estado.fase == Fase.EN_LINEA && Perfil.actual != Perfil.DESCARGAR && !Afinador.corriendo && !Tope.corriendo && Suma.camino != Suma.LOS_DOS && (modo == SIEMPRE || (modo == JUGANDO && (Juego.jugando != null || Perfil.actual == Perfil.JUGAR)))
         if (si && viva == null) { val yo = Any(); viva = yo; thread(name = "fila") { correr(yo) } } else if (!si && viva != null) parar()
     }
     fun parar() { viva = null; baja = 0; sube = 0; Motor.fila(0, 0) }

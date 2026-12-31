@@ -254,7 +254,11 @@ object Motor {
     fun juego(uid: IntArray, kbps: Int) = nativeGame(uid, kbps)
     fun fila(baja: Int, sube: Int) = nativeShape(baja, sube)
     /** Qué apps usan también el internet del teléfono y cuánto pesa cada lado. */
-    fun sumar(uid: IntArray, adaptador: Int, telefono: Int, soloTelefono: Boolean) = nativeShare(uid, adaptador, telefono, soloTelefono)
+    fun sumar(uid: IntArray, adaptador: Int, telefono: Int, soloTelefono: Boolean, todasMenos: Boolean = false) = nativeShare(uid, adaptador, telefono, (if (soloTelefono) 1 else 0) or (if (todasMenos) 2 else 0))
+    /** A cuánto va cada lado, en kbps: las conexiones nuevas se van al que tenga lugar. */
+    fun carga(adaptador: Int, telefono: Int) = nativeShareLoad(adaptador, telefono)
+    /** Cierra descargas para que la app las abra por otro lado. 0: una amontonada en el adaptador; 1: todas las del adaptador; 2: las del teléfono. */
+    fun mudar(como: Int): Int = nativeShareMove(como)
     /** Por el otro lado: bajada, subida, abiertas, atendidas y regresadas al adaptador. Al final, las que están pasando datos por el adaptador. */
     fun cuentasSuma(): LongArray = nativeShareStats()
     fun mirarRouter() = nativePeek()
@@ -319,7 +323,9 @@ object Motor {
     private external fun nativeWorld(): String
     private external fun nativeGame(uid: IntArray, kbps: Int)
     private external fun nativeShape(down: Int, up: Int)
-    private external fun nativeShare(uid: IntArray, adapter: Int, phone: Int, only: Boolean)
+    private external fun nativeShare(uid: IntArray, adapter: Int, phone: Int, how: Int)
+    private external fun nativeShareLoad(adapter: Int, phone: Int)
+    private external fun nativeShareMove(how: Int): Int
     private external fun nativeShareStats(): LongArray
     private external fun nativePeek()
     private external fun nativeRejoin()

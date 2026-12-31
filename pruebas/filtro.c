@@ -30,6 +30,8 @@ static bool ipv4_ok(void) { return rn >= 20 && r16(r + 2) == rn && suma(0, r, 20
 static int64_t *app(int uid) { static int64_t v[256 * FILTRO_CAMPOS]; int k = filtro_apps(v, 256); for (int i = 0; i < k; i++) if (v[i * FILTRO_CAMPOS] == uid) return v + i * FILTRO_CAMPOS; return NULL; }
 static char *archivo(const char *n, size_t *l) { FILE *f = fopen(n, "rb"); if (!f) return NULL; fseek(f, 0, SEEK_END); *l = (size_t)ftell(f); rewind(f); char *b = malloc(*l + 1); *l = fread(b, 1, *l, f); b[*l] = 0; fclose(f); return b; }
 
+static bool ya_va(int p) { (void)p; return true; }
+static bool ninguno(int p) { (void)p; return false; }
 int main(int argc, char **argv) {
     struct filtro_opts o = {true, true, false, false, 2000, 40000}; filtro_iniciar(dueno); filtro_opciones(&o);
     static const char l[] = "# nota\n0.0.0.0 0.0.0.0\n127.0.0.1 localhost\n0.0.0.0 ads.ejemplo.com # x\r\n||rastreo.net^\n||otra.net^$third-party\n/regla[0-9]/\nDoble.Com\ndoble.com\n0.0.0.0 a..b\n\nsinpunto\nfinal.mx";
@@ -72,8 +74,13 @@ int main(int argc, char **argv) {
       printf("  juego %d de 700, los demas %lld KB, %d paquetes de juego por segundo\n", (int)juego, (long long)otros / 1000, (int)app(47000)[6]); CHECK(juego == 700 && otros < 700000 && otros > 100000 && app(47000)[6] > 200 && !app(48000)[6], "jugando, lo demas cede y el juego no pierde nada"); filtro_juego(j, 1, 0); }
     { filtro_fila(4000, 1000); int64_t baja = 0; for (int i = 0; i < 600; i++) { n = ip(6, "20.0.0.8", "192.168.50.23", 443, 48000, 1400); if (filtro_entra(p, n)) baja += (int64_t)n; usleep(1000); } printf("  con fila de 4000 kbps pasaron %lld KB\n", (long long)baja / 1000); CHECK(baja > 250000 && baja < 480000, "la fila le pone tope al total"); filtro_fila(0, 0); }
     /* IPv6 */
-    { int u = 46000; filtro_suma(&u, 1); n = ip(17, "192.168.50.23", "20.0.0.9", 46001, 443, 100); CHECK(!sale(n) && rn && r[20] == 3, "una app que usa los dos no se va por QUIC, que no se puede repartir"); n = ip(17, "192.168.50.23", "20.0.0.9", 47001, 443, 100); CHECK(sale(n), "y a las demas no se les toca");
-      n = ip(6, "192.168.50.23", "20.0.0.9", 46002, 443, 0); CHECK(sale(n), "por TCP si sale"); filtro_suma(&u, 0); n = ip(17, "192.168.50.23", "20.0.0.9", 46003, 443, 100); CHECK(sale(n), "y al apagar la suma regresa a lo de siempre"); }
+    { int u = 46000; filtro_suma(&u, 1, false); n = ip(17, "192.168.50.23", "20.0.0.9", 46001, 443, 100); CHECK(!sale(n) && rn && r[20] == 3, "una app que usa los dos no se va por QUIC, que no se puede repartir"); n = ip(17, "192.168.50.23", "20.0.0.9", 47001, 443, 100); CHECK(sale(n), "y a las demas no se les toca");
+      n = ip(6, "192.168.50.23", "20.0.0.9", 46002, 443, 0); CHECK(sale(n), "por TCP si sale"); filtro_suma(&u, 0, false); n = ip(17, "192.168.50.23", "20.0.0.9", 46003, 443, 100); CHECK(sale(n), "y al apagar la suma regresa a lo de siempre"); }
+    /* Todas suman, menos las de la lista; y las que se amontonan se pueden mudar */
+    { int no = 48000; filtro_suma(&no, 1, true); n = ip(17, "192.168.50.23", "20.0.0.9", 46011, 443, 100); CHECK(!sale(n), "todas: cualquier app suma"); n = ip(17, "192.168.50.23", "20.0.0.9", 48011, 443, 100); CHECK(sale(n), "salvo las que se apartaron");
+      for (int q = 0; q < 3; q++) { ip(6, "192.168.50.23", "20.0.0.12", 46021 + q, 443, 0); sale(40); } for (int i = 0; i < 240; i++) { for (int q = 0; q < 2; q++) { n = ip(6, "20.0.0.12", "192.168.50.23", 443, 46021 + q, 1400); filtro_entra(p, n); } usleep(5000); }
+      CHECK(filtro_mudar(ya_va, false) == 0, "si ya van por el otro lado no se tocan"); CHECK(filtro_mudar(ninguno, false) == 1, "de dos descargas amontonadas se muda una"); CHECK(filtro_mudar(ninguno, false) == 0, "y con una sola ya no, porque no se gana nada");
+      n = ip(6, "192.168.50.23", "20.0.0.12", 46021, 443, 0); bool c1 = !sale(n); n = ip(6, "192.168.50.23", "20.0.0.12", 46022, 443, 0); bool c2 = !sale(n); CHECK(c1 != c2, "la app se entera del corte y la abre otra vez"); CHECK(filtro_mudar(ninguno, true) == 1, "al cambiar de camino se cierran las que queden"); filtro_suma(&no, 0, false); }
     { uint8_t q[200] = {0x60, [6] = 17, [7] = 64, [8] = 0x20, 1, [23] = 5, [24] = 0x20, 1, [39] = 1}; size_t k = pregunta("ads.rastreo.net", 28); w16(q + 4, (unsigned)(k - 20)); memcpy(q + 40, p + 20, k - 20); k += 20; CHECK(!filtro_sale(q, k, r, &rn) && rn && r[0] >> 4 == 6 && !memcmp(r + 8, q + 24, 16) && r16(r + 4) + 40u == rn && suma(17 + (uint32_t)rn - 40, r + 8, rn - 8) == 0xffff, "IPv6: contesta el anuncio con suma correcta");
       uint8_t w[60] = {0x60, [5] = 20, [6] = 6, [7] = 64, [8] = 0x20, 1, [23] = 5, [24] = 0x26, 6, 0x47, 0, 0x47, 0, [38] = 0x11, 0x11, [40] = 0xa0, 0x28, 1, 0xbb, [47] = 9, [52] = 0x50, 2}; CHECK(!filtro_sale(w, 60, r, &rn) && rn == 60 && r[53] == 0x14 && r[51] == 10 && suma(6 + 20, r + 8, 52) == 0xffff, "IPv6: cierra el DNS cifrado con un RST valido"); }
 

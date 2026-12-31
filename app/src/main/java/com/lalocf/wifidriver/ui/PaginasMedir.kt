@@ -99,6 +99,9 @@ fun iconoDe(tipo: String) = when (tipo) { Archivos.GRABACION -> R.drawable.ic_ta
 /** Manda un archivo ya hecho con la hoja de compartir. */
 fun mandar(c: Context, u: android.net.Uri, tipo: String, titulo: String) { val i = Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.clipData = android.content.ClipData.newRawUri(titulo, u); runCatching { c.startActivity(Intent.createChooser(i, titulo)) } }
 
+/** Una investigación guardada, como texto. */
+fun mandarTexto(c: Context, id: Long) { val app = c.applicationContext; thread { val a = Archivos.leer(id)?.first; val si = a != null && runCatching { Respaldo.investigacion(app, false).writeText(Archivos.texto(a)) }.isSuccess; Motor.enPrincipal { if (si) mandar(c, Respaldo.uriTexto, "text/plain", a!!.nombre) else Toast.makeText(c, "No se pudo preparar el archivo", Toast.LENGTH_SHORT).show() } } }
+
 @SuppressLint("SetTextI18n", "ViewConstructor")
 class ArchivosPagina(c: Context, private val casa: Anfitrion, private var tipo: String? = null) : Pagina(c, "Mis investigaciones", casa::cerrar) {
     private val chips = c.fila(); private val l = c.columna(); private val pie = c.texto("", 14f, Color.SUAVE).apply { setLineSpacing(0f, 1.18f) }; private val campo = c.campo("Buscar por nombre o red"); private var todos: List<Archivo> = emptyList(); private var ver = 40; private lateinit var copia: TextView

@@ -29,7 +29,7 @@ struct udp { bool ajeno; int fd; uint32_t yo, el; uint16_t aqui, alla; int64_t v
 static struct udp u[UDPS]; static volatile bool acelera, todo, respaldo;
 static void (*entrega)(const uint8_t *, size_t); static volatile uint32_t dns_de, dns_a;      /* aparatos del repetidor */
 static struct con k[CONEXIONES]; static int16_t cab[4096]; static volatile uint8_t hay[65536];        /* cajones por direccion y puerto de la app */ static struct suma_ops op; static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static pthread_t hilo;
-static int ep = -1, despierta = -1; static volatile bool anda; static int peso_a = 1, peso_t; static bool primera, solo_tel; static int fallas; static int64_t pausa, cuenta[6];
+static int ep = -1, despierta = -1; static volatile bool anda; static int peso_a = 1, peso_t; static volatile int va_a, va_t; static int64_t nace_a, nace_t; static bool primera, solo_tel; static int fallas; static int64_t pausa, cuenta[6];
 /* Las conexiones de las apps escogidas que se quedaron en el adaptador. Solo las toca el hilo que lee la VPN */
 enum { ADS = 200, VIVA = 1500 };
 static struct { uint32_t el; uint16_t aqui; int64_t visto; } ad[ADS]; static uint8_t adh[65536];
@@ -62,6 +62,11 @@ static bool toca_tel(int64_t t) {
     if (solo_tel) return true;
     if (primera) return true;
     int64_t a = 1, b = 1; for (int i = 0; i < ADS; i++) a += ad[i].aqui && t - ad[i].visto < VIVA; for (int i = 0; i < CONEXIONES; i++) b += k[i].est >= NUEVA && k[i].est <= ABIERTA && !k[i].via && !k[i].ajeno && t - k[i].visto < VIVA;
+    /* Si un lado va lleno y el otro casi libre, manda el que tiene lugar: muchas conexiones que apenas platican no lo llenan.
+     * Una que acaba de nacer ahi todavia no se nota en la velocidad, asi que tras cada una se regresa un momento a contar */
+    int ua = (int)((int64_t)va_a * 100 / peso_a), ut = (int)((int64_t)va_t * 100 / peso_t);
+    if (ua > 50 && ut < ua - 35 && b <= a + 4 && t - nace_t > 700) return true;
+    if (ut > 50 && ua < ut - 35 && a <= b + 4 && t - nace_a > 700) return false;
     return b * peso_a <= a * peso_t;
 }
 static void acusa(struct con *c) { manda(c, c->sig, ACK, 0, 0); }
@@ -186,7 +191,7 @@ static bool sale_tcp(const uint8_t *p, size_t n, bool escogida, int uid, bool *t
         if (mia || n > sizeof k[0].syn) goto fin;
         int via = -1; if (ampara) via = TODO; else {
             /* un saludo repetido se queda donde ya iba */
-            if (escogida && peso_t && puede) { if (t >= pausa && !(adh[aqui] && ad[adh[aqui] - 1].el == el && t - ad[adh[aqui] - 1].visto < 8000) && toca_tel(t)) { via = OTRA; primera = false; ad_quita(aqui); } else ad_pon(aqui, el, t); }
+            if (escogida && peso_t && puede) { if (t >= pausa && !(adh[aqui] && ad[adh[aqui] - 1].el == el && t - ad[adh[aqui] - 1].visto < 8000) && toca_tel(t)) { via = OTRA; primera = false; nace_t = t; ad_quita(aqui); } else { ad_pon(aqui, el, t); nace_a = t; } }
             if (via < 0 && rapida) via = RAPIDA;
         }
         if (via < 0) goto fin;
@@ -236,6 +241,9 @@ void suma_dns(uint32_t a) { dns_a = a; }
 void suma_respaldo(bool si) { respaldo = si; }
 /* Al aparecer el segundo internet le toca la primera conexion: con pocas, si no, nunca le llegaria una */
 void suma_solo(bool si) { solo_tel = si; }
+void suma_carga(int a, int t) { va_a = a < 0 ? 0 : a; va_t = t < 0 ? 0 : t; }
+bool suma_tiene(int puerto) { return puerto > 0 && puerto < 65536 && hay[puerto]; }
+int suma_suelta(void) { int n = 0; pthread_mutex_lock(&mx); for (int i = 0; i < CONEXIONES; i++) if (k[i].est >= SALUDA && k[i].est <= ABIERTA && !k[i].via && !k[i].ajeno) { corta(&k[i]); n++; } pthread_mutex_unlock(&mx); return n; }
 void suma_pesos(int a, int t) { pthread_mutex_lock(&mx); if (!peso_t && t > 0) primera = true; peso_a = a < 1 ? 1 : a; peso_t = t < 0 ? 0 : t; pthread_mutex_unlock(&mx); }
 int suma_ventana(void) { int f = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), v = 0; socklen_t l = sizeof v; if (f < 0) return 0; getsockopt(f, SOL_SOCKET, SO_RCVBUF, &v, &l); close(f); return v; }
 void suma_acelera(bool si) { acelera = si; }
@@ -243,7 +251,7 @@ void suma_todo(bool si) { todo = si; }
 void suma_cuentas(int64_t v[6]) { int64_t t = ahora(), n = 0; for (int i = 0; i < ADS; i++) n += ad[i].aqui && t - ad[i].visto < VIVA; pthread_mutex_lock(&mx); cuenta[5] = n; memcpy(v, cuenta, sizeof cuenta); pthread_mutex_unlock(&mx); }
 int suma_iniciar(const struct suma_ops *o) {
     if (anda) return 0;
-    op = *o; for (int i = 0; i < CONEXIONES; i++) { memset(&k[i], 0, sizeof k[i]); k[i].fd = -1; } memset(cab, 0, sizeof cab); memset((void *)hay, 0, sizeof hay); memset(cuenta, 0, sizeof cuenta); memset(ad, 0, sizeof ad); memset(adh, 0, sizeof adh); primera = true; fallas = 0; pausa = 0;
+    op = *o; for (int i = 0; i < CONEXIONES; i++) { memset(&k[i], 0, sizeof k[i]); k[i].fd = -1; } memset(cab, 0, sizeof cab); memset((void *)hay, 0, sizeof hay); memset(cuenta, 0, sizeof cuenta); memset(ad, 0, sizeof ad); memset(adh, 0, sizeof adh); primera = true; fallas = 0; pausa = 0; va_a = va_t = 0; nace_a = nace_t = 0;
     ep = epoll_create1(EPOLL_CLOEXEC); despierta = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK); struct epoll_event e = {.events = EPOLLIN, .data.u32 = CONEXIONES};
     if (ep < 0 || despierta < 0 || epoll_ctl(ep, EPOLL_CTL_ADD, despierta, &e)) return -1;
     anda = true; if (pthread_create(&hilo, NULL, vuelta, NULL)) { anda = false; return -1; }

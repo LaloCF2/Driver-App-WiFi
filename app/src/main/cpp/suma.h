@@ -18,6 +18,12 @@ void suma_parar(void);
 void suma_pesos(int adaptador, int telefono);
 /* Las apps escogidas salen todas por el telefono */
 void suma_solo(bool si);
+/* A cuanto va cada lado en este momento, en las mismas unidades que los pesos */
+void suma_carga(int adaptador, int telefono);
+/* La conexion de ese puerto se atiende aqui */
+bool suma_tiene(int puerto);
+/* Cierra lo que va por el telefono, para que la app lo abra de nuevo por donde toque ahora. Devuelve cuantas */
+int suma_suelta(void);
 /* Sin red propia, Android deja a cada conexion una ventana de 110 KB y las descargas se quedan cortas. Con esto la
  * conexion de la app se atiende aqui mismo y hacia el router sale otra con la ventana que hace falta */
 void suma_acelera(bool si);

@@ -29,9 +29,10 @@ class Enlace(
 }
 
 object Enlaces {
-    fun leer(c: Context): Enlace {
+    /** Con [cual], esa red aunque el teléfono esté saliendo por otra. */
+    fun leer(c: Context, cual: android.net.Network? = null): Enlace {
         val cm = c.getSystemService(ConnectivityManager::class.java)
-        val net = cm.activeNetwork
+        val net = cual ?: cm.activeNetwork
         val caps = net?.let { cm.getNetworkCapabilities(it) }
         val lp = net?.let { cm.getLinkProperties(it) }
         val t = when {
@@ -51,7 +52,8 @@ object Enlaces {
                 ?: @Suppress("DEPRECATION") c.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo
             info?.let {
                 senal = it.rssi; vel = it.linkSpeed.coerceAtLeast(0); freq = it.frequency
-                val s = it.ssid?.trim('"'); ssid = if (s.isNullOrEmpty() || s == "<unknown ssid>" || s == "0x") null else s
+                // La forma nueva tapa el nombre; la de antes lo da si hay permiso
+                val s = (it.ssid?.takeIf { n -> n != "<unknown ssid>" } ?: @Suppress("DEPRECATION") c.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.ssid)?.trim('"'); ssid = if (s.isNullOrEmpty() || s == "<unknown ssid>" || s == "0x") null else s
                 if (ssid == null) falta = true
                 if (Build.VERSION.SDK_INT >= 30) gen = when (it.wifiStandard) { 4 -> 4; 5 -> 5; 6, 7 -> 6; 8 -> 7; else -> 0 }
             }

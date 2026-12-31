@@ -4,7 +4,7 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 1.0.0-3.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
+**Estado: 1.0.0-4.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 
@@ -39,7 +39,7 @@ El **Examen del chip** le hace 16 preguntas que solo leen y dice cuáles contest
 
 El **Enlace en vivo** dibuja los paquetes entre el adaptador y el módem: a qué velocidad van de ida y de vuelta y cuántos llegan a la primera.
 
-**Sumar dos internet** usa a la vez el adaptador y el Wi-Fi del teléfono, en dos redes o en la misma. Cada conexión nueva va por el lado menos cargado (`cpp/suma.c`); una sola conexión no se puede partir. "¿Me conviene sumar?" mide el adaptador, el Wi-Fi y los dos juntos. Las apps escogidas dejan de usar QUIC e IPv6 mientras tanto.
+**Sumar dos internet** usa a la vez el adaptador y el Wi-Fi del teléfono, en dos redes o en la misma. Cada conexión nueva va por el lado que tenga lugar (`cpp/suma.c`); una sola conexión no se puede partir. Suman todas las apps menos los bancos, o solo las escogidas, y mientras tanto dejan de usar QUIC e IPv6. En "Wi-Fi" las apps van directo por el teléfono y el adaptador las cubre si se queda sin internet. "¿Me conviene sumar?" mide el adaptador, el Wi-Fi y los dos juntos, y dice qué lo frena. `pruebas/dos.py` comprueba con dos internet simulados que sí se suman.
 
 **Tu tope de verdad** descarga 30 segundos con 8 conexiones de varios servidores y da el promedio y lo más alto. **El mejor lugar** mide cuánto rinde el enlace en cada sitio, no solo la señal. **Salud del adaptador** compara los exámenes con el tiempo. Cada minuto con tráfico se anota cómo va el enlace, y si se pone malo tres veces seguidas, avisa.
 

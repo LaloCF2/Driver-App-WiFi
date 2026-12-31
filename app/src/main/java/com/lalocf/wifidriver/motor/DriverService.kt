@@ -191,7 +191,8 @@ class DriverService : VpnService() {
                     val propios = if (Portal.pagina != null) emptyList() else Medico.dnsPrestado?.let { listOf(it) } ?: Ajustes.dnsElegidos(); val dns = listOf(ip.dns1, ip.dns2).filter { it != 0 }
                     if (propios.isNotEmpty()) propios.forEach { addDnsServer(it) } else if (dns.isEmpty()) addDnsServer("1.1.1.1") else dns.forEach { addDnsServer(direccion(it)) }
                     if (propios.isEmpty() && seis != null) seis.dns.take(1).forEach { d -> runCatching { addDnsServer(d) } }
-                    Ajustes.fuera.forEach { runCatching { addDisallowedApplication(it) } }
+                    // Con el Wi-Fi del teléfono al mando, las demás apps van directo por él y el adaptador se queda listo de respaldo
+                    if (Suma.directo) addAllowedApplication(packageName) else Ajustes.fuera.forEach { runCatching { addDisallowedApplication(it) } }
                     if (Build.VERSION.SDK_INT >= 29) setMetered(false)
                 }
                 .setConfigureIntent(abrirApp())
@@ -208,7 +209,7 @@ class DriverService : VpnService() {
         val n = fd.detachFd()
         Motor.trabajo.execute { Motor.tunel(n) }
         // Sin esto hay apps que creen que no hay red cuando el Wi-Fi y los datos están apagados
-        mano.postDelayed({ redPropia(ip)?.let { setUnderlyingNetworks(arrayOf(it)) }; Filtro.revisarDnsPrivado() }, 400)
+        mano.postDelayed({ debajo(); Filtro.revisarDnsPrivado() }, 400)
         mano.postDelayed({ probarInternet() }, 900)
         mano.removeCallbacks(bitacora); mano.postDelayed(bitacora, 30_000)
         mano.removeCallbacks(segundero); mano.post(segundero)
@@ -252,6 +253,8 @@ class DriverService : VpnService() {
         }
     }
 
+    /** Qué redes hay debajo de la VPN. Al sumar va primero el Wi-Fi, y así Android enseña su dibujo junto a la llave. */
+    fun debajo() { val ip = activa ?: return; val v = listOfNotNull(Suma.red.takeIf { Suma.camino == Suma.LOS_DOS }, redPropia(ip)); if (v.isNotEmpty()) runCatching { setUnderlyingNetworks(v.toTypedArray()) }.onFailure { Motor.anotar("redes de abajo: $it") } }
     private fun redPropia(ip: Ip): Network? {
         val cm = getSystemService(ConnectivityManager::class.java)
         val mia = direccion(ip.direccion)

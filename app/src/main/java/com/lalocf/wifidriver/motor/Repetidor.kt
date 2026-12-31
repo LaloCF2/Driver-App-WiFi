@@ -224,7 +224,7 @@ object Relevo {
 
     /** Con el adaptador en línea, cada diez segundos. Si algo está bajando no hay nada que preguntar. */
     fun revisar(quieto: Boolean) {
-        if (Motor.estado.fase != Fase.EN_LINEA || Afinador.corriendo) return
+        if (Motor.estado.fase != Fase.EN_LINEA || Afinador.corriendo || Suma.directo) return
         if (aMano) { if (!encendido) encender(true); return }
         if (!activo || ocupado || (!encendido && !quieto)) return
         ocupado = true; thread(name = "relevo") {

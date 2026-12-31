@@ -13,7 +13,7 @@ echo "=== envio"; $CC $F -w fila.c -lpthread -o "$O/fila" && timeout 90 "$O/fila
 echo "=== traductor"; $CC $F nat.c $C/nat.c -lpthread -o "$O/nat" && "$O/nat" || bad=1
 echo "=== prioridad"; $CC $F -w prioridad.c $C/net.c $C/wpa.c $C/crypto.c -lpthread -o "$O/prioridad" && "$O/prioridad" || bad=1
 if [ "$(id -u)" = 0 ] && [ -w /dev/net/tun ]; then      # necesitan redes propias
-  gcc -O2 -shared -fPIC -I$C $C/suma.c -lpthread -o "$O/suma.so"; for t in suma acelera; do echo "=== $t"; timeout 150 python3 $t.py "$O/suma.so" || bad=1; done
+  gcc -O2 -shared -fPIC -I$C $C/suma.c -lpthread -o "$O/suma.so"; for t in suma acelera dos; do echo "=== $t"; timeout 150 python3 $t.py "$O/suma.so" || bad=1; done
 fi
 for caso in "u02 normal" "h arranque" "u01 arranque" "u02 trabado" "u02 examen" "mudo mudo"; do
   set -- $caso; echo "=== chip $1, prueba $2"

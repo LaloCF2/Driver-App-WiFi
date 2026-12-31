@@ -36,7 +36,7 @@ class DescargasPagina(c: Context, private val casa: Anfitrion, enlace: String? =
         seccion("Cómo bajar"); tarjeta {
             addView(c.eleccion("Conexiones por archivo", "Más conexiones ayudan si una sola no llena tu internet. Se aplica a las descargas nuevas.", listOf("1", "2", "4", "8"), listOf(1, 2, 4, 8).indexOf(Descargas.conexiones).coerceAtLeast(0)) { Descargas.conexiones = listOf(1, 2, 4, 8)[it] })
             addView(c.eleccion("La buena hora", "Necesita que el adaptador siga conectado.", listOf("La mejor medida", "De 1 a 6 am"), Descargas.modoHora) { Descargas.modoHora = it; horas() })
-            addView(horas); addView(c.interruptor("Usar los dos internet", "Reparte las conexiones entre el adaptador y el Wi-Fi del teléfono, aunque sean la misma red.", Suma.encendida && c.packageName in Suma.apps) { si -> Suma.apps = if (si) Suma.apps + c.packageName else Suma.apps - c.packageName; if (si) { if (!Suma.encendida) Suma.camino = Suma.LOS_DOS } else if (Suma.apps.isEmpty()) Suma.camino = Suma.ADAPTADOR })
+            addView(horas); addView(c.interruptor("Usar los dos internet", "Reparte las conexiones entre el adaptador y el Wi-Fi del teléfono, aunque sean la misma red.", Suma.camino == Suma.LOS_DOS) { si -> if (si) Suma.apps = Suma.apps + c.packageName; Suma.camino = if (si) Suma.LOS_DOS else Suma.ADAPTADOR })
         }
         parrafo("También puedes compartir un enlace desde el navegador y escoger WiFi Driver. Los archivos quedan en ${if (android.os.Build.VERSION.SDK_INT >= 29) "Descargas › WiFi Driver" else "la carpeta de la app"}. No baja videos de YouTube ni de otras apps, solo enlaces directos a archivos.", 12).textSize = 14f
     }

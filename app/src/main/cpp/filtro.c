@@ -161,7 +161,8 @@ static int juegos[64], n_juegos, juego_kbps, fila_b, fila_s; static struct cubo 
 
 static int32_t prestado[65536];      /* puerto nuestro -> uid + 2 de la app para la que trabaja */
 static int modo_de(int uid) { for (int i = 0; i < n_regla; i++) if (regla[i].uid == uid) return regla[i].modo; return MODO_NORMAL; }
-static int dobles[64], n_dobles;
+static int dobles[64], n_dobles; static bool dobles_menos;       /* menos: usan los dos todas, salvo las de la lista */
+static bool es_doble(int uid) { bool e = false; for (int i = 0; i < n_dobles; i++) e |= dobles[i] == uid; return dobles_menos ? !e && uid >= 10000 : e; }
 static bool juega(int uid) { for (int i = 0; i < n_juegos; i++) if (juegos[i] == uid) return true; return false; }
 static int app_de(int uid) {        /* con mx. La 0 junta lo que no se sabe de quien es */
     if (!n_ap) { ap[0] = (struct app){.uid = -1}; n_ap = 1; }
@@ -236,7 +237,7 @@ bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn)
     struct app *a = &ap[f->app]; bool propio = a->uid == op.uid_propio, pasa = true, avisa = false;
     if (f->corte) { if (t > f->corte_t) f->corte = false; else pasa = false, avisa = true; }
     /* Lo que no se puede repartir (QUIC e IPv6) se rechaza al nacer: la app abre enseguida una conexion normal, y esa si */
-    if (pasa && n_dobles && ((o.proto == 17 && o.dp == 443) || (o.v6 && saludo && (o.a[0] & 0xe0) == 0x20))) for (int i = 0; i < n_dobles; i++) if (dobles[i] == a->uid) { pasa = false; avisa = true; }
+    if (pasa && (n_dobles || dobles_menos) && ((o.proto == 17 && o.dp == 443) || (o.v6 && saludo && (o.a[0] & 0xe0) == 0x20))) if (es_doble(a->uid)) { pasa = false; avisa = true; }
     if (pasa && !propio) {
         if (a->modo == MODO_BLOQUEO) { pasa = false; avisa = true; }
         else if (tapa && (o.dp == 853 || (o.dp == 443 && ip_dns(o.a)))) { pasa = false; avisa = true; }
@@ -327,10 +328,22 @@ void filtro_mundo(char *o, size_t cap) {
     }
     free(v);
 }
-void filtro_suma(const int *uid, int n) { pthread_mutex_lock(&mx); n_dobles = n > 64 ? 64 : n; if (n_dobles) memcpy(dobles, uid, (size_t)n_dobles * sizeof *uid); pthread_mutex_unlock(&mx); }
+void filtro_suma(const int *uid, int n, bool menos) { pthread_mutex_lock(&mx); dobles_menos = menos; n_dobles = n > 64 ? 64 : n; if (n_dobles) memcpy(dobles, uid, (size_t)n_dobles * sizeof *uid); pthread_mutex_unlock(&mx); }
 bool filtro_escogida(const uint8_t *p, size_t n) {
-    struct abierto o; if (!n_dobles || !abre(p, n, &o) || o.v6 || o.proto != 6 || (p[o.h + 13] & 0x12) != 2) return false;
-    bool si_ = false; pthread_mutex_lock(&mx); struct flujo *f = buscar(6, o.a, o.sp, o.dp, false, 0, NULL); if (f) for (int i = 0; i < n_dobles; i++) si_ |= dobles[i] == ap[f->app].uid; pthread_mutex_unlock(&mx); return si_;
+    struct abierto o; if ((!n_dobles && !dobles_menos) || !abre(p, n, &o) || o.v6 || o.proto != 6 || (p[o.h + 13] & 0x12) != 2) return false;
+    bool si_ = false; pthread_mutex_lock(&mx); struct flujo *f = buscar(6, o.a, o.sp, o.dp, false, 0, NULL); if (f) si_ = es_doble(ap[f->app].uid); pthread_mutex_unlock(&mx); return si_;
+}
+int filtro_mudar(bool (*otro)(int), bool todas) {
+    int k = 0; int64_t t = ahora(); struct flujo *mejor = NULL; static int van[APPS]; pthread_mutex_lock(&mx); memset(van, 0, sizeof van);
+#define SIRVE(f) ((f)->proto == 6 && t - (f)->visto < 1500 && (f)->bps >= PESADO / 2 && !(f)->corte && ap[(f)->app].uid != op.uid_propio && es_doble(ap[(f)->app].uid) && !otro((f)->aqui))
+    for (int i = 0; i < CUBETAS; i++) for (int j = 0; j < VIAS; j++) { struct flujo *f = &fl[i][j]; if (SIRVE(f)) van[f->app]++; }
+    for (int i = 0; i < CUBETAS; i++) for (int j = 0; j < VIAS; j++) {
+        struct flujo *f = &fl[i][j]; if (!SIRVE(f)) continue;
+        if (todas) { f->corte = true; f->corte_t = t + 1500; f->bps = 0; k++; } else if (van[f->app] >= 2 && (!mejor || f->bps < mejor->bps)) mejor = f;
+    }
+#undef SIRVE
+    if (mejor) { mejor->corte = true; mejor->corte_t = t + 1500; mejor->bps = 0; k = 1; }
+    pthread_mutex_unlock(&mx); return k;
 }
 int filtro_de_quien(const uint8_t *p, size_t n) {
     struct abierto o; int r = -2; if (!abre(p, n, &o) || o.v6 || o.proto != 6 || (p[o.h + 13] & 0x12) != 2) return r;

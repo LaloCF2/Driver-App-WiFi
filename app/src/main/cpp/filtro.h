@@ -38,7 +38,10 @@ int filtro_apps(int64_t *v, int max);
 /* Mientras se juega, todo lo que no sea de estas apps comparte un tope. kbps 0: sin tope */
 void filtro_juego(const int *uid, int n, int kbps);
 /* Apps que pueden usar tambien el internet del telefono (suma.h) */
-void filtro_suma(const int *uid, int n);
+void filtro_suma(const int *uid, int n, bool menos);      /* menos: todas las apps, salvo las de la lista */
+/* Cierra descargas de esas apps que van por el adaptador, para que se abran por el otro lado. todas: cada una; si no, solo una, y de
+ * una app que tenga al menos dos: con una sola no se gana nada. otro: true si ese puerto ya va por el telefono. Devuelve cuantas */
+int filtro_mudar(bool (*otro)(int puerto), bool todas);
 bool filtro_escogida(const uint8_t *p, size_t n);
 /* De que app es esta conexion, para acelerarla. SUMA_NADIE (-2): ya es la de afuera, o no se puede */
 int filtro_de_quien(const uint8_t *p, size_t n);

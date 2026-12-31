@@ -137,7 +137,7 @@ object Descargas {
             escribir(d).use { p -> FileOutputStream(p.fileDescriptor).use { s ->
                 val canal = s.channel; val error = arrayOfNulls<Throwable>(1); val hilos = ArrayList<Thread>()
                 // Con dos internet hacen falta más: así a cada lado le tocan varias
-                Suma.aplicar(); val cuantos = if (d.marca == SIN_RANGO) 1 else conexiones.coerceAtLeast(if (Suma.sumandoAqui(app.packageName)) 6 else 1)
+                Suma.aplicar(); val cuantos = if (d.marca == SIN_RANGO) 1 else conexiones.coerceAtLeast(if (Suma.sumandoAqui(app.packageName)) 12 else 1)
                 repeat(cuantos) { k -> hilos += thread(name = "pedazo$k") { try { while (error[0] == null && d.estado == Descarga.Estado.BAJANDO) { val q = tomar(d) ?: break; try { conPaciencia(d) { traer(d, q, canal) } } finally { soltar(q) } } } catch (e: Throwable) { if (error[0] == null) error[0] = e } } }
                 var antes = d.hecho; var t = SystemClock.elapsedRealtime(); var suave = 0f; var vuelta = 0
                 while (hilos.any { it.isAlive }) { hilos.firstOrNull { it.isAlive }?.join(500); val h = SystemClock.elapsedRealtime(); if (h - t >= 500) { val x = (d.hecho - antes) * 1000f / (h - t); suave = if (suave == 0f) x else suave * .75f + x * .25f; d.porSegundo = suave.toLong(); antes = d.hecho; t = h; avisar(); if (++vuelta % 6 == 0) guardar() } }
