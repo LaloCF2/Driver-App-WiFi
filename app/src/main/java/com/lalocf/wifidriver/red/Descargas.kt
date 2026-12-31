@@ -156,12 +156,15 @@ object Descargas {
             escribir(d).use { p -> FileOutputStream(p.fileDescriptor).use { s ->
                 val canal = s.channel; val error = arrayOfNulls<Throwable>(1); val hilos = ArrayList<Thread>()
                 // Con dos internet hacen falta más: así a cada lado le tocan varias
-                Suma.aplicar(); val cuantos = if (d.marca == SIN_RANGO) 1 else partes(d.total); d.vivos.set(cuantos)
-                repeat(cuantos) { k -> hilos += thread(name = "pedazo$k") { try { while (error[0] == null && d.estado == Descarga.Estado.BAJANDO) { val q = tomar(d) ?: break; try { conPaciencia(d) { traer(d, q, canal) } } finally { soltar(q) } }; d.vivos.decrementAndGet() } catch (e: Throwable) {
+                Suma.aplicar(); val cuantos = if (d.marca == SIN_RANGO) 1 else partes(d.total); val deInicio = minOf(cuantos, if (conexiones > 0) cuantos else 6); d.vivos.set(deInicio)
+                // Se empieza con unas cuantas y se abren más mientras sirva: con un internet lento, muchas a la vez se estorban
+                fun lanza(k: Int) { hilos += thread(name = "pedazo$k") { try { while (error[0] == null && d.estado == Descarga.Estado.BAJANDO) { val q = tomar(d) ?: break; try { conPaciencia(d) { traer(d, q, canal) } } finally { soltar(q) } }; d.vivos.decrementAndGet() } catch (e: Throwable) {
                     // Si las demás siguen bajando, esta se retira y lo suyo lo toma otra: hay sitios que solo dejan unas cuantas a la vez
                     if (d.vivos.decrementAndGet() > 0 && d.hecho > 0 && e is IOException && e.message?.contains("ENOSPC") != true) Motor.anotar("descarga: sigo con ${d.vivos.get()} conexiones, ${e.message}") else if (error[0] == null) error[0] = e } } }
+                repeat(deInicio) { lanza(it) }; var etapa = 0f; var toca = SystemClock.elapsedRealtime() + 4000
                 var antes = d.hecho; var t = SystemClock.elapsedRealtime(); var suave = 0f; var vuelta = 0
-                while (hilos.any { it.isAlive }) { hilos.firstOrNull { it.isAlive }?.join(500); val h = SystemClock.elapsedRealtime(); if (h - t >= 500) { val x = (d.hecho - antes) * 1000f / (h - t); suave = if (suave == 0f) x else suave * .75f + x * .25f; d.porSegundo = suave.toLong(); antes = d.hecho; t = h; avisar(); if (++vuelta % 6 == 0) guardar() } }
+                while (hilos.any { it.isAlive }) { hilos.firstOrNull { it.isAlive }?.join(500); val h = SystemClock.elapsedRealtime(); if (h - t >= 500) { val x = (d.hecho - antes) * 1000f / (h - t); suave = if (suave == 0f) x else suave * .75f + x * .25f; d.porSegundo = suave.toLong(); antes = d.hecho; t = h; avisar(); if (++vuelta % 6 == 0) guardar()
+                    if (h >= toca && hilos.size < cuantos && error[0] == null && d.vivos.get() >= hilos.size) { if (suave > etapa * 1.08f) { etapa = suave; toca = h + 3500; repeat(minOf(3, cuantos - hilos.size)) { d.vivos.incrementAndGet(); lanza(hilos.size) } } else toca = Long.MAX_VALUE } } }
                 d.porSegundo = 0; error[0]?.let { throw it }
                 if (d.estado != Descarga.Estado.BAJANDO) { canal.force(false); guardar(); return }
                 if (d.total > 0 && d.hecho != d.total) throw IOException("llegó incompleto")

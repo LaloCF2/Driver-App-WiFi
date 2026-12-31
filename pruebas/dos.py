@@ -71,5 +71,7 @@ def modo(a, t, solo=False): L.suma_solo(ctypes.c_bool(solo)); L.suma_pesos(a, t)
 modo(1, 0); a = corre(4); modo(1, 1, True); w = corre(4); print(f"  solos: adaptador {a[0]:.1f} de {A_MB}, telefono {w[0]:.1f} de {W_MB}"); ok(a[0] > A_MB * .8 and w[0] > W_MB * .8, "cada lado solo da casi todo lo suyo")
 modo(12000, 9000); d = corre(8); print(f"  juntos: {d[0]:.1f} (adaptador {d[1]:.1f}, telefono {d[2]:.1f})"); ok(d[0] > (A_MB + W_MB) * .8, "dos internet distintos se suman")
 modo(12000, 9000); u = corre(1); print(f"  una sola conexion: {u[0]:.1f}"); ok(u[0] < A_MB * 1.1, "una sola conexion no se parte")
+# el internet del telefono se traba un rato: se deja de usar, y en cuanto vuelve se usa otra vez
+L.suma_solo(ctypes.c_bool(False)); L.suma_pesos(12000, 9000); normal = tw.bps; tw.bps = 100; x = corre(6, 14); print(f"  con el telefono muerto: {x[0]:.1f}"); ok(x[0] > A_MB * .45, "si un lado no contesta, el otro sigue"); tw.bps = normal; tw.libre = 0; Cw.f.clear(); time.sleep(4); x = corre(8); print(f"  y al volver: {x[0]:.1f} (telefono {x[2]:.1f})"); ok(x[2] > W_MB * .5, "y al volver se usa otra vez, sin esperar medio minuto")
 Cw.tope = ta; modo(1, 1); m = corre(8); print(f"  el mismo internet dos veces: {m[0]:.1f} de {A_MB}"); ok(m[0] > A_MB * .75, "con el mismo internet no se gana, pero tampoco se pierde mucho")
 print("DOS INTERNET:", "HAY FALLAS" if mal else "BIEN"); os._exit(mal > 0)

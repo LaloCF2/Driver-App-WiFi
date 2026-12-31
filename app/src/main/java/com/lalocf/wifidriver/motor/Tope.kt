@@ -46,7 +46,7 @@ object Tope {
         val v = ArrayList<Float>(); var a = 0L; var t = t0; val puntos = ArrayList<Pair<Long, Long>>().apply { add(0L to 0L) }
         while (va()) { Thread.sleep(CADA); val y = SystemClock.elapsedRealtime(); val x = n.get(); val m = (x - a) * 8f / 1000f / (y - t).coerceAtLeast(1); v += m; puntos += (y - t0) to x; a = x; t = y; cada(m)
             // Cada rato, si las últimas que se abrieron sirvieron, se abren más
-            if (h.size < maximo && y >= toca && v.size >= 10) { val va = v.takeLast(10).average().toFloat(); if (va > etapa * 1.06f) { etapa = va; val n0 = h.size; repeat(minOf(if (c == Suma.LOS_DOS) 8 else 4, maximo - n0)) { lanza(n0 + it, it * 60L) }; toca = y + 4000 } else toca = Long.MAX_VALUE } }
+            if (h.size < maximo && y >= toca && v.size >= 10) { val va = v.takeLast(10).average().toFloat(); if (va > etapa * 1.10f && fallas.size < 2) { etapa = va; val n0 = h.size; repeat(minOf(4, maximo - n0)) { lanza(n0 + it, it * 60L) }; toca = y + 4000 } else toca = Long.MAX_VALUE } }
         Motor.medir(); val seg = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(1); val la = (Motor.estado.bajada - sale) * 8f / 1000f / seg; val lt = (Motor.cuentasSuma()[0] - salt) * 8f / 1000f / seg; val abiertas = h.size
         val plazo = SystemClock.elapsedRealtime() + 1200; h.forEach { it.join((plazo - SystemClock.elapsedRealtime()).coerceAtLeast(1)) }
         // El arranque no cuenta: las conexiones tardan en agarrar vuelo
@@ -54,6 +54,11 @@ object Tope {
         val alto = if (v.size < 8) (v.maxOrNull() ?: 0f) else v.windowed(8).maxOf { it.average().toFloat() }
         return Vuelta(c, v.toFloatArray(), prom, maxOf(alto, prom), n.get(), (pasado(c) - fuera - (n.get() * 1.09f).toLong()).coerceAtLeast(0), fallas.toList(), abiertas, la, lt)
     }
+
+    /** Ida y vuelta: el internet cambia de un momento a otro, y así a cada camino le tocan un rato bueno y uno malo. */
+    val IDA_Y_VUELTA = listOf(Suma.ADAPTADOR, Suma.TELEFONO, Suma.LOS_DOS, Suma.LOS_DOS, Suma.TELEFONO, Suma.ADAPTADOR)
+    /** Las vueltas del mismo camino cuentan como una. */
+    private fun juntar(v: List<Vuelta>) = v.groupBy { it.camino }.map { (c, x) -> if (x.size == 1) x[0] else { fun m(f: (Vuelta) -> Float): Float { return x.map(f).average().toFloat() }; Vuelta(c, x.flatMap { it.curva.toList() }.toFloatArray(), m { it.prom }, x.maxOf { it.alto }, x.sumOf { it.gasto }, x.sumOf { it.otro }, x.flatMap { it.fallas }.distinct(), x.maxOf { it.hilos }, m { it.deAdaptador }, m { it.deTelefono }) } }
 
     /** Por [caminos], uno tras otro. [fin] llega en el hilo principal; con la lista vacía si no se pudo o se canceló. */
     fun empezar(caminos: List<Int>, seg: Int, fin: (List<Vuelta>, String) -> Unit): Boolean {
@@ -66,12 +71,12 @@ object Tope {
                 for ((k, c) in caminos.withIndex()) {
                     if (cancelado) break
                     camino = c; curva.clear(); val a = hechas.firstOrNull { it.camino == Suma.ADAPTADOR }; val b = hechas.firstOrNull { it.camino == Suma.TELEFONO }; if (a != null && b != null) Suma.medido(a.prom, b.prom); Motor.enPrincipal { Suma.probar(c) }; if (c != Suma.ADAPTADOR) { var e = 0; while (Suma.red == null && e++ < 80 && !cancelado) Thread.sleep(100); if (Suma.red == null) { mal = if (Suma.conDatos) "No encontré los datos móviles. Préndelos y repite." else "No encontré el Wi-Fi del teléfono. Préndelo, conéctalo a una red y repite."; break } }
-                    if (c == Suma.LOS_DOS) runCatching { Suma.compararSalidas() }
-                    Thread.sleep(700); avisa(); val v = bajar(c, seg * 1000L, 400_000_000, de, if (c == Suma.LOS_DOS) HILOS * 2 else HILOS, if (c == Suma.LOS_DOS) MAXIMO * 2 else MAXIMO, sigue = { !cancelado }) { m -> curva += m; avance = ((SystemClock.elapsedRealtime() - t) / largo).coerceIn(k / caminos.size.toFloat(), (k + 1f) / caminos.size); avisa() }
+                    if (c == Suma.LOS_DOS && hechas.none { it.camino == Suma.LOS_DOS }) runCatching { Suma.compararSalidas() }
+                    Thread.sleep(700); avisa(); val v = bajar(c, seg * 1000L, 400_000_000, de, if (c == Suma.LOS_DOS) HILOS + 4 else HILOS, if (c == Suma.LOS_DOS) MAXIMO + 8 else MAXIMO, sigue = { !cancelado }) { m -> curva += m; avance = ((SystemClock.elapsedRealtime() - t) / largo).coerceIn(k / caminos.size.toFloat(), (k + 1f) / caminos.size); avisa() }
                     if (cancelado) break; if (v.prom <= 0f) { mal = "No llegó nada por ${nombre(c)}." + (v.fallas.firstOrNull()?.let { " $it." } ?: ""); break }; hechas += v; avance = (k + 1f) / caminos.size
                 }
             } catch (e: Exception) { Motor.anotar("tope: $e"); mal = "Se cortó la prueba" }
-            Motor.enPrincipal { Suma.probar(null); corriendo = false; val r = if (cancelado || mal.isNotEmpty()) emptyList() else hechas.toList(); if (r.isNotEmpty()) guarda(r, desde); fin(r, if (cancelado) "" else mal); alCambiar.forEach { it() } }
+            Motor.enPrincipal { Suma.probar(null); corriendo = false; val r = if (cancelado || mal.isNotEmpty()) emptyList() else juntar(hechas.toList()); if (r.isNotEmpty()) guarda(r, desde); fin(r, if (cancelado) "" else mal); alCambiar.forEach { it() } }
         }
         return true
     }
@@ -79,7 +84,13 @@ object Tope {
     @Volatile var guardado = 0L; private set
     /** Cómo estaba cada lado: sirve para saber qué lo frena. */
     private fun lados(v: List<Vuelta>): List<Pair<String, String>> { val e = Motor.estado; val t = Suma.enlace; val con = v.any { it.camino != Suma.ADAPTADOR }
-        return listOfNotNull("Adaptador" to "${e.red}, canal ${canalDe(e.frecuencia)}, ${e.senal} dBm, enlace de ${e.mbps} Mbps", if (con && t != null) (if (Suma.conDatos) "Datos móviles" else "Wi-Fi del teléfono") to listOfNotNull(t.nombre ?: "sin nombre", t.canal.takeIf { it > 0 }?.let { "canal $it, ${t.banda}" }, t.senal.takeIf { it != 0 }?.let { "$it dBm" }, t.velocidadMbps.takeIf { it > 0 }?.let { "enlace de $it Mbps" }).joinToString() else null, if (con) Suma.mismaSalida?.let { "Salen a internet" to if (it) "Con la misma dirección" else "Con direcciones distintas" } else null) }
+        return listOfNotNull("Adaptador" to "${e.red}, canal ${canalDe(e.frecuencia)}, ${e.senal} dBm, enlace de ${e.mbps} Mbps", if (con && t != null) (if (Suma.conDatos) "Datos móviles" else "Wi-Fi del teléfono") to listOfNotNull(t.nombre ?: "sin nombre", t.canal.takeIf { it > 0 }?.let { "canal $it, ${t.banda}" }, t.senal.takeIf { it != 0 }?.let { "$it dBm" }, t.velocidadMbps.takeIf { it > 0 }?.let { "enlace de $it Mbps" }).joinToString() else null, if (con) "Salen a internet" to when (Suma.mismaSalida) { true -> "Con la misma dirección"; false -> "Con direcciones distintas"; else -> "No contestó uno de los dos" } else null, canales()?.let { "Canales" to it }) }
+    /** Dos canales de 2.4 GHz que se enciman sin ser el mismo se estorban más que si lo compartieran. Null: no pasa. */
+    fun canales(): String? { val a = Motor.estado.frecuencia; val b = Suma.enlace?.frecuencia ?: 0; if (Suma.conDatos || a !in 1..2999 || b !in 1..2999) return null; val x = canalDe(a); val y = canalDe(b); if (kotlin.math.abs(x - y) !in 1..4) return null
+        val libre = listOf(1, 6, 11).filter { kotlin.math.abs(it - x) >= 5 }.let { l -> l.minByOrNull { kotlin.math.abs(it - y) } }; return "Tus redes usan los canales $x y $y, que se enciman y se estorban." + (if (libre != null) " Pon ${Suma.enlace?.nombre ?: "la del teléfono"} en el canal $libre." else " Pon una en el 1 y la otra en el 6 o el 11.") }
+    /** Si uno de los lados casi no puso nada cuando iban juntos. */
+    fun flojo(v: List<Vuelta>): String? { val d = v.firstOrNull { it.camino == Suma.LOS_DOS } ?: return null; val b = v.firstOrNull { it.camino == Suma.TELEFONO }?.prom ?: 0f; val a = v.firstOrNull { it.camino == Suma.ADAPTADOR }?.prom ?: 0f
+        return if (b > 1f && d.deTelefono < b * .2f) "Yendo juntos, el Wi-Fi casi no contestó: puso ${mbps(d.deTelefono)} Mbps. Repite la prueba cuando tu internet ande mejor." else if (a > 1f && d.deAdaptador < a * .2f) "Yendo juntos, el adaptador casi no contestó: puso ${mbps(d.deAdaptador)} Mbps. Repite la prueba cuando tu internet ande mejor." else null }
     /** Por qué sumar no ganó. */
     fun freno(v: List<Vuelta>): String { val a = v.firstOrNull { it.camino == Suma.ADAPTADOR }?.prom ?: 0f; val b = v.firstOrNull { it.camino == Suma.TELEFONO }?.prom ?: 0f; val t = Suma.enlace; return when {
         Suma.mismoRouter() -> "Los dos están en la misma red. Tu módem sí ve dos aparatos, pero reparte un solo internet y uno solo ya casi lo llena."

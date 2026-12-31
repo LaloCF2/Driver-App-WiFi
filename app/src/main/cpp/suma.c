@@ -29,7 +29,7 @@ struct udp { bool ajeno; int fd; uint32_t yo, el; uint16_t aqui, alla; int64_t v
 static struct udp u[UDPS]; static volatile bool acelera, todo, respaldo;
 static void (*entrega)(const uint8_t *, size_t); static volatile uint32_t dns_de, dns_a;      /* aparatos del repetidor */
 static struct con k[CONEXIONES]; static int16_t cab[4096]; static volatile uint8_t hay[65536];        /* cajones por direccion y puerto de la app */ static struct suma_ops op; static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static pthread_t hilo;
-static int ep = -1, despierta = -1; static volatile bool anda; static int peso_a = 1, peso_t; static volatile int va_a, va_t; static int64_t nace_a, nace_t; static bool primera, solo_tel; static int fallas; static int64_t pausa, cuenta[6];
+static int ep = -1, despierta = -1; static volatile bool anda; static int peso_a = 1, peso_t; static volatile int va_a, va_t; static int64_t nace_a, nace_t; static bool primera, solo_tel; static int fallas, castigo; static int64_t pausa, llego_t, cuenta[6];       /* llego_t: ultima vez que el telefono trajo algo */
 /* Las conexiones de las apps escogidas que se quedaron en el adaptador. Solo las toca el hilo que lee la VPN */
 enum { ADS = 200, VIVA = 1500 };
 static struct { uint32_t el; uint16_t aqui; int64_t visto; } ad[ADS]; static uint8_t adh[65536];
@@ -94,10 +94,12 @@ static void escribe(struct con *c) {
 }
 /* Por aqui no hubo camino: la misma conexion sigue por el adaptador, y la app ni se entera */
 static void regresa(struct con *c, int64_t t) {
-    if (c->via == TODO) { corta(c); return; }
+    if (c->via == TODO || (!c->via && solo_tel)) { corta(c); return; }        /* solo por el telefono: que la app lo intente otra vez por ahi */
     close(c->fd); c->fd = -1; if (!c->via) cuenta[2]--;
     c->est = REGRESADA; c->visto = t; op.adaptador(c->syn, (size_t)c->syn_n); if (c->via) return;
-    cuenta[4]++; if (++fallas >= 3) { pausa = t + 30000; fallas = 0; }
+    cuenta[4]++;
+    /* Con el internet lleno, abrir tarda. Mientras por ahi siga llegando algo no se castiga; y si de plano no contesta, descansa poquito y cada vez mas */
+    if (t - llego_t > 4000 && ++fallas >= 3) { pausa = t + (3000 << castigo); if (castigo < 3) castigo++; fallas = 0; }
 }
 static void abre(struct con *c, int64_t t) {
     c->fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0); if (!c->via) cuenta[2]++;
@@ -115,7 +117,7 @@ static void abre(struct con *c, int64_t t) {
 static void evento(struct con *c, uint32_t ev, int64_t t) {
     if (c->est == CONECTA) {
         int e = 0; socklen_t l = sizeof e; getsockopt(c->fd, SOL_SOCKET, SO_ERROR, &e, &l); if (e || ev & (EPOLLERR | EPOLLHUP)) { regresa(c, t); return; }
-        if (!c->via) fallas = 0;
+        if (!c->via) { fallas = castigo = 0; llego_t = t; }
         c->b = malloc(BAJA); c->s = malloc(SUBE); if (!c->b || !c->s) { regresa(c, t); return; }
         if (!c->via) cuenta[3]++;
         c->est = SALUDA; c->t = t; manda(c, c->inicio, SYN | ACK, 0, 0); vigila(c); return;
@@ -124,7 +126,7 @@ static void evento(struct con *c, uint32_t ev, int64_t t) {
     if (ev & EPOLLOUT) { bool lleno = SUBE - c->sn < 8192; escribe(c); if (lleno && SUBE - c->sn >= 8192) acusa(c); }
     if (ev & (EPOLLIN | EPOLLHUP | EPOLLERR)) while (c->bn < BAJA && !c->red_fin) {
         uint32_t o = (c->bi + c->bn) % BAJA, m = BAJA - o; if (m > BAJA - c->bn) m = BAJA - c->bn;
-        ssize_t n = recv(c->fd, c->b + o, m, 0); if (n > 0) { c->bn += (uint32_t)n; if (!c->via) cuenta[0] += n; c->visto = t; if ((uint32_t)n < m) break; continue; }
+        ssize_t n = recv(c->fd, c->b + o, m, 0); if (n > 0) { c->bn += (uint32_t)n; if (!c->via) { cuenta[0] += n; llego_t = t; } c->visto = t; if ((uint32_t)n < m) break; continue; }
         if (!n) c->red_fin = true; else if (errno != EAGAIN && errno != EINTR) { corta(c); return; }
         break;
     }
@@ -143,7 +145,7 @@ static void reloj(int64_t t) {
         struct con *c = &k[i]; if (c->est == LIBRE || c->est == NUEVA) continue;
         if (c->est == REPOSO) { if (t - c->visto > 3000) suelta(c); continue; }
         if (c->est == REGRESADA) { if (t - c->visto > 30000) suelta(c); continue; }
-        if (c->est == CONECTA) { if (t - c->t > 2500) regresa(c, t); continue; }
+        if (c->est == CONECTA) { if (t - c->t > 3500) regresa(c, t); continue; }
         if (c->est == SALUDA) { if (t - c->t > 1000) { if (++c->retro > 5) suelta(c); else { c->t = t; manda(c, c->inicio, SYN | ACK, 0, 0); } } continue; }
         if (c->sig != c->una && t - c->t > (200 << (c->retro > 5 ? 5 : c->retro))) { if (++c->retro > 9) { corta(c); continue; } c->sig = c->una; c->fin_ido = false; c->t = t; c->tramo = 8; if (!c->vent) c->vent = 1; empuja(c, t); }       /* se repite desde lo ultimo confirmado */
         if (t - c->visto > (c->app_fin || c->red_fin ? 60000 : 3600000)) corta(c);
@@ -191,7 +193,7 @@ static bool sale_tcp(const uint8_t *p, size_t n, bool escogida, int uid, bool *t
         if (mia || n > sizeof k[0].syn) goto fin;
         int via = -1; if (ampara) via = TODO; else {
             /* un saludo repetido se queda donde ya iba */
-            if (escogida && peso_t && puede) { if (t >= pausa && !(adh[aqui] && ad[adh[aqui] - 1].el == el && t - ad[adh[aqui] - 1].visto < 8000) && toca_tel(t)) { via = OTRA; primera = false; nace_t = t; ad_quita(aqui); } else { ad_pon(aqui, el, t); nace_a = t; } }
+            if (escogida && peso_t && puede) { if ((solo_tel || t >= pausa) && !(adh[aqui] && ad[adh[aqui] - 1].el == el && t - ad[adh[aqui] - 1].visto < 8000) && toca_tel(t)) { via = OTRA; primera = false; nace_t = t; ad_quita(aqui); } else { ad_pon(aqui, el, t); nace_a = t; } }
             if (via < 0 && rapida) via = RAPIDA;
         }
         if (via < 0) goto fin;
@@ -240,7 +242,7 @@ void suma_reparte(void (*f)(const uint8_t *, size_t), uint32_t de) { pthread_mut
 void suma_dns(uint32_t a) { dns_a = a; }
 void suma_respaldo(bool si) { respaldo = si; }
 /* Al aparecer el segundo internet le toca la primera conexion: con pocas, si no, nunca le llegaria una */
-void suma_solo(bool si) { solo_tel = si; }
+void suma_solo(bool si) { if (si != solo_tel) { pausa = 0; fallas = castigo = 0; } solo_tel = si; }
 void suma_carga(int a, int t) { va_a = a < 0 ? 0 : a; va_t = t < 0 ? 0 : t; }
 bool suma_tiene(int puerto) { return puerto > 0 && puerto < 65536 && hay[puerto]; }
 int suma_suelta(void) { int n = 0; pthread_mutex_lock(&mx); for (int i = 0; i < CONEXIONES; i++) if (k[i].est >= SALUDA && k[i].est <= ABIERTA && !k[i].via && !k[i].ajeno) { corta(&k[i]); n++; } pthread_mutex_unlock(&mx); return n; }
@@ -251,7 +253,7 @@ void suma_todo(bool si) { todo = si; }
 void suma_cuentas(int64_t v[6]) { int64_t t = ahora(), n = 0; for (int i = 0; i < ADS; i++) n += ad[i].aqui && t - ad[i].visto < VIVA; pthread_mutex_lock(&mx); cuenta[5] = n; memcpy(v, cuenta, sizeof cuenta); pthread_mutex_unlock(&mx); }
 int suma_iniciar(const struct suma_ops *o) {
     if (anda) return 0;
-    op = *o; for (int i = 0; i < CONEXIONES; i++) { memset(&k[i], 0, sizeof k[i]); k[i].fd = -1; } memset(cab, 0, sizeof cab); memset((void *)hay, 0, sizeof hay); memset(cuenta, 0, sizeof cuenta); memset(ad, 0, sizeof ad); memset(adh, 0, sizeof adh); primera = true; fallas = 0; pausa = 0; va_a = va_t = 0; nace_a = nace_t = 0;
+    op = *o; for (int i = 0; i < CONEXIONES; i++) { memset(&k[i], 0, sizeof k[i]); k[i].fd = -1; } memset(cab, 0, sizeof cab); memset((void *)hay, 0, sizeof hay); memset(cuenta, 0, sizeof cuenta); memset(ad, 0, sizeof ad); memset(adh, 0, sizeof adh); primera = true; fallas = castigo = 0; pausa = llego_t = 0; va_a = va_t = 0; nace_a = nace_t = 0;
     ep = epoll_create1(EPOLL_CLOEXEC); despierta = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK); struct epoll_event e = {.events = EPOLLIN, .data.u32 = CONEXIONES};
     if (ep < 0 || despierta < 0 || epoll_ctl(ep, EPOLL_CTL_ADD, despierta, &e)) return -1;
     anda = true; if (pthread_create(&hilo, NULL, vuelta, NULL)) { anda = false; return -1; }

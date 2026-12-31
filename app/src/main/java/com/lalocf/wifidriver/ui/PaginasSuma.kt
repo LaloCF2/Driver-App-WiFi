@@ -105,14 +105,14 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
     private fun sugerir() { val app = context.applicationContext; thread { val v = Apps.instaladas(app).filter { Suma.conviene(it) }.map { it.packageName }; post { Suma.apps = Suma.apps + v + app.packageName; puestas = ""; latido() } } }
     private fun mide() {
         if (Tope.corriendo) { Tope.cancelar(); return }
-        val ok = Tope.empezar(listOf(Suma.ADAPTADOR, Suma.TELEFONO, Suma.LOS_DOS), 15) { v, mal -> if (isAttachedToWindow) { if (v.isEmpty()) { r.vaciar(); if (mal.isNotEmpty()) r.addView(context.nota(mal), medidas(TODO, JUSTO, arriba = dp(12), izq = dp(4))) } else resultado(v) } }
+        val ok = Tope.empezar(Tope.IDA_Y_VUELTA, 9) { v, mal -> if (isAttachedToWindow) { if (v.isEmpty()) { r.vaciar(); if (mal.isNotEmpty()) r.addView(context.nota(mal), medidas(TODO, JUSTO, arriba = dp(12), izq = dp(4))) } else resultado(v) } }
         if (!ok) Toast.makeText(context, "Primero conecta el adaptador a una red", Toast.LENGTH_LONG).show() else { vibrarSuave(context); keepScreenOn = true }
     }
     private var curva: CurvaViva? = null; private var dice: TextView? = null
     private fun prueba() {
         if (!Tope.corriendo) { b.text = if (r.childCount > 0) "Medir otra vez" else "¿Me conviene sumar?"; keepScreenOn = false; curva = null; return }
-        b.text = "Cancelar"; if (curva == null) { ultima = null; r.vaciar(); curva = CurvaViva(context); dice = context.texto("", 15f, Color.TEXTO, true).apply { fontFeatureSettings = "tnum" }; r.addView(context.tarjeta { setPadding(dp(16), dp(14), dp(16), dp(14)); addView(dice); addView(curva, medidas(TODO, dp(120), arriba = dp(8))); addView(context.nota("Mido el adaptador solo, el Wi-Fi solo y los dos juntos. Tarda como un minuto."), medidas(TODO, JUSTO, arriba = dp(8))) }, medidas(TODO, JUSTO, arriba = dp(14))) }
-        val d = synchronized(Tope.curva) { Tope.curva.toFloatArray() }; curva?.poner(d, 60, when (Tope.camino) { Suma.LOS_DOS -> Color.AMBAR; Suma.TELEFONO -> PALETA[0]; else -> Color.VERDE }); dice?.text = "${Tope.nombre(Tope.camino)}: ${if (d.isEmpty()) "conectando…" else "${mbps(d.last())} Mbps"}"
+        b.text = "Cancelar"; if (curva == null) { ultima = null; r.vaciar(); curva = CurvaViva(context); dice = context.texto("", 15f, Color.TEXTO, true).apply { fontFeatureSettings = "tnum" }; r.addView(context.tarjeta { setPadding(dp(16), dp(14), dp(16), dp(14)); addView(dice); addView(curva, medidas(TODO, dp(120), arriba = dp(8))); addView(context.nota("Mido el adaptador, el Wi-Fi y los dos juntos, y luego al revés, para que un mal rato del internet no le toque a uno solo. Tarda como un minuto."), medidas(TODO, JUSTO, arriba = dp(8))) }, medidas(TODO, JUSTO, arriba = dp(14))) }
+        val d = synchronized(Tope.curva) { Tope.curva.toFloatArray() }; curva?.poner(d, 36, when (Tope.camino) { Suma.LOS_DOS -> Color.AMBAR; Suma.TELEFONO -> PALETA[0]; else -> Color.VERDE }); dice?.text = "${Tope.nombre(Tope.camino)}: ${if (d.isEmpty()) "conectando…" else "${mbps(d.last())} Mbps"}"
     }
     private fun resultado(v: List<Tope.Vuelta>, entra: Boolean = true) {
         val c = context; ultima = v; r.vaciar(); curva = null; val g = Tope.ganancia(v) ?: 0; val solo = v.filter { it.camino != Suma.LOS_DOS }.maxByOrNull { it.prom }!!; val dos = v.first { it.camino == Suma.LOS_DOS }
@@ -120,6 +120,7 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
             g >= 4 -> "Casi no se gana: $g %" to Tope.freno(v); else -> "Aquí no se gana" to Tope.freno(v) }
         r.addView(c.columna { background = placa(Color.PIEZA, dp(20).toFloat(), if (g >= 10) Color.VERDE else Color.LINEA, dp(1)); setPadding(dp(18), dp(16), dp(18), dp(12)); addView(c.texto(t, 19f, if (g >= 10) Color.BIEN else Color.TEXTO, true)); addView(c.nota(n), medidas(TODO, JUSTO, arriba = dp(4)))
             addView(c.texto("Juntos: ${mbps(dos.deAdaptador)} el adaptador + ${mbps(dos.deTelefono)} el ${if (Suma.conDatos) "teléfono" else "Wi-Fi"}", 14f, Color.TEXTO).apply { fontFeatureSettings = "tnum" }, medidas(TODO, JUSTO, arriba = dp(8)))
+            listOfNotNull(Tope.flojo(v), Tope.canales()).forEach { addView(c.texto(it, 14f, Color.AMBAR).apply { setLineSpacing(0f, 1.18f) }, medidas(TODO, JUSTO, arriba = dp(8))) }
             val mejor = if (g >= 4) Suma.LOS_DOS else solo.camino; addView(c.enlace(if (Suma.camino == mejor) "Ya está puesto" else "Dejar ${Tope.nombre(mejor).replaceFirstChar(Char::lowercase)}") { escoger(mejor) }, medidas(TODO, JUSTO, arriba = dp(6))) }, medidas(TODO, JUSTO, arriba = dp(14)))
         r.addView(c.vueltas(v), medidas(TODO, JUSTO, arriba = dp(10))); val otro = v.sumOf { it.otro }; r.addView(c.nota("Gastó ${tamano(v.sumOf { it.gasto })}." + if (otro > 5_000_000) " Ojo: algo más estaba usando internet (${tamano(otro)}), así que repítela con lo demás cerrado." else ""), medidas(TODO, JUSTO, arriba = dp(8), izq = dp(4)))
         if (Tope.guardado > 0) r.addView(c.boton("Compartir este resultado") { mandarTexto(c, Tope.guardado) }, medidas(TODO, dp(50), arriba = dp(10))); if (entra) r.entrar(); prueba()
