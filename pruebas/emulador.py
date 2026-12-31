@@ -88,7 +88,8 @@ def copia():
     for _ in range(4):
         if 'text="Olvidar"' in pantalla(): tocar("Olvidar"); time.sleep(1)
     revisar("Hacer una copia" not in pantalla(), "olvida la red"); tocar("Traer una copia"); time.sleep(3); tocar("Show roots"); time.sleep(1); tocar("Downloads"); time.sleep(2); foto("46-escoger"); tocar("contrasenas.wifidriver"); time.sleep(1.5); clave("clave99"); time.sleep(.5); tocar("Traer contraseñas"); time.sleep(.5); foto("46b-clave"); revisar(ver("Olvidar", 40), "la copia regresa las contraseñas"); foto("47-traida"); atras()
-NUEVO = os.environ.get("NUEVO") == "true"        # "[nuevo]": solo lo de la última tanda
+ULTIMO = os.environ.get("ULTIMO") == "true"        # "[ultimo]": nada más la función que se acaba de escribir
+NUEVO = ULTIMO or os.environ.get("NUEVO") == "true"        # "[nuevo]": solo lo de la última tanda
 RAPIDO = NUEVO or os.environ.get("RAPIDO") == "true"      # "[rapido]" en el mensaje del commit: solo lo nuevo
 def bajar_a(t, veces=8):
     """Baja hasta que se vea el texto y lo toca"""
@@ -268,10 +269,13 @@ def nuevas17():
         # la app se tiene a sí misma como «el otro»: así se prueban los dos lados
         n = len(Mas.pidio); compartir(f"{U}/bueno.zip"); time.sleep(5); foto("932-del-otro"); y = [q for q in Mas.pidio[n:] if q[0] == "/bueno.zip"]; di(f"  pidió {y}"); revisar(sum(b - a for _, a, b in y) < 1000, "si el otro ya lo tiene, no se baja otra vez de internet"); d = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/bueno (1).zip'", bin=True); revisar(d == Mas.F["/bueno.zip"], "y llega idéntico")
     else: revisar(False, "da el código para enlazar")
-    sh("rm -f /sdcard/g.mp4"); h = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 12 --bit-rate 6000000 --size 720x1280 /sdcard/g.mp4"]); s("Tu día en 3D", 4); atras(); s("Reposo", 5); atras(); h.wait(timeout=40); time.sleep(2); v = adb("exec-out", "cat /sdcard/g.mp4", bin=True); i = v.rfind(b"moov") - 4; di(f"  video {len(v)}, índice en {i}")
-    if i > 0:
-        libre = struct.pack(">I", 24 << 20) + b"free" + bytes((24 << 20) - 8); Mas.F["/peli.mp4"] = v[:i] + libre + v[i:]; compartir(f"{U}/peli.mp4"); revisar(ver("Ver mientras baja", 25), "un video se puede ver mientras baja"); time.sleep(1); foto("933-ver"); arriba("Ver mientras baja"); time.sleep(9); foto("934-viendo"); time.sleep(3); foto("935-viendo"); sh("input tap 540 400"); time.sleep(.4); foto("936-controles"); r = sh("logcat -d -s WifiDriver"); revisar("ver: peli.mp4" in r and "ver: error" not in r, "lo abre aunque no haya terminado"); di("  " + " / ".join(l[-90:] for l in r.splitlines() if "ver:" in l)); sh("settings put system accelerometer_rotation 0"); atras(); time.sleep(1); revisar(ver("El video está completo", 90), "termina de bajar completo"); foto("937-video")
-    s("Descargas", 1.5); bajar(2); foto("938-opciones"); revisar("Dejarle lugar a los demás" in baja_a("Dejarle lugar", 3), "se escoge cuándo ceder"); bajar_a("Siempre"); subir(); compartir("http://10.99.2.2:8099/otra.bin"); time.sleep(9); foto("939-cede"); revisar(ver("le deja lugar", 20), "la descarga cede el paso"); foto("939b-cede"); bajar(2); bajar_a("Si uso algo"); subir()
+    sh("rm -f /sdcard/g.mp4"); h = subprocess.Popen(["adb", "shell", "screenrecord --time-limit 12 --bit-rate 6000000 --size 720x1280 /sdcard/g.mp4"]); s("Tu día en 3D", 4); atras(); s("Reposo", 5); atras(); h.wait(timeout=40); time.sleep(2); v = adb("exec-out", "cat /sdcard/g.mp4", bin=True); cajas = {}; o = 0
+    while o + 8 <= len(v): t = struct.unpack(">I", v[o:o + 4])[0] or len(v) - o; cajas[v[o + 4:o + 8]] = (o, t); o += max(t, 8)
+    di(f"  video {len(v)}, {cajas}")
+    if b"moov" in cajas:
+        # el índice se pasa al final, como lo dejan muchas cámaras, y en su lugar queda un hueco igual
+        i, t = cajas[b"moov"]; indice = v[i:i + t]; v = v[:i] + struct.pack(">I", t) + b"free" + bytes(t - 8) + v[i + t:]; Mas.F["/peli.mp4"] = v + struct.pack(">I", 24 << 20) + b"free" + bytes((24 << 20) - 8) + indice; compartir(f"{U}/peli.mp4"); time.sleep(5); foto("933-ver"); sh("input tap 280 1446"); time.sleep(9); foto("934-viendo"); time.sleep(3); foto("935-viendo"); sh("input tap 540 400"); time.sleep(.5); foto("936-controles"); sh("input tap 780 2230"); time.sleep(4); foto("936b-brinco"); r = sh("logcat -d -s WifiDriver"); revisar("ver: peli.mp4" in r and "ver: error" not in r, "lo abre aunque no haya terminado"); di("  " + " / ".join(l[-90:] for l in r.splitlines() if "ver:" in l)); sh("settings put system accelerometer_rotation 0"); atras(); time.sleep(1); revisar(ver("El video está completo", 90), "termina de bajar completo"); foto("937-video")
+    s("Descargas", 1.5); bajar(2); foto("938-opciones"); revisar("Dejarle lugar a los demás" in baja_a("Dejarle lugar", 3), "se escoge cuándo ceder"); bajar_a("Siempre"); subir(); compartir("http://10.99.2.2:8099/otra.bin"); time.sleep(9); foto("939-cede"); revisar("le dejo lugar a tu casa" in sh("logcat -d -s WifiDriver"), "la descarga cede el paso"); foto("939b-cede"); bajar(2); bajar_a("Si uso algo"); subir()
     # navegador
     s("Navegador", 2); foto("940-inicio"); tocar("Buscar en Google"); time.sleep(1); sh("input text '10.99.2.2:8098/p1.html'"); time.sleep(1); sh("input keyevent 66"); revisar(ver("Pagina numero 1", 20), "abre la página"); time.sleep(1.5); foto("941-pagina"); m = re.search(r'text="Ir a la otra"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla()) or re.search(r'content-desc="Ir a la otra"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
     if m: a, b, c, d = map(int, m.groups()); X, Y = (a + c) // 2, (b + d) // 2; sh(f"input swipe {X} {Y} {X} {Y} 900"); time.sleep(1); foto("942-sostener"); arriba("Abrir en otra pestaña"); time.sleep(2.5)
@@ -281,6 +285,7 @@ def nuevas17():
     Mas.F.clear(); bajar_a("Para leer sin internet"); time.sleep(1); foto("950-guardadas"); arriba("Pagina 2"); time.sleep(3); foto("951-leer"); revisar(ver("Pagina numero 2", 10), "y se lee aunque el sitio ya no conteste"); atras(); atras(); time.sleep(1); m = re.search(r'content-desc="(Pestañas, [^"]*)"', fresca())
     if m: tocar(m[1]); time.sleep(1); tocar("Cerrar todas"); time.sleep(1); foto("952-cerradas")
     revisar(ver("¿Qué vas a bajar?", 8), "cerrar todas deja el inicio"); atras(); inicio(); revisar(ver("Conectado a Casa Lalo", 8), "y la conexión sigue"); viva()
+    s("Mi otro aparato", 1.5); bajar_a("Separarlos"); time.sleep(.8); arriba("Separar"); time.sleep(1); inicio()
     # comparar de verdad dos redes guardadas
     tocar("Desconectar"); ver("Adaptador listo", 15); sh("input swipe 540 1700 540 1000 300"); time.sleep(.8); bajar_a("Solo WPA3"); time.sleep(1); clave("secreto de lalo"); tocar("Conectar"); revisar(ver("Conectado a Solo WPA3", 25), "entra a la segunda red"); time.sleep(3)
     s("La mejor de tus redes", 2); subir(); arriba("Comparar mis redes" if "Comparar mis redes" in fresca() else "Comparar otra vez"); time.sleep(6); foto("960-comparando"); hasta(lambda: "Medido hace" in fresca(), 120); time.sleep(1); foto("961-comparadas"); p = fresca(); revisar("Aquí se quedó" in p and "Casa Lalo" in p and "Solo WPA3" in p, "entra a cada red, mide y dice en cuál se quedó"); inicio(); time.sleep(2)
@@ -649,7 +654,8 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if NUEVO: nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
+    if ULTIMO: nuevas17()
+    elif NUEVO: nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
     else: ancho(); nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
     log = sh("logcat -d")

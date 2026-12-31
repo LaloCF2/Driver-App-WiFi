@@ -8,7 +8,7 @@ jobs:
   emulador:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    env: { RAPIDO: "${{ contains(github.event.head_commit.message, '[rapido]') }}", NUEVO: "${{ contains(github.event.head_commit.message, '[nuevo]') }}" }
+    env: { RAPIDO: "${{ contains(github.event.head_commit.message, '[rapido]') }}", NUEVO: "${{ contains(github.event.head_commit.message, '[nuevo]') }}", ULTIMO: "${{ contains(github.event.head_commit.message, '[ultimo]') }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

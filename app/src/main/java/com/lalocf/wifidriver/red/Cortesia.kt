@@ -53,7 +53,7 @@ object Cortesia {
                 val ms = runCatching { eco?.medir(800) }.getOrNull(); if (ms == null) { if (++mudos % 6 == 0) { eco?.close(); eco = null } } else { mudos = 0; base = minOf(base * 1.0008f, ms); ultimos.addLast(ms); if (ultimos.size > 3) ultimos.removeFirst() }
                 val va = Descargas.activas.sumOf { it.porSegundo }
                 if (!si) { limite = 0; cede = null } else {
-                    cede = para ?: "tu casa"; val sobra = if (ms == null && mudos < 6) 120f else if (ultimos.isEmpty()) 0f else ultimos.sorted()[ultimos.size / 2] - base; val tope = if (para != null && Juego.jugando != null) 35 else 60; var l = limite
+                    (para ?: "tu casa").let { if (it != cede) Motor.anotar("descarga: le dejo lugar a $it") }; cede = para ?: "tu casa"; val sobra = if (ms == null && mudos < 6) 120f else if (ultimos.isEmpty()) 0f else ultimos.sorted()[ultimos.size / 2] - base; val tope = if (para != null && Juego.jugando != null) 35 else 60; var l = limite
                     if (l == 0L) l = if (para != null) maxOf(va / 2, MINIMO * 3) else maxOf(va, MINIMO * 4)
                     l = if (sobra > tope) maxOf((minOf(l, maxOf(va, MINIMO)) * .8f).toLong(), MINIMO) else if (sobra < tope * .45f) minOf((l * 1.10f).toLong() + 8_000, maxOf(va * 2, MINIMO * 4)) else l; limite = l
                 }
