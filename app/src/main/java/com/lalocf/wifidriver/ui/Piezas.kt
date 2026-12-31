@@ -85,6 +85,8 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
     /** Se ve: aquí empieza lo que gasta (ping, consultas). */
     open fun alMostrar() {}
     open fun alOcultar() {}
+    /** El botón de regresar del teléfono. True: la página lo usó y sigue abierta. */
+    open fun regresar() = false
     /** Cambió algo del adaptador. */
     open fun alCambiar() {}
     open fun arriba() = desliza.smoothScrollTo(0, 0)

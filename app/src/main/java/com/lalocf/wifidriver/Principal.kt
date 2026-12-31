@@ -136,7 +136,7 @@ class Principal : Activity(), Anfitrion {
         val r = registro
         when {
             r != null -> { registro = null; r.salir { raiz.removeView(r) } }
-            pila.isNotEmpty() -> cerrar()
+            pila.isNotEmpty() -> if (!pila.last().regresar()) cerrar()
             (secciones[parte] as? HerramientasSeccion)?.limpiar() == true -> {}
             parte != 0 -> ir(0)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -155,7 +155,7 @@ class Principal : Activity(), Anfitrion {
         if (i?.action != DESCARGAS && i?.action != Intent.ACTION_SEND) return false
         val u = if (i.action == Intent.ACTION_SEND) com.lalocf.wifidriver.red.Descargas.enlace(i.getStringExtra(Intent.EXTRA_TEXT)) else null
         if (i.action == Intent.ACTION_SEND && u == null) android.widget.Toast.makeText(this, "Ahí no viene ningún enlace", android.widget.Toast.LENGTH_SHORT).show()
-        i.action = null; mano.post { if (pila.lastOrNull() is DescargasPagina) { if (u == null) return@post; cerrar() }; abrir(DescargasPagina(this, this, u)) }; return true
+        i.action = null; mano.post { if (u != null) { com.lalocf.wifidriver.red.Descargas.compartida(u); android.widget.Toast.makeText(this, "Ya empezó a bajar", android.widget.Toast.LENGTH_SHORT).show() }; if (pila.lastOrNull() !is DescargasPagina) abrir(DescargasPagina(this, this)) }; return true
     }
 
     /** El toque en un aviso: abre la herramienta que lo resuelve. Solo reconoce las que la app usa en sus avisos. */

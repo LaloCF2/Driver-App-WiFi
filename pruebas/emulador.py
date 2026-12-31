@@ -113,7 +113,7 @@ def nuevas14():
     """Lo de la 1.0.0-3: tope de verdad, sumar, el mejor lugar, enlace malo y salud. Con el adaptador en Casa Lalo"""
     s = lambda t, n=1.5: (directo(t), time.sleep(n)); inicio()
     s("Tu tope de verdad"); foto("600-tope"); arriba("Medir 30 segundos"); time.sleep(9); foto("600b-midiendo"); time.sleep(12); foto("600c-midiendo"); revisar(ver("En descargas", 60), "mide el tope de verdad"); time.sleep(1); foto("601-tope"); bajar(); foto("601b-tope"); atras(); g = [l for l in guardadas() if '"n":"Tope en' in l]; di("  " + (g[0][:500] if g else "nada")); revisar(bool(g) and "Lo más alto" in g[0], "y lo guarda con su promedio y lo más alto")
-    s("Sumar dos internet"); foto("610-suma"); arriba("¿Me conviene sumar?"); time.sleep(12); foto("610b-midiendo"); time.sleep(26); foto("610c-midiendo"); revisar(ver("Gastó ", 60), "compara uno, otro y los dos juntos"); time.sleep(1.5); foto("611-resultado"); p = fresca(); revisar("Los dos juntos" in p and "Wi-Fi del teléfono" in p, "con una barra por camino"); bajar(); foto("611b-suma"); g = [l for l in guardadas() if "¿Conviene sumar?" in l]; di("  " + (g[0][:700] if g else "nada")); revisar(bool(g), "y queda guardado")
+    s("Sumar dos internet"); foto("610-suma"); arriba("¿Me conviene sumar?"); time.sleep(12); foto("610b-midiendo"); time.sleep(26); foto("610c-midiendo"); revisar(ver("Juntos: ", 60), "compara uno, otro y los dos juntos"); time.sleep(1.5); foto("611-resultado"); p = fresca(); revisar("Los dos juntos" in p and "Wi-Fi del teléfono" in p, "con una barra por camino"); bajar(); foto("611b-suma"); g = [l for l in guardadas() if "¿Conviene sumar?" in l]; di("  " + (g[0][:700] if g else "nada")); revisar(bool(g), "y queda guardado")
     camino(1); revisar(ver("Sumando", 20), "se quedan los dos"); time.sleep(1); foto("612-los-dos"); camino(2); time.sleep(2); foto("612b-solo-wifi"); revisar(ver("El adaptador espera", 25), "y se puede escoger solo uno"); camino(0); time.sleep(1); inicio(); revisar(ver("Conectado a Casa Lalo", 6), "la conexión sigue igual"); viva()
     # el mejor lugar: la página se mueve siempre, así que se toca por lugar
     s("El mejor lugar", 6); foto("620-lugar"); p = ""
@@ -160,9 +160,26 @@ def nuevas15():
 
 class Archivo(http.server.BaseHTTPRequestHandler):
     """Un sitio con un archivo de 48 MB, que da 200 KB/s por conexión y acepta pedazos"""
-    protocol_version = "HTTP/1.1"; D = random.Random(8).randbytes(48 << 20); vistos = []
+    protocol_version = "HTTP/1.1"; D = random.Random(8).randbytes(48 << 20); vistos = []; llaves = []; dentro = [0]; negadas = [0]; lk = threading.Lock()
     def log_message(self, *a): pass
     def do_GET(self):
+        if self.path == "/sitio":
+            b = """<html><head><meta name=viewport content="width=device-width"><title>Sitio de prueba</title></head><body style="font:18px sans-serif;padding:24px"><h2>Sitio de prueba</h2><p><a href="/llave.zip">Bajar con llave</a></p><p><a href="/pocas.zip">Bajar de a pocas</a></p><p><a href="/pagina">Otra pagina</a></p><video src="/video.mp4" width=200></video></body></html>""".encode(); self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Set-Cookie", "llave=abre7; Path=/"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if self.path in ("/llave.zip", "/pocas.zip"):
+            chico = self.path == "/llave.zip"; bien = "llave=abre7" in self.headers.get("Cookie", "") if chico else True; type(self).llaves.append((self.path, bien, self.headers.get("Referer"))); D = self.D[:(6 if chico else 12) << 20]
+            if not bien: self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
+            with self.lk: lleno = not chico and self.dentro[0] >= 2; self.dentro[0] += not chico and not lleno
+            if lleno: self.negadas[0] += 1; self.send_response(503); self.send_header("Content-Length", "0"); self.end_headers(); return
+            try:
+                m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")); a, b = (int(m[1]), int(m[2]) + 1 if m[2] else len(D)) if m else (0, len(D)); b = min(b, len(D)); self.send_response(206 if m else 200); self.send_header("Content-Type", "application/zip"); self.send_header("ETag", '"dos"'); self.send_header("Content-Disposition", f'attachment; filename="{self.path[1:]}"'); self.send_header("Content-Length", str(b - a))
+                if m: self.send_header("Content-Range", f"bytes {a}-{b - 1}/{len(D)}")
+                self.end_headers()
+                for o in range(a, b, 40_000): self.wfile.write(D[o:min(o + 40_000, b)]); time.sleep(.1)
+            except OSError: pass
+            finally:
+                if not chico:
+                    with self.lk: self.dentro[0] -= 1
+            return
         if self.path == "/pagina": b = b"<html>hola</html>"; self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         if self.path == "/ir": self.send_response(302); self.send_header("Location", "/video.bin"); self.send_header("Content-Length", "0"); self.end_headers(); return
         n = len(self.D); m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")); a, b = (int(m[1]), int(m[2]) + 1 if m[2] else n) if m else (0, n); b = min(b, n); self.vistos.append((a, b))
@@ -172,6 +189,24 @@ class Archivo(http.server.BaseHTTPRequestHandler):
         try:
             for o in range(a, b, 20_000): self.wfile.write(self.D[o:min(o + 20_000, b)]); time.sleep(.1)
         except OSError: pass
+def nuevas16():
+    """Lo de la 1.0.0-5: el navegador, bajar con la sesión de la página, partes según el peso y sitios que dejan pocas conexiones"""
+    s = lambda t, n=1.5: (directo(t), time.sleep(n)); inicio(); sh("rm -f '/sdcard/Download/WiFi Driver/'*")
+    try: x = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=x.serve_forever, daemon=True).start()
+    except OSError: pass
+    def listo(n, m, seg):
+        fin = time.time() + seg; D = Archivo.D[:m << 20]
+        while time.time() < fin:
+            time.sleep(3); d = adb("exec-out", f"cat '/sdcard/Download/WiFi Driver/{n}'", bin=True)
+            if len(d) == len(D) and hashlib.sha256(d).digest() == hashlib.sha256(D).digest(): return True
+        di(f"  {n}: {len(d)} de {len(D)}"); return False
+    s("Navegador", 2); foto("800-navegador"); revisar(ver("¿Qué vas a bajar?", 8), "abre el navegador con sus favoritos"); tocar("Buscar en Google"); time.sleep(1); sh("input text '10.99.2.2:8099/sitio'"); time.sleep(1); foto("801-escribe"); revisar("Ir a 10.99" in fresca(), "propone ir a la dirección o buscarla"); sh("input keyevent 66")
+    revisar(ver("Bajar con llave", 20), "abre una página"); time.sleep(1); foto("802-pagina"); tocar("Bajar con llave"); revisar(ver("¿Lo bajo?", 12), "al tocar una descarga pregunta"); foto("803-pregunta"); p = pantalla(); revisar("llave.zip" in p and "partes a la vez" in p, "dice qué es y en cuántas partes va"); tocar("Bajar ahora"); time.sleep(5); foto("804-bajando"); revisar(listo("llave.zip", 6, 60), "la baja con la sesión de la página y queda idéntica"); di(f"  {Archivo.llaves[:3]}")
+    sh("input tap 540 1000"); time.sleep(.5); tocar("Más opciones"); time.sleep(.8); foto("805-menu"); tocar("Archivos en esta página"); revisar(ver("video.mp4", 8), "encuentra los archivos que trae la página"); foto("806-archivos"); atras()
+    tocar("Bajar de a pocas"); ver("¿Lo bajo?", 12); tocar("Bajar ahora"); time.sleep(4); tocar("Tus descargas"); time.sleep(4); foto("807-partes"); revisar(listo("pocas.zip", 12, 120), "si el sitio deja pocas conexiones, sigue con las que acepte"); di(f"  negadas {Archivo.negadas[0]}"); time.sleep(1); foto("808-lista"); atras(); time.sleep(1)
+    tocar("Otra pagina"); ver("hola", 10); atras(); revisar(ver("Bajar con llave", 10), "regresar va a la página anterior y no se sale"); tocar("Inicio del navegador"); time.sleep(1.2); foto("809-inicio"); revisar("Hace poco" in baja_a("Hace poco", 3), "recuerda por dónde se anduvo"); subir()
+    tocar("Buscar en Google"); time.sleep(1); sh("input text 'mods%sfnf'"); sh("input keyevent 66"); time.sleep(9); foto("810-google"); revisar("google" in fresca(), "busca en Google"); tocar("Más opciones"); tocar("Ajustes del navegador"); time.sleep(1.2); foto("811-ajustes"); revisar("Navegar sin rastro" in fresca(), "tiene sus ajustes aparte"); atras(); inicio(); viva()
+    compartir("http://10.99.2.2:8099/llave.zip"); time.sleep(1); foto("812-compartido"); revisar(ver("llave", 8), "un enlace compartido empieza solo"); inicio(); revisar(ver("Conectado a Casa Lalo", 8), "y la conexión sigue"); viva()
 def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.Principal"); time.sleep(1.5)
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
 def inicio():
@@ -218,7 +253,7 @@ def solo_adaptador():
     revisar(chrome("https://example.com/?d", s=30), "solo con el adaptador las páginas abren"); foto("132-solo"); sh(f"am start -n {APP}/.Principal"); time.sleep(1); revisar("acelerador de conexiones: encendido" in sh("logcat -d -s WifiDriver") or int(r2[-1]) > 500000, "el acelerador se enciende solo si la ventana es chica"); di("  " + " | ".join(x[-60:] for x in sh("logcat -d -s WifiDriver").splitlines() if "ventana" in x or "acelerador" in x))
     try: s = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=s.serve_forever, daemon=True).start()
     except OSError: pass
-    sh("rm -f '/sdcard/Download/WiFi Driver/'*"); compartir("http://10.99.2.2:8099/video.bin"); tocar("Bajar ya"); time.sleep(4); fin = time.time() + 200
+    sh("rm -f '/sdcard/Download/WiFi Driver/'*"); compartir("http://10.99.2.2:8099/video.bin"); time.sleep(4); fin = time.time() + 200
     while time.time() < fin and not (lambda p: '<node' in p and 'text="Pausar"' not in p)(fresca()): time.sleep(2)
     revisar(ver("Lista · ", 10), "la descarga termina por la conexión acelerada"); d = adb("exec-out", "cat '/sdcard/Download/WiFi Driver/'*.bin", bin=True); revisar(hashlib.sha256(d).digest() == hashlib.sha256(Archivo.D).digest(), f"y llega idéntica ({len(d)} bytes)"); atras()
     sh("svc wifi enable; svc data enable"); time.sleep(8)
@@ -333,7 +368,7 @@ def nuevas12():
     s("Tablero", 3); tocar("Got it", 3); time.sleep(3); foto("400-tablero"); tocar("Grabar"); time.sleep(1.5); revisar("Grabando " in pantalla(), "empieza a grabar a mano"); sh("timeout 14 nc -w 3 93.184.216.34 80 </dev/null; ping -c 8 -s 1200 -i 0.2 192.168.50.1 >/dev/null"); time.sleep(6); arriba("Marcar este momento"); foto("400e-marcar"); arriba("Subió el ping"); time.sleep(6); foto("400b-grabando"); arriba("Terminar"); time.sleep(1); foto("400c-nombre"); escribe("7777"); tocar("Guardar"); time.sleep(3); foto("400d-archivo"); g = [l for l in guardadas() if '"7777"' in l]; revisar(bool(g) and "Subió el ping" in g[0] and "Subió el ping" in pantalla(), "lo que se marcó sale en la grabación"); revisar(len(g) == 1 and '"t":"grabacion"' in g[0], "la grabación queda en un archivo con su nombre"); atras(); time.sleep(1)
     tocar("Opciones del tablero"); time.sleep(1); foto("401-opciones"); atras(); atras(); viva()
     # sola: una descarga de la propia app, con el nombre del archivo
-    sh("rm -f '/sdcard/Download/WiFi Driver/'*.bin"); compartir("http://10.99.2.2:8099/video.bin"); tocar("Bajar ya"); time.sleep(11); s("Tablero", 3); foto("402-sola"); revisar("Grabando sola" in pantalla(), "se pone a grabar sola cuando algo descarga fuerte"); fin = time.time() + 110; g = []
+    sh("rm -f '/sdcard/Download/WiFi Driver/'*.bin"); compartir("http://10.99.2.2:8099/video.bin"); time.sleep(11); s("Tablero", 3); foto("402-sola"); revisar("Grabando sola" in pantalla(), "se pone a grabar sola cuando algo descarga fuerte"); fin = time.time() + 110; g = []
     while time.time() < fin and not g: time.sleep(4); g = [l for l in guardadas() if '"solo":true' in l and "Se seguía" not in l and "prueba.bin" in l]
     revisar(bool(g) and "prueba.bin" in g[0], "y al terminar la guarda con el nombre de lo que bajó"); di("  " + (g[0][:400] if g else "nada")); atras()
     # por qué va lento
@@ -431,9 +466,9 @@ def nuevas8():
     """Lo de la 0.8.0"""
     tocar("Dibujo en 3D"); time.sleep(5); foto("110-duo"); sh("input swipe 300 560 520 580 300"); time.sleep(.3); foto("110b-duo")
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Archivo); threading.Thread(target=s.serve_forever, daemon=True).start()
-    compartir("mira http://10.99.2.2:8099/pagina"); revisar(ver("http://10.99.2.2:8099/pagina", 8), "recibe un enlace compartido"); tocar("Bajar ya"); revisar(ver("es una página, no un archivo", 20), "avisa si el enlace no es un archivo"); foto("111-descargas");
-    sh(f"am start -n {APP}/.Principal --ei normal 1"); compartir("http://10.99.2.2:8099/ir"); tocar("Bajar ya"); time.sleep(12); foto("112-bajando")
-    sh("input tap 882 972"); revisar(ver("En pausa", 20), "se puede pausar"); revisar("canción de prueba.bin" in pantalla(), "saca el nombre del archivo, con acentos y espacios");        # mientras baja, la pantalla cambia tanto que uiautomator no alcanza a leerla
+    compartir("mira http://10.99.2.2:8099/pagina"); revisar(ver("hola", 20), "un enlace compartido que es una página se abre en el navegador"); foto("111-descargas"); inicio()
+    sh(f"am start -n {APP}/.Principal --ei normal 1"); compartir("http://10.99.2.2:8099/ir"); time.sleep(12); foto("112-bajando")
+    sh(f"su 0 am startservice -n {APP}/.red.DescargaService -a pausar"); revisar(ver("En pausa", 20), "se puede pausar"); revisar("canción de prueba.bin" in pantalla(), "saca el nombre del archivo, con acentos y espacios");        # mientras baja, la pantalla cambia tanto que uiautomator no alcanza a leerla
     foto("112b-pausa"); antes = sum(1 for a, b in Archivo.vistos if b - a > 1); time.sleep(3); revisar(ver("En pausa", 2) and antes == sum(1 for a, b in Archivo.vistos if b - a > 1), "y en pausa no pide nada"); revisar(antes >= 4, f"usa varias conexiones ({antes})")
     atras(); time.sleep(.6); herramienta("Descargas"); time.sleep(1); tocar_ultimo("Seguir"); time.sleep(7); atras(); tocar("Conexión"); time.sleep(1); foto("113-volando"); revisar(ver("Va volando", 8), "nota que va mucho más rápido de lo normal")
     subir(); bajar_a("Desconectar"); revisar(ver("Tu internet va volando", 6), "con el candado pregunta antes de desconectar"); foto("114-candado"); tocar("Dejarlo como está"); subir()
@@ -534,15 +569,15 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if NUEVO: nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
-    else: ancho(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
+    if NUEVO: nuevas16(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
+    else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")
     di("TODO BIEN" if not fallas else f"{len(fallas)} FALLAS"); sys.exit(bool(fallas))
 en3d("61-3d-adaptador")
 r = sh("ping -c 5 -i 0.3 192.168.50.1"); di(r.strip()); revisar(" 0% packet loss" in r, "el teléfono hace ping por el adaptador")
-r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); solo_adaptador()
+r = sh("ping -c 5 -i 0.3 8.8.8.8"); revisar(" 0% packet loss" in r, "y también hacia internet"); nuevas(); nuevas8(); nuevas9(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); solo_adaptador()
 r = sh("dumpsys connectivity"); m = re.search(r"NetworkAgentInfo[^\n]*VPN[^\n]*", r); di(m.group(0)[:300] if m else "sin VPN en dumpsys")
 sh("input swipe 540 1700 540 900 300"); time.sleep(1); foto("8-datos"); sh("input swipe 540 900 540 1900 300")
 r = sh("ping -c 1 -W 1 pagead2.googlesyndication.com"); di(r.strip()[:120]); revisar("(0.0.0.0)" in r or "(127.0.0.1)" in r, "un sitio de anuncios no sale a internet")

@@ -294,6 +294,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             varias(R.drawable.ic_bajar, "Descargas", "Bajar archivos y saber cuánto van a tardar",
                 "Bajar" to u(R.drawable.ic_bajar, "Descargas", "Con varias conexiones, pausa y a buena hora", "bajar archivo enlace gestor noche") { DescargasPagina(c, casa) },
                 "Cuánto tarda" to u(R.drawable.ic_reloj, "¿Cuánto va a tardar?", "Pon lo que pesa y te dice el tiempo de verdad", "tiempo descarga calcular megas gigas") { TardaPagina(c, casa) }),
+            solo(u(R.drawable.ic_mundo, "Navegador", "Busca, entra y baja: el archivo lo descarga la app en partes", "google buscar internet pagina web chrome bajar") { NavegadorPagina(c, casa) }),
             varias(R.drawable.ic_juego, "Juegos", "Menos lag, por dónde jugar y qué servidor conviene",
                 "Al jugar" to u(R.drawable.ic_juego, "Modo juego", "Lo demás cede solo mientras juegas", "lag gamer fila") { JuegoPagina(c, casa) },
                 "Por dónde" to u(R.drawable.ic_ruta, "¿Por dónde juego mejor?", "Compara adaptador, Wi-Fi y datos", "lag comparar") { CompararPagina(c, casa) },

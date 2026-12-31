@@ -33,12 +33,18 @@ class Pedazo(val ini: Long, @Volatile var fin: Long, @Volatile var va: Long = 0)
 class Descarga(val id: Long, val url: String) {
     enum class Estado { ESPERA, BUENA_HORA, BAJANDO, PAUSA, LISTA, FALLO }
     @Volatile var estado = Estado.ESPERA; @Volatile var nombre = ""; @Volatile var total = -1L; @Volatile var tipo = ""; @Volatile var marca = ""; @Volatile var destino = ""; @Volatile var falla = ""; @Volatile var porSegundo = 0L
+    /** Con qué navegador se pidió y desde qué página: hay sitios que solo así entregan el archivo. Vacío: no viene del navegador de la app. */
+    @Volatile var agente = ""; @Volatile var viene = ""
+    /** El enlace era una página y no un archivo. [compartida]: llegó de otra app y falta ver qué era. */
+    @Volatile var esPagina = false; @Volatile var compartida = false
+    /** Cuántas conexiones van en este momento. */
+    val vivos = java.util.concurrent.atomic.AtomicInteger()
     /** Hay un hilo a cargo. Al pausar y seguir rápido, el de antes tiene que acabar primero. */
     @Volatile var ocupada = false
     val pedazos = java.util.concurrent.CopyOnWriteArrayList<Pedazo>()
     val hecho get() = pedazos.sumOf { it.va }
-    fun json(): JSONObject = JSONObject().put("id", id).put("u", url).put("e", estado.name).put("n", nombre).put("t", total).put("m", tipo).put("k", marca).put("d", destino).put("f", falla).put("p", JSONArray().apply { pedazos.forEach { put(JSONArray().put(it.ini).put(it.fin).put(it.va)) } })
-    companion object { fun de(o: JSONObject) = Descarga(o.getLong("id"), o.getString("u")).apply { estado = Estado.valueOf(o.getString("e")).let { if (it == Estado.BAJANDO) Estado.PAUSA else it }; nombre = o.optString("n"); total = o.optLong("t", -1); tipo = o.optString("m"); marca = o.optString("k"); destino = o.optString("d"); falla = o.optString("f"); val a = o.getJSONArray("p"); for (i in 0 until a.length()) a.getJSONArray(i).let { pedazos += Pedazo(it.getLong(0), it.getLong(1), it.getLong(2)) } } }
+    fun json(): JSONObject = JSONObject().put("id", id).put("u", url).put("e", estado.name).put("n", nombre).put("t", total).put("m", tipo).put("k", marca).put("d", destino).put("f", falla).put("a", agente).put("v", viene).put("w", esPagina).put("p", JSONArray().apply { pedazos.forEach { put(JSONArray().put(it.ini).put(it.fin).put(it.va)) } })
+    companion object { fun de(o: JSONObject) = Descarga(o.getLong("id"), o.getString("u")).apply { estado = Estado.valueOf(o.getString("e")).let { if (it == Estado.BAJANDO) Estado.PAUSA else it }; nombre = o.optString("n"); total = o.optLong("t", -1); tipo = o.optString("m"); marca = o.optString("k"); destino = o.optString("d"); falla = o.optString("f"); agente = o.optString("a"); viene = o.optString("v"); esPagina = o.optBoolean("w"); val a = o.getJSONArray("p"); for (i in 0 until a.length()) a.getJSONArray(i).let { pedazos += Pedazo(it.getLong(0), it.getLong(1), it.getLong(2)) } } }
 }
 
 /**
@@ -49,7 +55,14 @@ object Descargas {
     private lateinit var app: Context; private lateinit var guardado: File
     val lista = java.util.concurrent.CopyOnWriteArrayList<Descarga>()
     var oyente: (() -> Unit)? = null
-    var conexiones get() = Mem.n("bajaConexiones", 4); set(v) = Mem.pon("bajaConexiones", v)
+    /** 0: según lo que pese. */
+    var conexiones get() = Mem.n("bajaPartes", 0); set(v) = Mem.pon("bajaPartes", v)
+    /** En cuántas partes se baja: un archivo chico no alcanza a aprovechar muchas, y uno grande sí. Con dos internet hacen falta más, para que a cada lado le toquen varias. */
+    fun partes(bytes: Long): Int {
+        if (bytes in 0 until 2 * MINIMO) return 1
+        val n = if (conexiones > 0) conexiones else when { bytes < 0 -> 1; bytes < 10L shl 20 -> 2; bytes < 40L shl 20 -> 4; bytes < 300L shl 20 -> 8; bytes < 2L shl 30 -> 12; else -> 16 }
+        val dos = conexiones == 0 && bytes > 10L shl 20 && Suma.sumandoAqui(app.packageName); return minOf((if (dos) maxOf(n, 12) else n).toLong(), (bytes / MINIMO).coerceAtLeast(1)).toInt()
+    }
     /** 0: solo, según lo medido. 1: de 1 a 6 am. */
     var modoHora get() = Mem.n("bajaHora", 0); set(v) = Mem.pon("bajaHora", v)
     private const val JUNTAS = 2; private const val MINIMO = 1L shl 20
@@ -66,9 +79,13 @@ object Descargas {
     /** El primer enlace que venga en un texto. */
     fun enlace(s: String?): String? = s?.let { Regex("https?://[^\\s<>\"]+", RegexOption.IGNORE_CASE).find(it)?.value?.trimEnd('.', ',', ')', ';') }
 
-    fun agregar(url: String, buenaHora: Boolean): Descarga { val d = Descarga(System.currentTimeMillis(), url); if (buenaHora) d.estado = Descarga.Estado.BUENA_HORA; lista.add(0, d); guardar(); mover(); return d }
+    /** La que ya está en la lista con ese enlace y no ha terminado. */
+    fun yaEsta(url: String) = lista.firstOrNull { it.url == url && it.estado != Descarga.Estado.LISTA }
+    /** Un enlace que mandaron de otra app: empieza sola. */
+    fun compartida(url: String): Descarga = yaEsta(url)?.also { if (it.estado != Descarga.Estado.BAJANDO) seguir(it) } ?: agregar(url, false) { compartida = true }
+    fun agregar(url: String, buenaHora: Boolean, antes: Descarga.() -> Unit = {}): Descarga { val d = Descarga(System.currentTimeMillis(), url).apply(antes); if (buenaHora) d.estado = Descarga.Estado.BUENA_HORA; lista.add(0, d); guardar(); mover(); return d }
     fun pausar(d: Descarga) { d.estado = Descarga.Estado.PAUSA; guardar(); avisar(); mover() }
-    fun seguir(d: Descarga) { d.falla = ""; d.estado = Descarga.Estado.ESPERA; guardar(); mover() }
+    fun seguir(d: Descarga) { d.falla = ""; d.esPagina = false; d.estado = Descarga.Estado.ESPERA; guardar(); mover() }
     fun aBuenaHora(d: Descarga) { d.estado = Descarga.Estado.BUENA_HORA; guardar(); avisar(); mover() }
     /** Con [archivo] también se borra lo bajado. */
     fun quitar(d: Descarga, archivo: Boolean) { val lista0 = d.estado == Descarga.Estado.LISTA; d.estado = Descarga.Estado.PAUSA; lista.remove(d); guardar(); avisar(); if (archivo || !lista0) thread { Thread.sleep(400); borrar(d) }; mover() }
@@ -95,11 +112,13 @@ object Descargas {
 
     // ---- red ----
     private class Fatal(m: String) : IOException(m)
+    /** El sitio no acepta tantas conexiones a la vez. */
+    private class Lleno(m: String) : IOException(m)
     /** Sigue los reenvíos a mano: Android no pasa solo de http a https. */
-    private fun abrir(u0: String, desde: Long, hasta: Long, marca: String): HttpURLConnection {
-        var u = URL(u0)
+    private fun abrir(d: Descarga, desde: Long, hasta: Long, marca: String): HttpURLConnection {
+        var u = URL(d.url)
         repeat(9) {
-            val c = (u.openConnection() as HttpURLConnection).apply { connectTimeout = 12_000; readTimeout = 20_000; useCaches = false; instanceFollowRedirects = false; setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"); setRequestProperty("Accept-Encoding", "identity"); setRequestProperty("Range", "bytes=$desde-${if (hasta > 0) hasta - 1 else ""}"); if (marca.isNotEmpty()) setRequestProperty("If-Range", marca) }
+            val c = (u.openConnection() as HttpURLConnection).apply { connectTimeout = 12_000; readTimeout = 20_000; useCaches = false; instanceFollowRedirects = false; setRequestProperty("User-Agent", d.agente.ifEmpty { "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36" }); if (d.viene.isNotEmpty()) setRequestProperty("Referer", d.viene); if (d.agente.isNotEmpty()) runCatching { android.webkit.CookieManager.getInstance().getCookie(u.toString()) }.getOrNull()?.let { setRequestProperty("Cookie", it) }; setRequestProperty("Accept-Encoding", "identity"); setRequestProperty("Range", "bytes=$desde-${if (hasta > 0) hasta - 1 else ""}"); if (marca.isNotEmpty()) setRequestProperty("If-Range", marca) }
             when (c.responseCode) { 301, 302, 303, 307, 308 -> { val a = c.getHeaderField("Location") ?: throw Fatal("el enlace manda a ningún lado"); c.disconnect(); u = URL(u, a); if (u.protocol !in setOf("http", "https")) throw Fatal("el enlace abre otra app") } else -> return c }
         }
         throw Fatal("el enlace da vueltas sin llegar")
@@ -113,14 +132,14 @@ object Descargas {
     }
     /** Pregunta qué es el archivo y lo deja listo para empezar. */
     private fun preparar(d: Descarga) {
-        val c = abrir(d.url, 0, 1, ""); try {
+        val c = abrir(d, 0, 1, ""); try {
             val r = c.responseCode; if (r !in 200..299) throw Fatal(when (r) { 401, 403 -> "el sitio no dejó bajarlo ($r)"; 404, 410 -> "el archivo ya no está ahí"; else -> "el sitio contestó $r" })
             val tipo = c.contentType?.substringBefore(';')?.trim() ?: "application/octet-stream"
-            if (tipo == "text/html" && c.getHeaderField("Content-Disposition") == null) throw Fatal("ese enlace es una página, no un archivo. Entra, deja presionado el botón de descarga y comparte ese enlace")
+            if (tipo == "text/html" && c.getHeaderField("Content-Disposition")?.contains("attachment", true) != true) { d.esPagina = true; throw Fatal("ese enlace es una página, no un archivo. Ábrela en el navegador y baja desde ahí") }
             d.tipo = tipo; d.nombre = nombreDe(c); val rango = r == 206; d.total = if (rango) c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1 else c.contentLengthLong
             if ('.' !in d.nombre) MimeTypeMap.getSingleton().getExtensionFromMimeType(tipo)?.let { d.nombre += ".$it" }
             d.marca = c.getHeaderField("ETag")?.takeIf { !it.startsWith("W/") } ?: c.getHeaderField("Last-Modified") ?: ""
-            val n = if (!rango || d.total < 2 * MINIMO) 1 else minOf(conexiones.toLong(), d.total / MINIMO).toInt(); d.pedazos.clear()
+            val n = if (!rango) 1 else partes(d.total); d.pedazos.clear()
             if (d.total <= 0 || !rango) d.pedazos += Pedazo(0, if (d.total > 0) d.total else -1) else for (k in 0 until n) d.pedazos += Pedazo(d.total * k / n, d.total * (k + 1) / n)
             if (!rango) d.marca = SIN_RANGO
         } finally { c.disconnect() }
@@ -137,8 +156,10 @@ object Descargas {
             escribir(d).use { p -> FileOutputStream(p.fileDescriptor).use { s ->
                 val canal = s.channel; val error = arrayOfNulls<Throwable>(1); val hilos = ArrayList<Thread>()
                 // Con dos internet hacen falta más: así a cada lado le tocan varias
-                Suma.aplicar(); val cuantos = if (d.marca == SIN_RANGO) 1 else conexiones.coerceAtLeast(if (Suma.sumandoAqui(app.packageName)) 12 else 1)
-                repeat(cuantos) { k -> hilos += thread(name = "pedazo$k") { try { while (error[0] == null && d.estado == Descarga.Estado.BAJANDO) { val q = tomar(d) ?: break; try { conPaciencia(d) { traer(d, q, canal) } } finally { soltar(q) } } } catch (e: Throwable) { if (error[0] == null) error[0] = e } } }
+                Suma.aplicar(); val cuantos = if (d.marca == SIN_RANGO) 1 else partes(d.total); d.vivos.set(cuantos)
+                repeat(cuantos) { k -> hilos += thread(name = "pedazo$k") { try { while (error[0] == null && d.estado == Descarga.Estado.BAJANDO) { val q = tomar(d) ?: break; try { conPaciencia(d) { traer(d, q, canal) } } finally { soltar(q) } }; d.vivos.decrementAndGet() } catch (e: Throwable) {
+                    // Si las demás siguen bajando, esta se retira y lo suyo lo toma otra: hay sitios que solo dejan unas cuantas a la vez
+                    if (d.vivos.decrementAndGet() > 0 && d.hecho > 0 && e is IOException && e.message?.contains("ENOSPC") != true) Motor.anotar("descarga: sigo con ${d.vivos.get()} conexiones, ${e.message}") else if (error[0] == null) error[0] = e } } }
                 var antes = d.hecho; var t = SystemClock.elapsedRealtime(); var suave = 0f; var vuelta = 0
                 while (hilos.any { it.isAlive }) { hilos.firstOrNull { it.isAlive }?.join(500); val h = SystemClock.elapsedRealtime(); if (h - t >= 500) { val x = (d.hecho - antes) * 1000f / (h - t); suave = if (suave == 0f) x else suave * .75f + x * .25f; d.porSegundo = suave.toLong(); antes = d.hecho; t = h; avisar(); if (++vuelta % 6 == 0) guardar() } }
                 d.porSegundo = 0; error[0]?.let { throw it }
@@ -150,12 +171,12 @@ object Descargas {
         } catch (e: Throwable) {
             d.porSegundo = 0; Motor.anotar("descarga: ${d.nombre}: $e")
             if (d.estado == Descarga.Estado.BAJANDO) { d.falla = if (e is Fatal) e.message!! else if (e is IOException && e.message?.contains("ENOSPC") == true) "no hay espacio en el teléfono" else "se cortó el internet"; d.estado = Descarga.Estado.FALLO }; guardar()
-        } finally { d.ocupada = false; Motor.enPrincipal { mover() } }
+        } finally { d.vivos.set(0); d.ocupada = false; Motor.enPrincipal { mover() } }
     }
     /** Repite mientras avance. Se rinde tras dos minutos sin que llegue nada. */
     private fun conPaciencia(d: Descarga, f: () -> Unit) {
         var malas = 0; var iba = d.hecho
-        while (true) { try { f(); return } catch (e: Fatal) { throw e } catch (e: IOException) { if (d.estado != Descarga.Estado.BAJANDO) return; if (e.message?.contains("ENOSPC") == true) throw e; val h = d.hecho; if (h > iba) { iba = h; malas = 0 }; if (++malas > 12) throw e; Thread.sleep(minOf(1000L * malas, 10_000)) } }
+        while (true) { try { f(); return } catch (e: Fatal) { throw e } catch (e: Lleno) { if (d.vivos.get() > 1 || ++malas > 12) throw e; Thread.sleep(2000L * malas.coerceAtMost(5)) } catch (e: IOException) { if (d.estado != Descarga.Estado.BAJANDO) return; if (e.message?.contains("ENOSPC") == true) throw e; val h = d.hecho; if (h > iba) { iba = h; malas = 0 }; if (++malas > 12) throw e; Thread.sleep(minOf(1000L * malas, 10_000)) } }
     }
     private val tomados = java.util.Collections.synchronizedSet(HashSet<Pedazo>())
     /** Un pedazo libre; si ya no hay, la mitad de lo que le falta al más atrasado. */
@@ -168,12 +189,12 @@ object Descargas {
     private fun soltar(p: Pedazo) { tomados -= p }
     private fun traer(d: Descarga, p: Pedazo, canal: java.nio.channels.FileChannel) {
         if (d.marca == SIN_RANGO) p.va = 0
-        val c = abrir(d.url, p.ini + p.va, p.fin, if (d.marca == SIN_RANGO) "" else d.marca)
+        val c = abrir(d, p.ini + p.va, p.fin, if (d.marca == SIN_RANGO) "" else d.marca)
         try {
             val r = c.responseCode
             if (r == 200 && p.ini + p.va > 0) throw Fatal("el archivo cambió en el sitio. Quítalo y vuelve a empezar")
             if (r == 416 && p.fin < 0) { p.fin = p.ini + p.va; return }
-            if (r !in 200..299) { if (r in setOf(429, 500, 502, 503, 504)) throw IOException("respuesta $r"); throw Fatal(if (r == 403 || r == 410) "el enlace ya venció. Copia uno nuevo" else "el sitio contestó $r") }
+            if (r !in 200..299) { if (r == 429 || r == 503) throw Lleno("respuesta $r"); if (r in setOf(500, 502, 504)) throw IOException("respuesta $r"); throw Fatal(if (r == 403 || r == 410) "el enlace ya venció. Copia uno nuevo" else "el sitio contestó $r") }
             c.inputStream.use { s -> val b = ByteArray(65536)
                 while (d.estado == Descarga.Estado.BAJANDO) {
                     // [fin] puede acercarse a media descarga, si otro hilo tomó la segunda mitad
