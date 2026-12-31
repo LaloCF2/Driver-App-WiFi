@@ -118,7 +118,7 @@ object Tope {
     fun flojo(v: List<Vuelta>): String? { val d = v.firstOrNull { it.camino == Suma.LOS_DOS } ?: return null; val b = v.firstOrNull { it.camino == Suma.TELEFONO }?.prom ?: 0f; val a = v.firstOrNull { it.camino == Suma.ADAPTADOR }?.prom ?: 0f
         return if (b > 1f && d.deTelefono < b * .2f) "Yendo juntos, el Wi-Fi casi no contestó: puso ${mbps(d.deTelefono)} Mbps. Repite la prueba cuando tu internet ande mejor." else if (a > 1f && d.deAdaptador < a * .2f) "Yendo juntos, el adaptador casi no contestó: puso ${mbps(d.deAdaptador)} Mbps. Repite la prueba cuando tu internet ande mejor." else null }
     /** Sumar no puede ganar aquí, pero sí con otro internet. */
-    val hacenFaltaOtros get() = !Suma.conDatos && cuello != Cuello.AIRE && (Suma.mismaSalida == true || Suma.mismoRouter())
+    val hacenFaltaOtros get() = !Suma.conDatos && (Suma.mismaSalida == true || Suma.mismoRouter())
     /** Por qué sumar no ganó. */
     fun freno(v: List<Vuelta>): String { donde()?.let { return it };  val a = v.firstOrNull { it.camino == Suma.ADAPTADOR }?.prom ?: 0f; val b = v.firstOrNull { it.camino == Suma.TELEFONO }?.prom ?: 0f; val t = Suma.enlace; return when {
         Suma.mismoRouter() -> "Los dos están en la misma red. Tu módem sí ve dos aparatos, pero reparte un solo internet y uno solo ya casi lo llena."
