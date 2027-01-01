@@ -338,6 +338,8 @@ object Cooperar {
             Thread.sleep(if (va + vt > 800) 700 else 2000)
         } } catch (_: InterruptedException) {} finally { eco?.close(); if (viva === yo) viva = null; soltar() }
     }
+    /** Juntos, cada uno da al menos tres cuartos de lo que da solo. */
+    fun sostienen(solo1: Float, solo2: Float, junto1: Float, junto2: Float) = solo1 > .5f && solo2 > .5f && junto1 >= solo1 * .75f && junto2 >= solo2 * .75f
     /** Cómo va, en palabras. */
     fun dice(): String { val a = adaptador; val t = telefono; val w = if (Suma.conDatos) "tus datos" else "el Wi-Fi"; return when { Tope.corriendo -> "Midiendo cada lado solo y luego juntos."; !corre -> if (encendido) "Empieza cuando uses los dos." else "Apagado: cada lado se llena por su cuenta."; a.lleno && t.lleno -> if (Suma.mismaSalida == true) "Los dos están llenos: es la misma línea y ya da todo lo que tiene." else "Los dos van a todo lo que dan."; a.lleno -> "El adaptador va lleno: lo nuevo se va por $w."; t.lleno -> "${w.replaceFirstChar(Char::uppercase)} va lleno: lo nuevo se va por el adaptador."; tope > 0 -> "Freno un poco lo pesado para que lo demás no se trabe."; else -> "Van parejos, sin hacer fila." } }
 }
