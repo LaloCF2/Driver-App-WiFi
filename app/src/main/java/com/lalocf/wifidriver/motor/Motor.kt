@@ -327,6 +327,9 @@ object Motor {
     private external fun nativeVpn(which: Int, keys: ByteArray, v: IntArray, strict: Boolean)
     private external fun nativeVpnState(which: Int): LongArray
     private external fun nativeVpnPath(via: Int): Int
+    /** Pregunta por el adaptador, por fuera de la VPN, si ya hay internet. Milisegundos desde que contestó, o -1. */
+    fun vpnAire(): Int = nativeVpnAir()
+    private external fun nativeVpnAir(): Int
     private external fun nativeVpnDoor(out: Int, inside: Int)
     private external fun nativeVpnGuests(): Int
     private external fun nativeShareVpn(how: Int)

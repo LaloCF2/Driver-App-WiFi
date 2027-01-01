@@ -14,18 +14,19 @@
 #include <time.h>
 #include <unistd.h>
 typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64;
-enum { RENUEVA = 120000, MUERE = 180000, REINTENTA = 5000, CALLADO = 15000, VENTANA = 2048 };
+enum { RENUEVA = 120000, MUERE = 180000, REINTENTA = 5000, CALLADO = 15000, PUERTO_SONDA = 1053, PUERTO_AIRE = 1054, VENTANA = 2048 };
 struct sesion { bool hay; u32 mio, suyo; u8 manda[32], recibe[32]; u64 n; int64_t nace; u64 tope; u64 vistos[VENTANA / 64]; };
 struct tunel {
     pthread_mutex_t mx; bool on, solo; int fd; struct wg_conf k; struct sesion ses[2];       /* 0: la de ahora; 1: la anterior, solo para lo que venia en camino. fd: el socket, si va por el telefono */
     struct { bool va; u32 mio; u8 e[32], c[32], h[32]; int64_t t; int veces; } sal;
     u8 publica[32], h0[32], c0[32], mac1k[32], cookiek[32], cookie[16], ultimo_mac1[16]; int64_t cookie_t;
-    uint16_t puerto, ident; uint32_t casa; int64_t pide_t, oyo, sin_resp, mando, tardo, bajo, subio, listo_t;
+    uint16_t puerto, ident; uint32_t casa; int64_t pide_t, oyo, sin_resp, mando, tardo, bajo, subio, listo_t, sonda_t;
     struct { u8 b[1500]; size_t n; } espera[16]; int n_espera;           /* lo que mandan las apps mientras se saluda */
     struct { uint16_t p; uint32_t de; } pregunta[256];                   /* a que DNS creia la app que le preguntaba */
 };
 static struct wg_ops op; static struct tunel tu[WG_TUNELES] = {[0 ... WG_TUNELES - 1] = {.mx = PTHREAD_MUTEX_INITIALIZER, .fd = -1}};
 static pthread_mutex_t gx = PTHREAD_MUTEX_INITIALIZER; static bool hilo; static volatile int via; static int muertos[32], n_muertos, despierta = -1;
+static volatile int64_t aire_oyo;
 static volatile int p_afuera, p_adentro; static struct { uint32_t ip; uint16_t p; u8 proto; int64_t t; } gente[256];      /* los que entran por el puerto abierto. Con gx */
 
 static int64_t ahora(void) { struct timespec t; clock_gettime(CLOCK_BOOTTIME, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
@@ -51,13 +52,21 @@ static void arregla(u8 *p, size_t n, u32 d, bool dir) {     /* d: lo que cambio,
 }
 void ip_cambia(u8 *p, size_t n, int donde, uint32_t nueva) { u8 v[4]; memcpy(v, p + donde, 4); u32 d = 0; for (int i = 0; i < 4; i += 2) d += 0xffff - b16(v + i); memcpy(p + donde, &nueva, 4); arregla(p, n, d + junta(p + donde, 4), true); }
 void ip_puerto(u8 *p, size_t n, int donde, unsigned nuevo) { size_t h = (size_t)(p[0] & 15) * 4; if ((p[6] & 0x1f) || p[7] || n < h + 8 || (p[9] != 6 && p[9] != 17)) return; u32 d = 0xffff - b16(p + h + donde); p[h + donde] = (u8)(nuevo >> 8); p[h + donde + 1] = (u8)nuevo; arregla(p, n, d + nuevo, false); }
+/* Cabeceras IP y UDP en los 28 bytes libres que b trae delante */
+static void arma(u8 *b, size_t n, uint32_t de, uint32_t a, unsigned p, unsigned q, uint16_t id) {
+    size_t t = 28 + n; memset(b, 0, 28); b[0] = 0x45; b[2] = (u8)(t >> 8); b[3] = (u8)t; b[4] = (u8)(id >> 8); b[5] = (u8)id; b[8] = 64; b[9] = 17; memcpy(b + 12, &de, 4); memcpy(b + 16, &a, 4);
+    u32 c = 0xffff - pliega(junta(b, 20)); b[10] = (u8)(c >> 8); b[11] = (u8)c; b[20] = (u8)(p >> 8); b[21] = (u8)p; b[22] = (u8)(q >> 8); b[23] = (u8)q; size_t u = 8 + n; b[24] = (u8)(u >> 8); b[25] = (u8)u;
+    u32 s = 17 + (u32)u + junta(b + 12, 8) + junta(b + 20, u); s = 0xffff - pliega(s); if (!s) s = 0xffff; b[26] = (u8)(s >> 8); b[27] = (u8)s;
+}
+/* Una pregunta de DNS: lo unico que cualquier red y cualquier VPN contestan siempre. Regresa cuanto mide con cabeceras */
+static size_t pregunta_dns(u8 b[28 + 29], uint32_t de, uint32_t a, unsigned p, uint16_t id) {
+    static const u8 Q[29] = "\0\0\1\0\0\1\0\0\0\0\0\0\7example\3com\0\0\1\0"; memcpy(b + 28, Q, 29); b[28] = (u8)(id >> 8); b[29] = (u8)id; b[56] = 1; arma(b, 29, de, a, p, 53, id); return 57;
+}
 /* Envuelve un mensaje para el servidor. b trae 28 bytes libres delante */
 static void envia(u8 *b, size_t n, const struct wg_conf *q, uint32_t yo, uint16_t p, uint16_t id, int fd) {
     if (fd >= 0) { ssize_t r = send(fd, b + 28, n, MSG_NOSIGNAL | MSG_DONTWAIT); (void)r; return; }
     if (!yo) return;
-    size_t t = 28 + n; memset(b, 0, 28); b[0] = 0x45; b[2] = (u8)(t >> 8); b[3] = (u8)t; b[4] = (u8)(id >> 8); b[5] = (u8)id; b[8] = 64; b[9] = 17; memcpy(b + 12, &yo, 4); memcpy(b + 16, &q->server, 4);
-    u32 c = 0xffff - pliega(junta(b, 20)); b[10] = (u8)(c >> 8); b[11] = (u8)c; b[20] = (u8)(p >> 8); b[21] = (u8)p; b[22] = (u8)(q->port >> 8); b[23] = (u8)q->port; size_t u = 8 + n; b[24] = (u8)(u >> 8); b[25] = (u8)u;
-    u32 s = 17 + (u32)u + junta(b + 12, 8) + junta(b + 20, u); s = 0xffff - pliega(s); if (!s) s = 0xffff; b[26] = (u8)(s >> 8); b[27] = (u8)s; op.sale(b, t);
+    arma(b, n, yo, q->server, p, q->port, id); op.sale(b, 28 + n);
 }
 /* La direccion del adaptador; por el telefono no hace falta */
 static bool hay_ip(const struct tunel *T, struct drv_ip *y) { memset(y, 0, sizeof *y); bool si = op.mi_ip(y) && y->ip; if (T->fd >= 0) { if (!si) y->ip = 0; return true; } return si; }
@@ -75,7 +84,8 @@ static void saluda(struct tunel *T, int64_t t) {
 /* Tiene llave, pero el servidor ya no contesta ni los saludos. La llave dura tres minutos: no se esperan */
 static bool perdido(const struct tunel *T, int64_t t) { return T->sal.va && T->sal.veces > 3 && t - T->oyo > CALLADO; }
 /* con mx. Escoge la llave y el numero para un paquete; false: todavia no hay */
-static bool toma(struct tunel *T, struct sesion *s, int64_t t) { if (!T->ses[0].hay || t - T->ses[0].nace > MUERE || perdido(T, t)) return false; *s = T->ses[0]; T->ses[0].n++; T->mando = t; if (!T->sin_resp) T->sin_resp = t; if (t - T->ses[0].nace > RENUEVA && !T->sal.va) { T->sal.veces = 0; T->pide_t = t; saluda(T, t); } return true; }
+/* [dato]: se espera respuesta. Un pulso vacio nadie lo contesta */
+static bool toma(struct tunel *T, struct sesion *s, int64_t t, bool dato) { if (!T->ses[0].hay || t - T->ses[0].nace > MUERE || perdido(T, t)) return false; *s = T->ses[0]; T->ses[0].n++; T->mando = t; if (dato && !T->sin_resp) T->sin_resp = t; if (t - T->ses[0].nace > RENUEVA && !T->sal.va) { T->sal.veces = 0; T->pide_t = t; saluda(T, t); } return true; }
 static void cifra(const struct sesion *s, const struct wg_conf *q, const u8 *p, size_t n, uint32_t yo, uint16_t pto, uint16_t id, int fd) {
     u8 m[28 + 16 + 2048 + 32], claro[2064]; size_t g = (n + 15) & ~(size_t)15; if (g > 2048) return;
     if (n) memcpy(claro, p, n);
@@ -107,7 +117,7 @@ bool wg_sale(int cual, const u8 *p, size_t n) {
     int64_t t = ahora(); struct sesion s; struct wg_conf q = T->k; memcpy(b, p, n); T->casa = c.ip; ip_cambia(b, n, 12, T->k.ip);
     if (nombres) { unsigned a = b16(p + h); uint32_t d; memcpy(&d, p + 16, 4); T->pregunta[a & 255].p = (uint16_t)a; T->pregunta[a & 255].de = d; ip_cambia(b, n, 16, T->k.dns); }        /* cada tunel tiene su propio DNS */
     if (!cual && p_afuera && puertos && (int)b16(p + h) == p_adentro && gente_de(p, 16, b16(p + h + 2), false, t) >= 0) ip_puerto(b, n, 0, (unsigned)p_afuera);
-    if (!hay || !toma(T, &s, t)) {
+    if (!hay || !toma(T, &s, t, true)) {
         bool rapido = T->pide_t && t - T->pide_t < 8000, tira = T->solo || rapido; if (tira && T->n_espera < 16) { memcpy(T->espera[T->n_espera].b, b, n); T->espera[T->n_espera++].n = n; } pthread_mutex_unlock(&T->mx); return tira;        /* un momento se espera el saludo; si no llega, sale como siempre */
     }
     uint16_t id = T->ident++; T->subio += (int64_t)n; uint16_t pto = T->puerto; int fd = T->fd; pthread_mutex_unlock(&T->mx); cifra(&s, &q, b, n, y.ip, pto, id, fd); return true;
@@ -126,7 +136,7 @@ static void recibe(struct tunel *T, const u8 *b, size_t n) {
     int64_t t = ahora(); pthread_mutex_lock(&T->mx); if (!T->on) { pthread_mutex_unlock(&T->mx); return; }
     if (b[0] == 2) {
         contesta(T, b, n, t); struct { u8 b[1500]; size_t n; } v[16]; int c = 0; struct sesion s[16]; struct wg_conf q = T->k; struct drv_ip y; uint16_t id = T->ident; int fd = T->fd; bool va = !T->sal.va && T->ses[0].hay && hay_ip(T, &y);
-        if (va) { while (c < T->n_espera && toma(T, &s[c], t)) { memcpy(v[c].b, T->espera[c].b, T->espera[c].n); v[c].n = T->espera[c].n; c++; } T->n_espera = 0; if (!c && toma(T, &s[0], t)) { v[0].n = 0; c = 1; } T->ident = (uint16_t)(id + c); } uint16_t pto = T->puerto; pthread_mutex_unlock(&T->mx);
+        if (va) { while (c < T->n_espera && toma(T, &s[c], t, true)) { memcpy(v[c].b, T->espera[c].b, T->espera[c].n); v[c].n = T->espera[c].n; c++; } T->n_espera = 0; if (!c && toma(T, &s[0], t, false)) { v[0].n = 0; c = 1; } T->ident = (uint16_t)(id + c); } uint16_t pto = T->puerto; pthread_mutex_unlock(&T->mx);
         for (int i = 0; i < c; i++) cifra(&s[i], &q, v[i].b, v[i].n, y.ip, pto, id++, fd);
         return;
     }
@@ -138,7 +148,7 @@ static void recibe(struct tunel *T, const u8 *b, size_t n) {
     struct drv_ip z; uint32_t yo = de_casa(&z) ? z.ip : 0;
     pthread_mutex_lock(&T->mx); s = T->ses[0].mio == cual ? &T->ses[0] : T->ses[1].mio == cual ? &T->ses[1] : NULL; bool bien = s && s->hay && nuevo(s, c); if (bien) { T->sin_resp = 0; T->oyo = ahora(); } if (!yo) yo = T->casa; uint32_t suya = T->k.ip; size_t l = n - 32; bool dato = bien && l >= 20 && o[0] >> 4 == 4 && b16(o + 2) >= 20 && b16(o + 2) <= l && (size_t)(o[0] & 15) * 4 <= b16(o + 2) && !memcmp(o + 16, &suya, 4) && yo;
     uint32_t dns = 0; if (dato) { l = b16(o + 2); T->bajo += (int64_t)l; size_t h = (size_t)(o[0] & 15) * 4; if (con_puertos(o, l) && o[9] == 17 && b16(o + h) == 53 && !memcmp(o + 12, &T->k.dns, 4)) { unsigned a = b16(o + h + 2); if (T->pregunta[a & 255].p == a) dns = T->pregunta[a & 255].de; } } pthread_mutex_unlock(&T->mx);
-    if (!dato) return;
+    if (!dato || (o[9] == 17 && con_puertos(o, l) && b16(o + (size_t)(o[0] & 15) * 4 + 2) == PUERTO_SONDA)) return;
     size_t h = (size_t)(o[0] & 15) * 4; if (T == tu && p_afuera && con_puertos(o, l)) { int a = (int)b16(o + h + 2); if (a == p_afuera) { gente_de(o, 12, b16(o + h), true, t); ip_puerto(o, l, 2, (unsigned)p_adentro); } }
     if (dns) ip_cambia(o, l, 12, dns);
     ip_cambia(o, l, 16, yo); op.entra(o, l);
@@ -146,6 +156,7 @@ static void recibe(struct tunel *T, const u8 *b, size_t n) {
 bool wg_entra(const u8 *p, size_t n) {
     if (n < 28 || p[9] != 17 || p[0] >> 4 != 4 || (p[6] & 0x3f) || p[7]) return false;
     size_t h = (size_t)(p[0] & 15) * 4, l = b16(p + 2); if (l < n) n = l; if (n < h + 8 + 16) return false;
+    if (b16(p + h) == 53 && b16(p + h + 2) == PUERTO_AIRE) { aire_oyo = ahora(); return true; }
     for (int i = 0; i < WG_TUNELES; i++) { struct tunel *T = &tu[i]; if (!T->on || b16(p + h + 2) != T->puerto || b16(p + h) != T->k.port || memcmp(p + 12, &T->k.server, 4)) continue; recibe(T, p + h + 8, n - h - 8); return true; }
     return false;
 }
@@ -154,11 +165,13 @@ static void *late(void *x) {
         usleep(250000); for (int i = 0; i < WG_TUNELES; i++) {
             struct tunel *T = &tu[i]; if (!T->on) continue;
             pthread_mutex_lock(&T->mx); if (!T->on) { pthread_mutex_unlock(&T->mx); continue; }
-            int64_t t = ahora(); bool viva = T->ses[0].hay && t - T->ses[0].nace < MUERE, callado = viva && T->sin_resp && t - T->sin_resp > CALLADO; struct sesion s; struct drv_ip y; bool pulso = false; struct wg_conf q = T->k; uint16_t id = 0, pto = T->puerto; int fd = T->fd;
+            int64_t t = ahora(); bool viva = T->ses[0].hay && t - T->ses[0].nace < MUERE, callado = viva && T->sin_resp && t - T->sin_resp > CALLADO; struct sesion s; struct drv_ip y; bool pulso = false, sonda = false; struct wg_conf q = T->k; uint16_t id = 0, pto = T->puerto; int fd = T->fd;
             if (T->sal.va) { if (t - T->sal.t >= REINTENTA) { if (T->sal.veces > 3) T->puerto = pto = (uint16_t)(20000 + (T->ident * 7919u + (u32)t) % 40000); saluda(T, t); } }       /* otro puerto: hay routers que se quedan pegados con el viejo */
             else if (!viva || callado) { if (callado) T->sin_resp = 0; T->pide_t = viva ? T->pide_t : t; T->sal.veces = 0; saluda(T, t); }
-            else if (q.keepalive > 0 && t - T->mando > q.keepalive * 1000LL && hay_ip(T, &y) && toma(T, &s, t)) { pulso = true; id = T->ident++; }
-            pthread_mutex_unlock(&T->mx); if (pulso) cifra(&s, &q, NULL, 0, y.ip, pto, id, fd);
+            /* Lo ultimo que se mando sigue sin respuesta. Puede ser que no la llevara, o que ya no llegue nada: se pregunta algo que siempre la lleva */
+            else if (T->sin_resp && t - T->sin_resp > 900 && t - T->sonda_t > 600 && hay_ip(T, &y) && toma(T, &s, t, true)) { sonda = true; T->sonda_t = t; id = T->ident++; }
+            else if (q.keepalive > 0 && t - T->mando > q.keepalive * 1000LL && hay_ip(T, &y) && toma(T, &s, t, false)) { pulso = true; id = T->ident++; }
+            pthread_mutex_unlock(&T->mx); if (sonda) { u8 d[57]; cifra(&s, &q, d, pregunta_dns(d, q.ip, q.dns, PUERTO_SONDA, id), y.ip, pto, id, fd); } if (pulso) cifra(&s, &q, NULL, 0, y.ip, pto, id, fd);
         }
     }
     return NULL;
@@ -185,13 +198,15 @@ int wg_camino(int v) {
     int mal = 0; for (int i = 0; i < WG_TUNELES; i++) {
         struct tunel *T = &tu[i]; pthread_mutex_lock(&T->mx); bool on = T->on; struct wg_conf q = T->k; pthread_mutex_unlock(&T->mx); if (!on) continue;
         int f = -1; if (v == WG_TELEFONO && (f = socket_de(&q)) < 0) { mal = -1; continue; }
-        pthread_mutex_lock(&T->mx); int vieja = T->fd; T->fd = f; T->sin_resp = 0; struct sesion s; struct drv_ip y; uint16_t id = T->ident++, pto = T->puerto; int64_t t = ahora(); bool ya = hay_ip(T, &y) && toma(T, &s, t); if (!ya && T->sal.va) T->sal.t = t - REINTENTA; pthread_mutex_unlock(&T->mx);
-        tira(vieja); if (ya) cifra(&s, &q, NULL, 0, y.ip, pto, id, f);        /* un pulso, para que el servidor sepa ya a donde contestar */
+        pthread_mutex_lock(&T->mx); int vieja = T->fd; T->fd = f; T->sin_resp = 0; struct sesion s; struct drv_ip y; uint16_t id = T->ident++, pto = T->puerto; int64_t t = ahora(); bool ya = hay_ip(T, &y) && toma(T, &s, t, true); T->sonda_t = t; if (!ya && T->sal.va) T->sal.t = t - REINTENTA; pthread_mutex_unlock(&T->mx);
+        tira(vieja); if (ya) { u8 d[57]; cifra(&s, &q, d, pregunta_dns(d, q.ip, q.dns, PUERTO_SONDA, id), y.ip, pto, id, f); }        /* el servidor sabe ya a donde contestar, y de paso se ve si por aqui llega */
     }
     if (!mal || v == WG_ADAPTADOR) via = v;
     uint64_t uno = 1; ssize_t r = write(despierta, &uno, 8); (void)r; return mal;
 }
 int wg_va_por(void) { return via; }
+/* Con la VPN por el telefono: pregunta por el adaptador, sin VPN, si ya hay internet. Regresa hace cuantos ms contesto la ultima vez, o -1 */
+int wg_aire(void) { struct drv_ip y; memset(&y, 0, sizeof y); if (!op.mi_ip(&y) || !y.ip) return -1; static uint16_t id; static const u8 uno[4] = {1, 1, 1, 1}; uint32_t a; memcpy(&a, uno, 4); u8 b[57]; id++; op.sale(b, pregunta_dns(b, y.ip, a, PUERTO_AIRE, id)); int64_t o = aire_oyo; return o ? (int)(ahora() - o) : -1; }
 int wg_iniciar(const struct wg_ops *o) { op = *o; pthread_mutex_lock(&gx); int r = 0; if (!hilo) { pthread_t h; despierta = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK); r = pthread_create(&h, NULL, late, NULL); if (!r) { pthread_detach(h); hilo = true; if (!pthread_create(&h, NULL, oye, NULL)) pthread_detach(h); } } pthread_mutex_unlock(&gx); return r; }
 void wg_publica(const u8 priv[32], u8 pub[32]) { static const u8 nueve[32] = {9}; x25519(pub, priv, nueve); }
 void wg_poner(int cual, const struct wg_conf *q, bool s) {

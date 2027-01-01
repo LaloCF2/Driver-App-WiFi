@@ -156,7 +156,7 @@ object Rebobina {
     /** Qué pasó en ese segundo, en palabras. */
     fun porque(v: List<Momento>, i: Int, nombre: (Int) -> String): String {
         val x = v.getOrNull(i) ?: return ""; val um = usual(v) { it.modem } ?: 5f; val ui = usual(v) { it.internet } ?: 40f; val cap = maxOf(v.maxOf { it.baja }, 125_000L); val grande = x.apps.firstOrNull()?.takeIf { it.ps > cap / 3 }
-        val lento = x.internet == null || x.internet > ui * 1.8f + 25; val aire = x.modem == null || x.modem > um * 2.5f + 15
+        val lento = x.internet == null || x.internet > ui * 1.8f + 40; val aire = x.modem == null || x.modem > um * 3 + 35
         return when {
             !lento && !aire -> "Aquí todo iba bien."
             aire && grande != null -> "${nombre(grande.uid)} estaba usando casi todo el Wi-Fi, y los demás hicieron fila."

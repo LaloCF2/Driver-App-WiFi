@@ -25,6 +25,7 @@ bool wg_entra(const uint8_t *p, size_t n);              /* true: era de un servi
 enum { WG_ADAPTADOR = 0, WG_TELEFONO };
 int wg_camino(int via);
 int wg_va_por(void);
+int wg_aire(void);                                      /* ya hay internet por el adaptador? ms desde que contesto, o -1 */
 /* El puerto que abrio la VPN hacia afuera: lo que llegue ahi se le entrega al puerto local. 0: ninguno */
 void wg_puerta(int publico, int local);
 int wg_visitantes(void);                                /* cuantos hablaron por ese puerto en el ultimo minuto */

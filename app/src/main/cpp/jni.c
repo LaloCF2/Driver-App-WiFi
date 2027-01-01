@@ -259,6 +259,7 @@ JNIEXPORT void F(nativeVpn)(JNIEnv *e, jobject self, jint cual, jbyteArray k, ji
 }
 static jlongArray largos(JNIEnv *e, const int64_t *v, int n) { jlongArray a = (*e)->NewLongArray(e, n); if (a) (*e)->SetLongArrayRegion(e, a, 0, n, (const jlong *)v); return a; }
 JNIEXPORT jlongArray F(nativeVpnState)(JNIEnv *e, jobject self, jint cual) { (void)self; int64_t v[6]; wg_estado(cual, v); return largos(e, v, 6); }
+JNIEXPORT jint F(nativeVpnAir)(JNIEnv *e, jobject self) { (void)e; (void)self; return wg_aire(); }
 JNIEXPORT jint F(nativeVpnPath)(JNIEnv *e, jobject self, jint via) { (void)e; (void)self; return wg_camino(via); }
 JNIEXPORT void F(nativeVpnDoor)(JNIEnv *e, jobject self, jint out, jint in) { (void)e; (void)self; wg_puerta(out, in); }
 JNIEXPORT jint F(nativeVpnGuests)(JNIEnv *e, jobject self) { (void)e; (void)self; return wg_visitantes(); }

@@ -37,7 +37,7 @@ object Puente {
     @Volatile var activo = false; private set
     /** La persona pidió desconectarse: no hay nada que cubrir. */
     @Volatile var adios = false
-    private var desde = 0L; private var espera = 8_000L; private var bien = 0
+    private var desde = 0L; private var bien = 0; private var hacen = 3; private var turno = 0; private var noAntes = 0L; private var descanso = 20_000L; private var contado = false
     /** Cuántas veces salvó la conexión hoy. */
     var veces get() = Mem.n("puente_${Dia.hoy()}", 0); private set(v) = Mem.pon("puente_${Dia.hoy()}", v)
 
@@ -51,7 +51,7 @@ object Puente {
     }
     fun nombre() = if (conDatos) "tus datos" else "el Wi-Fi del teléfono"
     /** El adaptador volvió a una red. */
-    fun volvio() { if (!activo) return; activo = false; Motor.guardarTunel(false); desde = SystemClock.elapsedRealtime(); bien = 0; espera = 3_000; Motor.avisar() }
+    fun volvio() { if (!activo) return; activo = false; Motor.guardarTunel(false); desde = SystemClock.elapsedRealtime(); bien = 0; Motor.avisar() }
     fun salir(porque: String) { val era = activo; if (!activo && !porTelefono) return; Motor.anotar("puente: termina, $porque"); activo = false; porTelefono = false; Motor.guardarTunel(false); Motor.vpnCamino(if (FiltroService.conVpn) TELEFONO else ADAPTADOR); if (era) DriverService.actual?.acabarPuente(); Motor.avisar() }
     /** Antes de poner un servidor: por dónde le toca. */
     fun acomodar() { if (FiltroService.conVpn) Motor.vpnCamino(TELEFONO) else if (!porTelefono) Motor.vpnCamino(ADAPTADOR) }
@@ -63,9 +63,16 @@ object Puente {
         if (activo) { if (e.fase != 2 && h - desde > 45_000) salir("la VPN dejó de contestar"); return }
         if (!linea || e.fase == 0) return
         if (!porTelefono) {
-            // Dos segundos y medio pidiendo sin que llegue nada: el adaptador sigue conectado, pero no le contestan
-            if (e.fase == 2 && e.callado > 2_500 && puede()) { if (!Motor.vpnCamino(TELEFONO)) return; porTelefono = true; val recae = h - desde < 20_000; espera = if (recae) minOf(espera * 2, 300_000L) else 8_000; desde = h; bien = 0; veces++; Motor.anotar("puente: el adaptador no contesta, sigue por ${nombre()}; lo intento de nuevo en ${espera / 1000} s"); if (!recae) Diario.anotar(Diario.ARREGLO, "El adaptador se quedó sin internet y pasé a ${nombre()} sin cortar nada."); Motor.avisar() }
-        } else if (!encendido) volver("se apagó") else if (h - desde > espera) volver("a ver si ya contesta")
+            // Tres segundos preguntando sin que llegue nada: el adaptador sigue conectado, pero no le contestan
+            if (e.fase == 2 && e.callado > 3_000 && h > noAntes && puede()) { if (!Motor.vpnCamino(TELEFONO)) return; porTelefono = true; contado = false; hacen = if (h - desde < 60_000) minOf(hacen * 2, 40) else 3; desde = h; bien = 0; Motor.anotar("puente: el adaptador no contesta, pruebo por ${nombre()}"); Motor.avisar() }
+            return
+        }
+        if (!encendido) { volver("se apagó"); return }
+        // Por aquí tampoco: entonces el problema no es el adaptador
+        if (e.callado > 3_000 || e.fase != 2) { noAntes = h + descanso; descanso = minOf(descanso * 2, 300_000L); volver("por el teléfono tampoco contesta"); return }
+        if (!contado && h - desde > 2_500 && e.callado < 1_000) { contado = true; descanso = 20_000; veces++; Diario.anotar(Diario.ARREGLO, "El adaptador se quedó sin internet y seguiste por ${nombre()} sin que se cortara nada."); Motor.avisar() }
+        // Se le pregunta al adaptador por fuera de la VPN. Regresa cuando contesta varias veces seguidas, y más si acaba de recaer
+        if (++turno % 2 == 0) { val a = Motor.vpnAire(); bien = if (a in 0..2_500) bien + 1 else 0; if (bien >= hacen) volver("ya contesta") }
     }
 }
 /** La fecha de hoy, para llevar cuentas por día. */
