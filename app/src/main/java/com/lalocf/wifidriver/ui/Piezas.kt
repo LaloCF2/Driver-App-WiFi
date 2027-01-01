@@ -84,13 +84,12 @@ open class Arrastra(c: Context, private val lista: ScrollView) : FrameLayout(c) 
 class CabezaFija(c: Context, private val lista: ScrollView, private val arriba: View, private val dibujo: View, private val suelto: View, private val alto: Int) : Arrastra(c, lista) {
     private var margen = 0; private var corte = 0f; private val p = android.graphics.Paint(); private var ancho = 0; private var seVa = false
     val entero get() = dp(48) + dp(alto)
-    init { setWillNotDraw(false); addView(arriba, LayoutParams(TODO, dp(48))); addView(dibujo, LayoutParams(TODO, dp(alto))); lista.setOnScrollChangeListener { _, _, _, _, _ -> acomoda() } }
+    init { setWillNotDraw(false); addView(arriba, LayoutParams(TODO, dp(48))); addView(dibujo, LayoutParams(TODO, dp(alto))); addView(suelto, LayoutParams(JUSTO, dp(48), Gravity.TOP or Gravity.END).apply { marginEnd = dp(20) }); lista.setOnScrollChangeListener { _, _, _, _, _ -> acomoda() } }
     fun poner(m: Int) { margen = m; arriba.translationY = m.toFloat(); layoutParams?.let { it.height = m + entero; layoutParams = it }; acomoda() }
     fun acomoda() {
         val y = lista.scrollY.toFloat(); val hay = resources.configuration.screenHeightDp; seVa = hay < 560; val chico = dp(minOf(alto, maxOf(150, hay * 21 / 100))).toFloat(); val h = if (seVa) dp(alto).toFloat() else (dp(alto) - y).coerceIn(chico, dp(alto).toFloat()); val e = h / dp(alto)
         translationY = if (seVa) -y else 0f; dibujo.pivotX = dibujo.width / 2f; dibujo.pivotY = 0f; dibujo.scaleX = e; dibujo.scaleY = e; dibujo.translationY = (margen + dp(48)).toFloat()
-        // El botón no se encoge con el dibujo: un dedo mide lo mismo
-        suelto.pivotX = suelto.width.toFloat(); suelto.pivotY = suelto.height.toFloat(); suelto.scaleX = 1 / e; suelto.scaleY = 1 / e; suelto.translationX = (dibujo.width * (1 / e - 1) / 2).coerceAtLeast(0f); corte = margen + dp(48) + h; invalidate()
+        corte = margen + dp(48) + h; suelto.translationY = corte - dp(48); invalidate()
     }
     override fun onLayout(b: Boolean, l: Int, t: Int, r: Int, d: Int) { super.onLayout(b, l, t, r, d); acomoda() }
     override fun onDraw(k: android.graphics.Canvas) {
@@ -121,7 +120,7 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
         cuerpo.setPadding(dp(20), dp(6), dp(20), dp(24))
     }
     /** Un dibujo que se queda arriba mientras lo demás se desliza. En una pantalla bajita va con lo demás, para que quepa. */
-    fun fijar(v: View, alto: Int) { val hay = resources.configuration.screenHeightDp; if (hay < 560) { cuerpo.addView(v, medidas(TODO, dp(alto))); return }; addView(Centrado(context, Arrastra(context, desliza).apply { addView(v, FrameLayout.LayoutParams(TODO, dp(minOf(alto, hay * 36 / 100)))) }, tope), indexOfChild(desliza), medidas(TODO, JUSTO)) }
+    fun fijar(v: View, alto: Int) { val hay = resources.configuration.screenHeightDp; if (hay < 560) { cuerpo.addView(v, medidas(TODO, dp(alto))); return }; desliza.isVerticalFadingEdgeEnabled = true; desliza.setFadingEdgeLength(dp(18)); addView(Centrado(context, Arrastra(context, desliza).apply { addView(v, FrameLayout.LayoutParams(TODO, dp(minOf(alto, hay * 36 / 100))).apply { marginStart = dp(20); marginEnd = dp(20) }) }, tope), indexOfChild(desliza), medidas(TODO, JUSTO)) }
     /** Herramientas parecidas, una junto a otra, debajo del título. */
     fun pestanas(v: View) = addView(Centrado(context, v, tope), 1, medidas(TODO, JUSTO))
     open fun margenes(arriba: Int, abajo: Int) { setPadding(0, arriba + dp(6), 0, 0); desliza.setPadding(0, 0, 0, abajo) }

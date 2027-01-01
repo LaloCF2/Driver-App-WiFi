@@ -216,7 +216,6 @@ class Principal : Activity(), Anfitrion {
             cambio3d = Interruptor3D(context, Ajustes.vista3d) { Ajustes.vista3d = it; cambiarDibujo(it) }
             escenario = FrameLayout(context).apply {
                 addView(dibujo, FrameLayout.LayoutParams(TODO, TODO)); addView(redDibujo, FrameLayout.LayoutParams(TODO, TODO))
-                addView(cambio3d, FrameLayout.LayoutParams(JUSTO, JUSTO, Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(20) })
             }
             onda = OndaView(context); escenario.addView(onda, FrameLayout.LayoutParams(TODO, TODO)); addView(View(context), medidas(TODO, dp(48 + 272)))        // el lugar del dibujo, que va fijo encima
             titulo = texto("", 27f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
