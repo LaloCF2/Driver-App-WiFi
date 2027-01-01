@@ -121,7 +121,7 @@ object Movimiento {
                 if (normal == 0f) { quietos += b; aprendiendo = quietos.size / 100f; if (quietos.size >= 100) { normal = quietos.sorted()[60].coerceAtLeast(.25f); aprendiendo = 1f; Motor.anotar("movimiento: con todo quieto brinca %.2f dB".format(normal)) } }
                 else {
                     if (b > umbral) { seguidos++; quieto = 0 } else { quieto++; seguidos = 0 }
-                    if (seguidos >= 3 && !ahora) { ahora = true; pasos.add(0, Paso(System.currentTimeMillis(), b / normal)); while (pasos.size > 60) pasos.removeAt(pasos.size - 1); if (avisar && SystemClock.elapsedRealtime() - ultimo > 60_000) { ultimo = SystemClock.elapsedRealtime(); DriverService.actual?.avisar("Algo se movió", "La señal de tu módem brincó ${"%.0f".format(b / normal)} veces lo normal. Es una pista, no una prueba.", "Sentir movimiento") }; Motor.avisar() }
+                    if (seguidos >= 3 && !ahora) { ahora = true; Motor.anotar("movimiento: brinca %.1f, lo normal es %.1f".format(b, normal)); pasos.add(0, Paso(System.currentTimeMillis(), b / normal)); while (pasos.size > 60) pasos.removeAt(pasos.size - 1); if (avisar && SystemClock.elapsedRealtime() - ultimo > 60_000) { ultimo = SystemClock.elapsedRealtime(); DriverService.actual?.avisar("Algo se movió", "La señal de tu módem brincó ${"%.0f".format(b / normal)} veces lo normal. Es una pista, no una prueba.", "Sentir movimiento") }; Motor.avisar() }
                     if (ahora && quieto > 15) { ahora = false; Motor.avisar() }
                     // El cuarto cambia poco a poco: lo normal también
                     if (!ahora && b < umbral) normal = (normal * .998f + b * .002f).coerceAtLeast(.25f)

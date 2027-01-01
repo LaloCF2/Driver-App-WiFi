@@ -114,7 +114,18 @@ class TiempoView(c: Context, private val alMover: (Int) -> Unit) : View(c) {
     fun poner(x: List<Rebobina.Momento>, k: Int) { v = x; puesto = k.coerceIn(0, maxOf(0, x.size - 1)); invalidate() }
     private fun ir(k: Int) { val n = k.coerceIn(0, maxOf(0, v.size - 1)); if (n != puesto) { puesto = n; performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); invalidate(); alMover(n) } }
     fun paso(n: Int) = ir(puesto + n)
-    override fun onTouchEvent(e: MotionEvent): Boolean { if (v.size < 2) return false; parent?.requestDisallowInterceptTouchEvent(e.actionMasked != MotionEvent.ACTION_UP); if (e.actionMasked != MotionEvent.ACTION_CANCEL) ir((e.x / width * (v.size - 1)).toInt()); return true }
+    private var x0 = 0f; private var y0 = 0f; private var mia = false; private val poco = android.view.ViewConfiguration.get(c).scaledTouchSlop
+    /** De lado mueve el tiempo; hacia arriba o abajo la página se sigue deslizando. */
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (v.size < 2) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; mia = false }
+            MotionEvent.ACTION_MOVE -> { if (!mia && abs(e.x - x0) > poco && abs(e.x - x0) > abs(e.y - y0)) { mia = true; parent?.requestDisallowInterceptTouchEvent(true) }; if (mia) ir((e.x / width * (v.size - 1)).toInt()) }
+            MotionEvent.ACTION_UP -> if (!mia && abs(e.y - y0) < poco) { performClick(); ir((e.x / width * (v.size - 1)).toInt()) }
+        }
+        return true
+    }
+    override fun performClick(): Boolean { super.performClick(); return true }
     override fun onDraw(cv: Canvas) {
         if (v.size < 2) { t.textAlign = Paint.Align.CENTER; cv.drawText("Juntando los primeros segundos…", width / 2f, height / 2f, t); return }
         val arr = t.textSize + dp(10); val medio = height * .6f; val aba = height - t.textSize - dp(8); val w = width.toFloat(); val techo = maxOf(120f, v.maxOf { it.internet ?: 0f }.coerceAtMost(900f)); val cap = maxOf(v.maxOf { it.baja + it.telefono }, 125_000L).toFloat(); fun x(i: Int): Float { return i * w / (v.size - 1) }
