@@ -309,10 +309,10 @@ object Cooperar {
         /** [va]: kbps que pasan ahora. */
         fun ver(x: Float?, va: Float) {
             // Un brinco de un instante no dice cuánto cabe: cuenta lo que se sostuvo tres vueltas
-            val firme = minOf(va, v1, v2); v2 = v1; v1 = va; ms = x; if (x != null) { if (va < cabe * .3f || quieto.size < 5) { quieto.addLast(x); if (quieto.size > 40) quieto.removeFirst() }; base = quieto.sorted()[quieto.size / 4] }
+            val dura = minOf(va, v1, v2); v2 = v1; v1 = va; ms = x; if (x != null) { if (va < cabe * .3f || quieto.size < 5) { quieto.addLast(x); if (quieto.size > 40) quieto.removeFirst() }; base = quieto.sorted()[quieto.size / 4] }
             val tarda = x ?: 900f; lleno = base > 0 && va > 600 && tarda > base * (when (firme) { 0 -> 2.6f; 2 -> 1.4f; else -> 1.8f }) + (when (firme) { 0 -> 110; 2 -> 22; else -> 45 })
             // Con fila formada, lo que pasa es justo lo que cabe; sin fila, cabe al menos lo que pasa
-            if (lleno) cabe = if (cabe <= 0) va else cabe * .7f + va * .3f else if (firme > cabe) cabe = firme
+            if (lleno) cabe = if (cabe <= 0) va else cabe * .7f + va * .3f else if (dura > cabe) cabe = dura
         } }
     @Volatile var adaptador = Lado(); private set; @Volatile var telefono = Lado(); private set
     /** Lo que se le deja al adaptador para no tapar al otro, en kbps. 0: sin tope. */
