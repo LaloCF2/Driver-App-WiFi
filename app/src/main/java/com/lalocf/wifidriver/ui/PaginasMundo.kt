@@ -88,7 +88,7 @@ class GustoPagina(c: Context, private val red: String, casa: Anfitrion) : Pagina
     private val vista = Vista3D(c) {}; private var g = Modelo.gusto(red) ?: Gusto(); private val filas = ArrayList<() -> Unit>()
     private val pintura = listOf(null, 0xE3E8E5, 0x1C2124, 0xB3302F, 0xD96C1F, 0xE0B02E, 0x2E8B57, 0x1F6FB2, 0x3B3F8F, 0x7A3FA0, 0xC74B86, 0x8A9BA3); private val foco = listOf(null, 0x39D353, 0x4DA3FF, 0xB07CFF, 0xFF5DA2, 0xFFC857, 0xFF6B4A, 0x4FE3D0, 0xFFFFFF)
     init {
-        vista.estado.apply { soloModem = true; conectado = true; antenas = true; ondas = AdaptadorOndas.EN_LINEA; baja = .5f; sube = .25f; modelo = Modelo.de(red); gusto = g }; cuerpo.addView(vista, medidas(TODO, dp(290)))
+        vista.estado.apply { soloModem = true; conectado = true; antenas = true; ondas = AdaptadorOndas.EN_LINEA; baja = .5f; sube = .25f; modelo = Modelo.de(red); gusto = g }; fijar(vista, 270)
         colores("Cuerpo", pintura, { g.cuerpo }) { g = Gusto(it, g.luces, g.puntas, g.antenas) }; colores("Antenas", pintura, { g.puntas }) { g = Gusto(g.cuerpo, g.luces, it, g.antenas) }; colores("Luces y ondas", foco, { g.luces }) { g = Gusto(g.cuerpo, it, g.puntas, g.antenas) }
         val n = listOf(null, 0, 1, 2, 3, 4, 6); tarjeta(20) { addView(c.eleccion("Cuántas antenas", "", listOf("Auto", "0", "1", "2", "3", "4", "6"), n.indexOf(g.antenas).coerceAtLeast(0)) { g = Gusto(g.cuerpo, g.luces, g.puntas, n[it]); guarda() }) }
         cuerpo.addView(c.boton("Dejarlo como viene") { g = Gusto(); guarda(); filas.forEach { it() } }, medidas(TODO, dp(50), arriba = dp(16))); parrafo("Así se verá en el inicio, el radar y los mapas cuando estés en «$red».", 10).textSize = 14f

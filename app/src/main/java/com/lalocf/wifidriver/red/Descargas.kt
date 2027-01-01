@@ -282,6 +282,12 @@ object Descargas {
         val dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: throw IOException("no hay almacenamiento"); var f = File(dir, d.nombre); var k = 1; while (f.exists()) f = File(dir, "${d.nombre.substringBeforeLast('.')} (${k++}).${d.nombre.substringAfterLast('.', "")}".trimEnd('.')); f.createNewFile(); return Uri.fromFile(f).toString()
     }
     private fun escribir(d: Descarga): ParcelFileDescriptor { val u = Uri.parse(d.destino); return if (u.scheme == "file") ParcelFileDescriptor.open(File(u.path!!).also { if (!it.exists()) throw java.io.FileNotFoundException() }, ParcelFileDescriptor.MODE_READ_WRITE) else app.contentResolver.openFileDescriptor(u, "rw") ?: throw java.io.FileNotFoundException() }
+    /** Un archivo que ya se tiene completo. */
+    fun guardarYa(nombre: String, tipo: String, b: ByteArray) {
+        if (Build.VERSION.SDK_INT < 29) { java.io.File(app.getExternalFilesDir(null), "WiFi Driver").apply { mkdirs() }.let { java.io.File(it, nombre).writeBytes(b) }; return }
+        val v = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, nombre); put(MediaStore.Downloads.MIME_TYPE, tipo.ifEmpty { "application/octet-stream" }); put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/WiFi Driver") }
+        app.contentResolver.openOutputStream(app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw IOException("no se pudo crear"))!!.use { it.write(b) }
+    }
     private fun cerrar(d: Descarga) { val u = Uri.parse(d.destino); if (Build.VERSION.SDK_INT >= 29 && u.scheme != "file") { app.contentResolver.update(u, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null); app.contentResolver.query(u, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) d.nombre = it.getString(0) } } }
     private fun borrar(d: Descarga) { if (d.destino.isEmpty()) return; val u = Uri.parse(d.destino); runCatching { if (u.scheme == "file") File(u.path!!).delete() else app.contentResolver.delete(u, null, null) }; d.destino = "" }
     /** Para abrirlo con otra app. Null en Android 9 o anterior, donde no se puede prestar el archivo. */

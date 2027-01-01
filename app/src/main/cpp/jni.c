@@ -3,6 +3,7 @@
 #include "ap.h"
 #include "drv.h"
 #include "filtro.h"
+#include "wg.h"
 #include "log.h"
 #include "nat.h"
 #include "net.h"
@@ -77,8 +78,11 @@ static void to_apps(const uint8_t *p, size_t n) { pthread_mutex_lock(&tun_mx); i
 static volatile bool reparte; static volatile int por; static uint32_t casa_ip; static volatile uint32_t dns_ajeno;
 static int64_t ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
 /* El paquete vive en un bloque nuestro que ya nadie mas va a leer: se cambia ahi mismo */
-static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; if (reparte && n > 27 && nat_entra((uint8_t *)(uintptr_t)p, n, ms())) { ap_entrega(p, n); return; } if (filtro_entra(p, n)) to_apps(p, n); }
+static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; if (wg_entra(p, n)) return; if (reparte && n > 27 && nat_entra((uint8_t *)(uintptr_t)p, n, ms())) { ap_entrega(p, n); return; } if (filtro_entra(p, n)) to_apps(p, n); }
 
+/* Lo que sale por el adaptador: cifrado si hay una VPN puesta */
+static void afuera(const uint8_t *p, size_t n) { if (!wg_sale(p, n)) drv_send_ip(p, n); }
+static void descifrado(const uint8_t *p, size_t n) { if (filtro_entra(p, n)) to_apps(p, n); }
 static void shared(const uint8_t *p, size_t n) { filtro_anota(p, n); to_apps(p, n); }
 
 /* Lee todo lo que las apps tengan listo y lo manda en lote, sin los acuses que ya no hacen falta */
@@ -101,7 +105,7 @@ static void *tun_loop(void *x) {
             for (int turn = first ? 0 : 1; turn < 2; turn++) for (int i = 0; i < k; i++) {      /* con prioridad, los juegos salen antes del lote */
                 if (v[i].skip || (!turn && !is_urgent(v[i].p, v[i].n))) continue;
                 uint8_t resp[FILTRO_RESP]; size_t rn;
-                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) { bool t = false; if (!suma_sale(v[i].p, v[i].n, filtro_escogida(v[i].p, v[i].n), quien(v[i].p, v[i].n), &t)) { if (!suma_udp(v[i].p, v[i].n)) drv_send_ip(v[i].p, v[i].n); } else if (t) filtro_interna(v[i].p, v[i].n); } else if (rn) to_apps(resp, rn);
+                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) { bool t = false; if (!suma_sale(v[i].p, v[i].n, filtro_escogida(v[i].p, v[i].n), quien(v[i].p, v[i].n), &t)) { if (!suma_udp(v[i].p, v[i].n)) afuera(v[i].p, v[i].n); } else if (t) filtro_interna(v[i].p, v[i].n); } else if (rn) to_apps(resp, rn);
                 v[i].skip = true;
             }
             if (!k && (n == 0 || (err != EAGAIN && err != EINTR))) break;
@@ -113,7 +117,7 @@ static void to_phone(const uint8_t *p, size_t n) { if (!filtro_entra(p, n)) retu
 static void nowhere(const uint8_t *p, size_t n) { (void)p; (void)n; }
 /* El relevo sirve a tres: a la VPN del adaptador, al control de apps sin adaptador y a los aparatos del repetidor */
 static void suma_revisa(void) {     /* con life */
-    static const struct suma_ops con_tun = {shared, drv_send_ip, prepare, to_apps, filtro_prestado}, con_tel = {to_phone, nowhere, prepare, to_phone, filtro_prestado};
+    static const struct suma_ops con_tun = {shared, afuera, prepare, to_apps, filtro_prestado}, con_tel = {to_phone, nowhere, prepare, to_phone, filtro_prestado};
     suma_parar(); if (tun >= 0) { suma_todo(false); suma_iniciar(&con_tun); } else if (phone >= 0 || reparte) { suma_todo(phone >= 0); suma_iniciar(&con_tel); } else suma_todo(false);
 }
 /* Un aparato del repetidor manda algo hacia afuera. Sus preguntas de nombres pasan por la misma lista de anuncios */
@@ -194,6 +198,20 @@ JNIEXPORT void F(nativeOptions)(JNIEnv *e, jobject self, jintArray v, jbyteArray
     d.band = o[0]; d.only20 = o[1]; d.max_gen = o[2]; d.power_cut = o[3]; d.random_mac = o[4]; d.power_save = o[5]; d.priority = o[6]; d.ipv6 = o[7];
     first = d.priority; usbfs_depth(d.priority ? 24 : 1000); drv_set_opts(&d);
 }
+/* v: ip, prefijo, puerta, dns1, dns2, mtu. ip 0: la que de el router */
+static int ints(JNIEnv *e, jintArray a, int v[64]) { jsize n = (*e)->GetArrayLength(e, a); if (n > 64) n = 64; (*e)->GetIntArrayRegion(e, a, 0, n, v); return n; }
+JNIEXPORT void F(nativeNet)(JNIEnv *e, jobject self, jbyteArray mac, jbyteArray id, jbyteArray name, jintArray v) {
+    (void)self; struct drv_red r; memset(&r, 0, sizeof r); jint o[6] = {0}; (*e)->GetByteArrayRegion(e, mac, 0, 6, (jbyte *)r.mac); (*e)->GetByteArrayRegion(e, id, 0, 6, (jbyte *)r.id); jsize n = (*e)->GetArrayLength(e, name); if (n > 32) n = 32; (*e)->GetByteArrayRegion(e, name, 0, n, (jbyte *)r.nombre);
+    (*e)->GetIntArrayRegion(e, v, 0, 6, o); r.fija = (struct drv_ip){(uint32_t)o[0], (uint32_t)o[2], (uint32_t)o[3], (uint32_t)o[4], o[1], o[5] > 0 ? o[5] : 1500}; drv_set_red(&r);
+}
+/* k: privada, publica y compartida, 96 bytes; v: ip, dns, servidor, puerto, latido. k vacia: se apaga */
+JNIEXPORT void F(nativeVpn)(JNIEnv *e, jobject self, jbyteArray k, jintArray v, jboolean strict) {
+    (void)self; static const struct wg_ops o = {drv_send_ip, descifrado, drv_mi_ip}; if ((*e)->GetArrayLength(e, k) != 96) { wg_poner(NULL, false); return; }
+    struct wg_conf c; uint8_t b[96]; jint i[5]; memset(&c, 0, sizeof c); (*e)->GetByteArrayRegion(e, k, 0, 96, (jbyte *)b); (*e)->GetIntArrayRegion(e, v, 0, 5, i); memcpy(c.priv, b, 32); memcpy(c.pub, b + 32, 32); memcpy(c.psk, b + 64, 32);
+    c.ip = (uint32_t)i[0]; c.dns = (uint32_t)i[1]; c.server = (uint32_t)i[2]; c.port = (uint16_t)i[3]; c.keepalive = i[4]; if (!wg_iniciar(&o)) wg_poner(&c, strict); memset(b, 0, sizeof b); memset(&c, 0, sizeof c);
+}
+JNIEXPORT jlongArray F(nativeVpnState)(JNIEnv *e, jobject self) { (void)self; int64_t v[5]; wg_estado(v); jlongArray a = (*e)->NewLongArray(e, 5); if (a) (*e)->SetLongArrayRegion(e, a, 0, 5, (const jlong *)v); return a; }
+JNIEXPORT void F(nativeFree)(JNIEnv *e, jobject self, jintArray uid) { (void)self; int v[64], n = ints(e, uid, v); filtro_libres(v, n); }
 JNIEXPORT void F(nativeWatch)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; drv_watch_link(on); }
 JNIEXPORT jstring F(nativeInfo)(JNIEnv *e, jobject self) { (void)self; char b[2048]; drv_info(b, sizeof b); return str(e, b); }
 JNIEXPORT void F(nativeExam)(JNIEnv *e, jobject self, jint which) { (void)e; (void)self; drv_examen((uint32_t)which); }
@@ -220,7 +238,6 @@ JNIEXPORT jlongArray F(nativeFilterStats)(JNIEnv *e, jobject self) { (void)self;
 JNIEXPORT jstring F(nativeBlocked)(JNIEnv *e, jobject self) { (void)self; char b[12000]; filtro_bloqueados(b, sizeof b); return str(e, b); }
 JNIEXPORT jstring F(nativeWorld)(JNIEnv *e, jobject self) { (void)self; char b[16000]; filtro_mundo(b, sizeof b); return str(e, b); }
 JNIEXPORT jstring F(nativeDests)(JNIEnv *e, jobject self, jint uid) { (void)self; char b[12000]; filtro_destinos(uid, b, sizeof b); return str(e, b); }
-static int ints(JNIEnv *e, jintArray a, int v[64]) { jsize n = (*e)->GetArrayLength(e, a); if (n > 64) n = 64; (*e)->GetIntArrayRegion(e, a, 0, n, v); return n; }
 JNIEXPORT void F(nativeGame)(JNIEnv *e, jobject self, jintArray uid, jint kbps) { (void)self; int v[64], n = ints(e, uid, v); filtro_juego(v, n, kbps); }
 JNIEXPORT void F(nativeShape)(JNIEnv *e, jobject self, jint down, jint up) { (void)e; (void)self; filtro_fila(down, up); }
 JNIEXPORT void F(nativeShare)(JNIEnv *e, jobject self, jintArray uid, jint adapter, jint phone, jint how) { (void)self; int v[64], n = ints(e, uid, v); suma_solo(how & 1); filtro_suma(v, n, how & 2); suma_pesos(adapter, phone); }

@@ -100,7 +100,10 @@ object Filtro {
         if (s != dnsPrivado) { dnsPrivado = s; Motor.anotar(if (s == null) "sin DNS privado fijo" else "DNS privado fijo: el filtro de anuncios no puede ver los nombres"); aplicar() }
     }
 
+    /** Apps a las que no se les quita ningún anuncio. */
+    var libres: Set<String> get() = Mem.lista("filtroLibres"); set(v) { Mem.pon("filtroLibres", v); aplicar() }
     fun aplicar() {
+        Motor.libres(libres.mapNotNull { k -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid }.getOrNull() }.toIntArray())
         Motor.filtro(anuncios && dnsPrivado == null, true, sinQuic, sinBasura, tope, Process.myUid())
         Motor.excepciones(permitidos.joinToString("\n"), bloqueados.joinToString("\n"))
         val r = controladas().mapNotNull { (k, m) -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid to m }.getOrNull() }

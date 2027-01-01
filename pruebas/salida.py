@@ -27,7 +27,7 @@ class Salida:
                 except OSError: pass
                 self.udp.pop(k, None); c.close()
             threading.Thread(target=lee, daemon=True).start()
-        try: c.sendto(b[8:], ("8.8.8.8" if dst == GW else socket.inet_ntoa(dst), dp))
+        try: c.sendto(b[8:], ("8.8.8.8" if dst == GW else "127.0.0.1" if dst == bytes([10, 99, 2, 2]) else socket.inet_ntoa(dst), dp))
         except OSError: pass
     def en_tcp(self, src, dst, b):
         sp, dp, seq, ack, off, fl, win = struct.unpack(">HHIIBBH", b[:16]); k = (sp, dst, dp); c = self.tcp.get(k); d = b[(off >> 4) * 4:]

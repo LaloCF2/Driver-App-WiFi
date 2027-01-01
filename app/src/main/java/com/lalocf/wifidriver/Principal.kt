@@ -83,6 +83,7 @@ class Principal : Activity(), Anfitrion {
     private lateinit var raiz: FrameLayout
     private var registro: RegistroView? = null
     private lateinit var portada: ScrollView
+    private lateinit var inicio: FrameLayout; private lateinit var fijo: CabezaFija; private var atajos: Atajos? = null
     private lateinit var marco: FrameLayout
     private lateinit var nav: Barra
     private val secciones = HashMap<Int, Pagina>()
@@ -203,20 +204,21 @@ class Principal : Activity(), Anfitrion {
     // ---------- pantalla ----------
     private fun armar() {
         window.setDecorFitsSystemWindowsCompat(); window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.FONDO))
-        val una = columna {
-            addView(fila {
+        val nombre = fila {
                 addView(texto("WiFi Driver", 18f, Color.TEXTO, true), medidas(0, JUSTO, 1f))
                 addView(icono(R.drawable.ic_registro, Color.SUAVE).apply {
                     tocable(0, 24) { abrirRegistro() }; contentDescription = "Ver registro"; setPadding(dp(12), dp(12), dp(12), dp(12))
                 }, medidas(dp(48), dp(48)))
-            }, medidas(TODO, JUSTO, izq = dp(20), der = dp(8)))
+                setPadding(dp(20), 0, dp(8), 0)
+        }
+        val una = columna {
             dibujo = AdaptadorView(context); redDibujo = RedView(context).apply { visibility = View.GONE }
             cambio3d = Interruptor3D(context, Ajustes.vista3d) { Ajustes.vista3d = it; cambiarDibujo(it) }
             escenario = FrameLayout(context).apply {
                 addView(dibujo, FrameLayout.LayoutParams(TODO, TODO)); addView(redDibujo, FrameLayout.LayoutParams(TODO, TODO))
                 addView(cambio3d, FrameLayout.LayoutParams(JUSTO, JUSTO, Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(20) })
             }
-            onda = OndaView(context); escenario.addView(onda, FrameLayout.LayoutParams(TODO, TODO)); addView(escenario, medidas(TODO, dp(272)))
+            onda = OndaView(context); escenario.addView(onda, FrameLayout.LayoutParams(TODO, TODO)); addView(View(context), medidas(TODO, dp(48 + 272)))        // el lugar del dibujo, que va fijo encima
             titulo = texto("", 27f, Color.TEXTO, true).apply { gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
             addView(titulo, medidas(TODO, JUSTO, arriba = dp(16), izq = dp(24), der = dp(24)))
             subtitulo = texto("", 16f, Color.SUAVE).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }
@@ -247,13 +249,18 @@ class Principal : Activity(), Anfitrion {
             addView(consejoPila, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(20), der = dp(20)))
             cabezaRedes = fila {
                 addView(texto("Redes", 18f, Color.TEXTO, true), medidas(0, JUSTO, 1f))
+                addView(texto("Añadir red", 15f, Color.VERDE, true).apply { gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0); tocable(0, 24) { abrir(NuevaRedPagina(context, this@Principal)) } }, medidas(JUSTO, dp(48)))
                 addView(texto("Buscar", 15f, Color.VERDE, true).apply { gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0); tocable(0, 24) { Motor.buscar() }; tag = "buscar" }, medidas(JUSTO, dp(48)))
             }
             addView(cabezaRedes, medidas(TODO, JUSTO, arriba = dp(20), izq = dp(24), der = dp(12)))
             lista = columna(); addView(lista, medidas(TODO, JUSTO, izq = dp(12), der = dp(12)))
         }
         portada = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(DosPartes(context, una, otra)) }
-        marco = FrameLayout(this).apply { addView(portada) }
+        fijo = CabezaFija(this, portada, nombre, escenario, cambio3d, 272)
+        inicio = FrameLayout(this).apply { addView(portada, FrameLayout.LayoutParams(TODO, TODO)); addView(fijo, FrameLayout.LayoutParams(TODO, fijo.entero)) }
+        // En pantalla ancha el dibujo va solo sobre su mitad
+        una.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> val p = fijo.layoutParams as FrameLayout.LayoutParams; if (p.leftMargin != l || p.width != r - l) { p.leftMargin = l; p.width = r - l; fijo.post { fijo.layoutParams = p } } }
+        marco = FrameLayout(this).apply { addView(inicio) }
         nav = Barra(this, listOf(R.drawable.ic_antena to "Conexión", R.drawable.ic_velocidad to "Velocidad", R.drawable.ic_canales to "Canales", R.drawable.ic_herramientas to "Herramientas", R.drawable.ic_ajustes to "Ajustes")) { ir(it) }
         raiz = FrameLayout(this).apply { setBackgroundColor(Color.FONDO); addView(columna { addView(marco, medidas(TODO, 0, 1f)); addView(nav, medidas(TODO, JUSTO)) }, FrameLayout.LayoutParams(TODO, TODO)) }
         raiz.setOnApplyWindowInsetsListener { _, i -> orillas = i.bordes(); acomodar(); i }
@@ -281,7 +288,7 @@ class Principal : Activity(), Anfitrion {
 
     private fun acomodar() {
         val (arr, aba, iz, de) = orillas
-        raiz.setPadding(iz, 0, de, 0); portada.setPadding(0, arr + dp(6), 0, dp(20)); nav.setPadding(nav.paddingLeft, 0, nav.paddingRight, aba)
+        raiz.setPadding(iz, 0, de, 0); portada.setPadding(0, arr + dp(6), 0, dp(20)); fijo.poner(arr + dp(6)); nav.setPadding(nav.paddingLeft, 0, nav.paddingRight, aba)
         secciones.values.forEach { it.margenes(arr, 0) }; pila.forEach { it.margenes(arr, aba) }; registro?.margenes(arr, aba)
     }
 
@@ -291,7 +298,7 @@ class Principal : Activity(), Anfitrion {
         if (i == parte) { if (i == 0) portada.smoothScrollTo(0, 0) else secciones[i]?.arriba(); return }
         if (pila.isEmpty()) secciones[parte]?.alOcultar()
         (secciones[parte] as? HerramientasSeccion)?.limpiar(); val lado = if (i > parte) 26 else -26; parte = i; nav.poner(i); marco.removeAllViews(); val nueva = i != 0 && i !in secciones
-        val v: View = if (i == 0) portada else secciones.getOrPut(i) { when (i) { 1 -> VelocidadSeccion(this, this); 2 -> CanalesSeccion(this, this); 3 -> herramientas(); else -> AjustesSeccion(this, this) } }
+        val v: View = if (i == 0) inicio else secciones.getOrPut(i) { when (i) { 1 -> VelocidadSeccion(this, this); 2 -> CanalesSeccion(this, this); 3 -> herramientas(); else -> AjustesSeccion(this, this) } }
         marco.addView(v); acomodar(); (v as? Pagina)?.alMostrar(); v.deLado(lado); if (nueva) (v as? Pagina)?.cuerpo?.enCascada()
     }
     override fun abrir(p: Pagina) { val d = debajo(); aLaVista()?.alOcultar(); pila += p; raiz.addView(p, FrameLayout.LayoutParams(TODO, TODO)); acomodar(); p.deLado(56, 320); p.cuerpo.enCascada(); d.animate().scaleX(.95f).scaleY(.95f).setDuration(300).start(); p.alMostrar() }
@@ -511,7 +518,7 @@ class Principal : Activity(), Anfitrion {
     private fun pintarDatos() {
         val e = Motor.estado; val ip = if (e.fase == Fase.EN_LINEA) e.ip else null; val k = "${ip?.let { System.identityHashCode(it) }} ${Inicio.firma()} ${Repetidor.pedido} ${ip == null && e.fase in setOf(Fase.SIN_ADAPTADOR, Fase.LISTO, Fase.APAGADO, Fase.REPARTE)}"
         if (k == datosVistos) return
-        datosVistos = k; ipVista = ip; datos.removeAllViews(); vBaja = null; vSube = null; vivo = null; vReparte = null; vHoy = null
+        datosVistos = k; ipVista = ip; datos.removeAllViews(); vBaja = null; vSube = null; vivo = null; vReparte = null; vHoy = null; atajos = null
         if (ip == null) { if (k.endsWith("true")) fijas()?.let { datos.addView(it) }; return }
         for ((t, si) in Inicio.orden()) if (si) tarjetaDe(t.id, ip)?.let { datos.addView(it, medidas(TODO, JUSTO, arriba = if (datos.childCount == 0) 0 else dp(10))) }
         datos.addView(texto("Acomodar el inicio", 14f, Color.SUAVE).apply { gravity = Gravity.CENTER; tocable(0, 24) { abrir(InicioPagina(context, this@Principal)) } }, medidas(TODO, dp(48), arriba = dp(2)))
@@ -524,6 +531,7 @@ class Principal : Activity(), Anfitrion {
         }
         if (id == "perfiles") { (cajaPerfiles.parent as? android.view.ViewGroup)?.removeView(cajaPerfiles); return cajaPerfiles }
         if (id == "fijas") return fijas()
+        if (id == "atajos") return Atajos(this, this).also { atajos = it }
         if (id == "cifras") return fila {
             addView(cifra("Bajada", Color.VERDE, { vBaja = it }) { mBaja = it }, medidas(0, JUSTO, 1f, der = dp(5))); addView(cifra("Subida", PALETA[0], { vSube = it }) { mSube = it }, medidas(0, JUSTO, 1f, izq = dp(5)))
         }
@@ -558,7 +566,7 @@ class Principal : Activity(), Anfitrion {
 
     private fun medirYPintar() {
         val e = Motor.estado; if (e.fase != Fase.EN_LINEA) return
-        val b = e.bajadaPs; val u = e.subidaPs
+        val b = e.bajadaPs; val u = e.subidaPs; atajos?.segundo()
         vReparte?.text = if (!Repetidor.encendido) "Prendiendo…" else Repetidor.visitas.count { it.dentro }.let { if (it == 0) "Nadie todavía" else if (it == 1) "1 aparato" else "$it aparatos" }; vHoy?.text = Consumo.ultimos(1)[0].second.let { tamano(it.first + it.second) }
         vBaja?.text = velocidad(b); vSube?.text = velocidad(u); mBaja?.text = megabytes(b); mSube?.text = megabytes(u); dibujo.trafico = ((b + u) / 2_500_000f).coerceIn(0f, 1f); volumen?.estado?.let { it.trafico = dibujo.trafico; it.deMotor() }; Clima.revisar(this)
         vModem?.let { it.text = if (Caja.volando) "¡Va volando!" else Caja.normal().let { n -> if (n > 0) "Normal: ${mbps(n)} Mbps" else "Aprendiendo" }; it.setTextColor(if (Caja.volando) Color.VERDE else Color.TEXTO) }
@@ -588,11 +596,17 @@ class Principal : Activity(), Anfitrion {
                     addView(texto("$d · ${red.banda}" + if (red.generacion == 6) " · WiFi 6" else "", 14f, Color.SUAVE))
                 }, medidas(0, JUSTO, 1f))
                 if (red.seguridad != Seguridad.ABIERTA) addView(icono(R.drawable.ic_candado, Color.SUAVE, 20))
+                if (red.compatible) { setPadding(dp(12), dp(8), dp(4), dp(8)); addView(icono(R.drawable.ic_ajustes, Color.SUAVE, 20).apply { setPadding(dp(14), dp(14), dp(14), dp(14)); contentDescription = "Ajustes de ${red.nombre}"; tocable(0, 24) { abrir(AjustesRedPagina(context, this@Principal, red.nombre)) } }, medidas(dp(48), dp(48))) }
                 if (red.compatible) tocable(0, 16) { tocar(red) }
                 contentDescription = "${red.nombre}, señal ${red.barras} de 4"
             }
             lista.addView(f, medidas(TODO, JUSTO)); if (n < 14) f.entrar(n * 28L)
         }
+        // Las que se agregaron a mano y no se anuncian
+        Mem.lista("ocultas").filter { o -> r.none { it.nombre == o } }.sorted().forEach { o -> val k = o.toByteArray().joinToString("") { "%02x".format(it) }
+            lista.addView(fila { setPadding(dp(12), dp(8), dp(4), dp(8)); minimumHeight = dp(64); addView(icono(R.drawable.ic_ojo, Color.SUAVE, 24), medidas(dp(28), dp(28), der = dp(14))); addView(columna { addView(texto(o, 17f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }); addView(texto("Oculta · la agregaste tú", 14f, Color.SUAVE)) }, medidas(0, JUSTO, 1f))
+                addView(icono(R.drawable.ic_ajustes, Color.SUAVE, 20).apply { setPadding(dp(14), dp(14), dp(14), dp(14)); contentDescription = "Ajustes de $o"; tocable(0, 24) { abrir(AjustesRedPagina(context, this@Principal, o)) } }, medidas(dp(48), dp(48)))
+                tocable(0, 16) { pedirVpn { si -> if (si) conCandado(context) { Motor.conectar(o.toByteArray(), guardado.sacar(k) ?: "") } } } }, medidas(TODO, JUSTO)) }
     }
 
     companion object {

@@ -12,7 +12,7 @@ static uint16_t csum(const uint8_t *p, size_t n) {
 static void w16(uint8_t *p, unsigned v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 static unsigned r16(const uint8_t *p) { return (unsigned)p[0] << 8 | p[1]; }
 
-size_t dhcp_build(uint8_t *b, size_t cap, int type, uint32_t xid, const uint8_t mac[6], uint32_t want, uint32_t server, uint32_t ciaddr) {
+size_t dhcp_build(uint8_t *b, size_t cap, int type, uint32_t xid, const uint8_t mac[6], uint32_t want, uint32_t server, uint32_t ciaddr, const uint8_t id[6], const char *nombre) {
     const size_t opt = 28 + 240; if (cap < 400) return 0;
     memset(b, 0, 400);
     uint8_t *d = b + 28;
@@ -20,10 +20,10 @@ size_t dhcp_build(uint8_t *b, size_t cap, int type, uint32_t xid, const uint8_t 
     static const uint8_t cookie[4] = {99, 130, 83, 99}; memcpy(d + 236, cookie, 4);
     uint8_t *o = b + opt;
     *o++ = 53; *o++ = 1; *o++ = (uint8_t)type;
-    *o++ = 61; *o++ = 7; *o++ = 1; memcpy(o, mac, 6); o += 6;
+    *o++ = 61; *o++ = 7; *o++ = memcmp(id, mac, 6) ? 0 : 1; memcpy(o, id, 6); o += 6;
     if (want) { *o++ = 50; *o++ = 4; memcpy(o, &want, 4); o += 4; }
     if (server) { *o++ = 54; *o++ = 4; memcpy(o, &server, 4); o += 4; }
-    static const char host[] = "android-usb-wifi"; *o++ = 12; *o++ = sizeof host - 1; memcpy(o, host, sizeof host - 1); o += sizeof host - 1;
+    size_t nl = strlen(nombre); if (nl > 32) nl = 32; if (nl) { *o++ = 12; *o++ = (uint8_t)nl; memcpy(o, nombre, nl); o += nl; }
     static const uint8_t req[] = {55, 6, 1, 3, 6, 26, 51, 54}; memcpy(o, req, sizeof req); o += sizeof req;
     *o++ = 255;
     size_t len = (size_t)(o - b); if (len < 328) len = 328;

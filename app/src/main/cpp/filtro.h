@@ -37,6 +37,8 @@ enum { FILTRO_CAMPOS = 7 };     /* uid, subida, bajada, conexiones activas, byte
 int filtro_apps(int64_t *v, int max);
 /* Mientras se juega, todo lo que no sea de estas apps comparte un tope. kbps 0: sin tope */
 void filtro_juego(const int *uid, int n, int kbps);
+/* Apps a las que no se les bloquea nada, ni anuncios ni DNS cifrado */
+void filtro_libres(const int *uid, int n);
 /* Apps que pueden usar tambien el internet del telefono (suma.h) */
 void filtro_suma(const int *uid, int n, bool menos);      /* menos: todas las apps, salvo las de la lista */
 /* Cierra descargas de esas apps que van por el adaptador, para que se abran por el otro lado. todas: cada una; si no, solo una, y de

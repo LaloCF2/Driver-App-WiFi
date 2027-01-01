@@ -142,7 +142,7 @@ object Motor {
     /** [insistir]: ya se había conectado antes, así que no se rinde hasta que la persona lo cancele. */
     fun conectar(red: ByteArray, contrasena: String, insistir: Boolean = false) {
         intento = red.joinToString("") { "%02x".format(it) } to contrasena
-        estado.red = String(red, Charsets.UTF_8)
+        estado.red = String(red, Charsets.UTF_8); Presenta.mandar(estado.red, true)
         nativeConnect(red, contrasena.toByteArray(), insistir)
     }
     /** Queda anotado quién lo pidió: si la red se suelta sin querer, el Registro lo dice. */
@@ -303,6 +303,17 @@ object Motor {
     private external fun nativeBackup(on: Boolean)
     private external fun nativeHear(level: Int)
     private external fun nativeHeard(): String
+    /** Con qué MAC, qué IP y qué nombre se entra a la red. Vale desde la siguiente vez que entre. */
+    fun presentar(mac: ByteArray, id: ByteArray, nombre: ByteArray, fija: IntArray) = nativeNet(mac, id, nombre, fija)
+    private external fun nativeNet(mac: ByteArray, id: ByteArray, name: ByteArray, fixed: IntArray)
+    /** La VPN de la persona, adentro de la nuestra. [llaves] null: se quita. */
+    fun vpn(llaves: ByteArray?, v: IntArray?, estricta: Boolean) = nativeVpn(llaves ?: ByteArray(0), v ?: IntArray(5), estricta)
+    fun vpnEstado(): LongArray = nativeVpnState()
+    private external fun nativeVpn(keys: ByteArray, v: IntArray, strict: Boolean)
+    private external fun nativeVpnState(): LongArray
+    /** Apps a las que no se les bloquea nada. */
+    fun libres(uid: IntArray) = nativeFree(uid)
+    private external fun nativeFree(uid: IntArray)
     fun reentrar() = nativeRejoin()
     fun enfriar(db: Int) = nativeCool(db)
     /** Las conexiones de las apps se atienden aquí y salen con una ventana grande. Solo hace falta si el adaptador es el único internet. */

@@ -1,5 +1,6 @@
 package com.lalocf.wifidriver.ui
 
+import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.app.Dialog
 import android.content.Context
@@ -60,6 +61,46 @@ class DosPartes(c: Context, private val una: View, private val otra: View) : Vie
     }
 }
 
+/** Algo que no se desliza, puesto fuera de la lista: pasar el dedo encima hacia arriba o abajo mueve la lista igual. */
+open class Arrastra(c: Context, private val lista: ScrollView) : FrameLayout(c) {
+    private val roce = android.view.ViewConfiguration.get(c).scaledTouchSlop; private var x0 = 0f; private var y0 = 0f
+    private val mueve = android.view.GestureDetector(c, object : android.view.GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: android.view.MotionEvent) = true
+        override fun onScroll(a: android.view.MotionEvent?, b: android.view.MotionEvent, x: Float, y: Float): Boolean { lista.scrollBy(0, y.toInt()); return true }
+        override fun onFling(a: android.view.MotionEvent?, b: android.view.MotionEvent, x: Float, y: Float): Boolean { lista.fling(-y.toInt()); return true }
+    })
+    override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) { x0 = e.x; y0 = e.y; mueve.onTouchEvent(e); lista.fling(0) }
+        return e.actionMasked == android.view.MotionEvent.ACTION_MOVE && e.pointerCount == 1 && kotlin.math.abs(e.y - y0) > roce && kotlin.math.abs(e.y - y0) > kotlin.math.abs(e.x - x0) * 1.3f
+    }
+    @SuppressLint("ClickableViewAccessibility") override fun onTouchEvent(e: android.view.MotionEvent) = mueve.onTouchEvent(e) || true
+}
+
+/**
+ * La parte de arriba del inicio: el nombre y el dibujo. Se queda a la vista aunque se deslice lo de abajo; solo se hace más chico,
+ * para dejarle lugar a las opciones. Va encima de la lista, así que nada se vuelve a medir mientras se mueve.
+ */
+@SuppressLint("ViewConstructor")
+class CabezaFija(c: Context, private val lista: ScrollView, private val arriba: View, private val dibujo: View, private val suelto: View, private val alto: Int) : Arrastra(c, lista) {
+    private var margen = 0; private var corte = 0f; private val p = android.graphics.Paint(); private var ancho = 0; private var seVa = false
+    val entero get() = dp(48) + dp(alto)
+    init { setWillNotDraw(false); addView(arriba, LayoutParams(TODO, dp(48))); addView(dibujo, LayoutParams(TODO, dp(alto))); lista.setOnScrollChangeListener { _, _, _, _, _ -> acomoda() } }
+    fun poner(m: Int) { margen = m; arriba.translationY = m.toFloat(); layoutParams?.let { it.height = m + entero; layoutParams = it }; acomoda() }
+    fun acomoda() {
+        val y = lista.scrollY.toFloat(); val hay = resources.configuration.screenHeightDp; seVa = hay < 560; val chico = dp(minOf(alto, maxOf(150, hay * 21 / 100))).toFloat(); val h = if (seVa) dp(alto).toFloat() else (dp(alto) - y).coerceIn(chico, dp(alto).toFloat()); val e = h / dp(alto)
+        translationY = if (seVa) -y else 0f; dibujo.pivotX = dibujo.width / 2f; dibujo.pivotY = 0f; dibujo.scaleX = e; dibujo.scaleY = e; dibujo.translationY = (margen + dp(48)).toFloat()
+        // El botón no se encoge con el dibujo: un dedo mide lo mismo
+        suelto.pivotX = suelto.width.toFloat(); suelto.pivotY = suelto.height.toFloat(); suelto.scaleX = 1 / e; suelto.scaleY = 1 / e; suelto.translationX = (dibujo.width * (1 / e - 1) / 2).coerceAtLeast(0f); corte = margen + dp(48) + h; invalidate()
+    }
+    override fun onLayout(b: Boolean, l: Int, t: Int, r: Int, d: Int) { super.onLayout(b, l, t, r, d); acomoda() }
+    override fun onDraw(k: android.graphics.Canvas) {
+        p.shader = null; p.color = Color.FONDO; k.drawRect(0f, 0f, width.toFloat(), corte, p)
+        if (!seVa && lista.scrollY > 0) { val z = dp(16).toFloat(); p.shader = android.graphics.LinearGradient(0f, corte, 0f, corte + z, Color.FONDO, Color.FONDO and 0xFFFFFF, android.graphics.Shader.TileMode.CLAMP); k.drawRect(0f, corte, width.toFloat(), corte + z, p) }
+    }
+    /** Debajo del dibujo mandan las opciones; encima, arrastrar también las mueve. */
+    override fun dispatchTouchEvent(e: android.view.MotionEvent) = if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && e.y > corte) false else super.dispatchTouchEvent(e)
+}
+
 /** Una pantalla completa: título y contenido que se desliza. Con [atras] lleva flecha y tapa a las demás. */
 abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit)? = null, ancha: Boolean = false, private val tope: Int = if (ancha) 1160 else 620) : LinearLayout(c) {
     val cuerpo = c.columna()
@@ -79,6 +120,8 @@ abstract class Pagina(c: Context, titulo: String, private val atras: (() -> Unit
         addView(Centrado(c, cabeza, tope), medidas(TODO, JUSTO)); addView(desliza, medidas(TODO, 0, 1f)); margenes(0, 0)
         cuerpo.setPadding(dp(20), dp(6), dp(20), dp(24))
     }
+    /** Un dibujo que se queda arriba mientras lo demás se desliza. En una pantalla bajita va con lo demás, para que quepa. */
+    fun fijar(v: View, alto: Int) { val hay = resources.configuration.screenHeightDp; if (hay < 560) { cuerpo.addView(v, medidas(TODO, dp(alto))); return }; addView(Centrado(context, Arrastra(context, desliza).apply { addView(v, FrameLayout.LayoutParams(TODO, dp(minOf(alto, hay * 36 / 100)))) }, tope), indexOfChild(desliza), medidas(TODO, JUSTO)) }
     /** Herramientas parecidas, una junto a otra, debajo del título. */
     fun pestanas(v: View) = addView(Centrado(context, v, tope), 1, medidas(TODO, JUSTO))
     open fun margenes(arriba: Int, abajo: Int) { setPadding(0, arriba + dp(6), 0, 0); desliza.setPadding(0, 0, 0, abajo) }

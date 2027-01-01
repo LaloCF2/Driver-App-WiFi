@@ -163,6 +163,8 @@ static int32_t prestado[65536];      /* puerto nuestro -> uid + 2 de la app para
 static int modo_de(int uid) { for (int i = 0; i < n_regla; i++) if (regla[i].uid == uid) return regla[i].modo; return MODO_NORMAL; }
 static int dobles[64], n_dobles; static bool dobles_menos;       /* menos: usan los dos todas, salvo las de la lista */
 static bool es_doble(int uid) { bool e = false; for (int i = 0; i < n_dobles; i++) e |= dobles[i] == uid; return dobles_menos ? !e && uid >= 10000 : e; }
+static int libres[64], n_libres;
+static bool es_libre(int uid) { for (int i = 0; i < n_libres; i++) if (libres[i] == uid) return true; return false; }
 static bool juega(int uid) { for (int i = 0; i < n_juegos; i++) if (juegos[i] == uid) return true; return false; }
 static int app_de(int uid) {        /* con mx. La 0 junta lo que no se sabe de quien es */
     if (!n_ap) { ap[0] = (struct app){.uid = -1}; n_ap = 1; }
@@ -225,7 +227,10 @@ static size_t rechaza(const uint8_t *p, size_t n, const struct abierto *o, uint8
 bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn) {
     struct abierto o; *rn = 0; if (!abre(p, n, &o)) return true;
     if (op.sin_basura && o.proto == 17 && (o.dp == 137 || o.dp == 138 || o.dp == 5355) && (o.v6 || p[16] >= 224 || p[19] == 255)) return false;
-    if (o.proto == 17 && o.dp == 53) return !(filtra() && dns(p, n, &o, r, rn));
+    if (o.proto == 17 && o.dp == 53) {
+        if (n_libres && filtra() && dueno) { int u = dueno(17, o.v6 ? 16 : 4, o.src, (int)o.sp, o.dst, 53); pthread_mutex_lock(&mx); bool l = u >= 0 && es_libre(u); pthread_mutex_unlock(&mx); if (l) return true; }
+        return !(filtra() && dns(p, n, &o, r, rn));
+    }
     int64_t t = ahora(); bool nuevo = false, tapa = op.dns_visible && filtra(), saludo = o.proto == 6 && (p[o.h + 13] & 0x12) == 2;
     pthread_mutex_lock(&mx);
     struct flujo *f = buscar(o.proto, o.a, o.sp, o.dp, true, t, &nuevo);
@@ -240,7 +245,7 @@ bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn)
     if (pasa && (n_dobles || dobles_menos) && ((o.proto == 17 && o.dp == 443) || (o.v6 && saludo && (o.a[0] & 0xe0) == 0x20))) if (es_doble(a->uid)) { pasa = false; avisa = true; }
     if (pasa && !propio) {
         if (a->modo == MODO_BLOQUEO) { pasa = false; avisa = true; }
-        else if (tapa && (o.dp == 853 || (o.dp == 443 && ip_dns(o.a)))) { pasa = false; avisa = true; }
+        else if (tapa && !es_libre(a->uid) && (o.dp == 853 || (o.dp == 443 && ip_dns(o.a)))) { pasa = false; avisa = true; }
         else if (op.sin_quic && o.proto == 17 && o.dp == 443) { pasa = false; avisa = true; }
     }
     if (pasa && !f->interna) pasa = pasa_topes(a, f, p, n, t, true);
@@ -304,6 +309,7 @@ void filtro_juego(const int *uid, int n, int kbps) {
     if (!juego_kbps) resto.t = 0;
     juego_kbps = kbps; pthread_mutex_unlock(&mx);
 }
+void filtro_libres(const int *uid, int n) { pthread_mutex_lock(&mx); n_libres = n > 64 ? 64 : n; if (n_libres) memcpy(libres, uid, (size_t)n_libres * sizeof *uid); pthread_mutex_unlock(&mx); }
 void filtro_fila(int b, int s) { pthread_mutex_lock(&mx); if (!fila_b) total.t = 0; fila_b = b; fila_s = s > 0 ? s : b; pthread_mutex_unlock(&mx); }
 static int mas(const void *x, const void *y) { const struct destino *a = x, *b = y; int64_t p = a->sube + a->baja, q = b->sube + b->baja; return p < q ? 1 : p > q ? -1 : 0; }
 void filtro_destinos(int uid, char *o, size_t cap) {

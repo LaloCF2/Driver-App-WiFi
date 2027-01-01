@@ -5,7 +5,8 @@
 enum { DHCP_NONE = 0, DHCP_OFFER = 2, DHCP_ACK = 5, DHCP_NAK = 6 };
 struct dhcp_lease { struct drv_ip ip; uint32_t server; uint32_t seconds; };
 /* type: 1 = DISCOVER, 3 = REQUEST. Devuelve el tamano del paquete IP. */
-size_t dhcp_build(uint8_t *b, size_t cap, int type, uint32_t xid, const uint8_t mac[6], uint32_t want, uint32_t server, uint32_t ciaddr);
+/* id: con que se presenta, normalmente la MAC; nombre: como sale en la lista del router */
+size_t dhcp_build(uint8_t *b, size_t cap, int type, uint32_t xid, const uint8_t mac[6], uint32_t want, uint32_t server, uint32_t ciaddr, const uint8_t id[6], const char *nombre);
 int dhcp_parse(const uint8_t *ip_pkt, size_t len, uint32_t xid, const uint8_t mac[6], struct dhcp_lease *out);
 bool is_dhcp_reply(const uint8_t *ip_pkt, size_t len);
 /* Juegos, llamadas, DNS y ping: UDP que no sea una descarga por QUIC, e ICMP */

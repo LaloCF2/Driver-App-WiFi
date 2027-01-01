@@ -82,7 +82,7 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
     private val como = Segmentos(c, listOf("Sumar velocidad", "Cada uno lo suyo"), if (Reparto.encendido) 1 else 0) { Reparto.encendido = it == 1; vibrarSuave(c); latido() }; private val parte = RepartoParte(c, casa); private var soloSuma: List<View> = emptyList(); private var vista = -1
     private val conex = c.renglon("Conexiones ahora", "—"); private val uno = c.renglon("Adaptador", "—"); private val dos = c.renglon("Teléfono", "—"); private val ve = c.renglon("Tu módem ve", "—"); private val cambia: () -> Unit = { if (isAttachedToWindow) prueba() }
     init {
-        cuerpo.addView(v, medidas(TODO, dp(230), arriba = dp(4))); modo = Segmentos(c, listOf("Adaptador", "Los dos", "Wi-Fi"), Suma.camino) { escoger(it) }
+        fijar(v, 220); modo = Segmentos(c, listOf("Adaptador", "Los dos", "Wi-Fi"), Suma.camino) { escoger(it) }
         cuerpo.addView(modo, medidas(TODO, JUSTO, arriba = dp(8))); cuerpo.addView(barra, medidas(TODO, dp(4), arriba = dp(12), izq = dp(24), der = dp(24))); cuerpo.addView(estado, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(8), der = dp(8)))
         cuerpo.addView(como, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(parte, medidas(TODO, JUSTO, arriba = dp(16))); val desde = cuerpo.childCount
         b = c.boton("¿Me conviene sumar?", true) { mide() }; cuerpo.addView(b, medidas(TODO, dp(54), arriba = dp(16))); cuerpo.addView(r, medidas(TODO, JUSTO))

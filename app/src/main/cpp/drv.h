@@ -59,6 +59,14 @@ struct drv_opts {
     uint8_t bssid[6];   /* conectarse solo a este punto; ceros: cualquiera */
 };
 void drv_set_opts(const struct drv_opts *o);
+/* Como presentarse en la red a la que se va a entrar. Vale desde la siguiente vez que se conecte o vuelva a entrar */
+struct drv_red {
+    uint8_t mac[6];         /* ceros: la de fabrica */
+    uint8_t id[6];          /* con que se pide la direccion; ceros: la MAC. Otro distinto hace que el router de otra direccion */
+    char nombre[33];        /* vacio: sin nombre */
+    struct drv_ip fija;     /* ip 0: la que de el router */
+};
+void drv_set_red(const struct drv_red *r);
 int drv_start(const struct drv_ops *ops, int is_dw);
 void drv_stop(bool reboot_chip);            /* bloquea hasta que todo para */
 void drv_scan(void);

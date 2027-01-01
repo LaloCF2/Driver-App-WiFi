@@ -104,9 +104,11 @@ static struct {
     int dhcp_type, dhcp_try; u32 xid; struct dhcp_lease lease;
     struct sae sae; int sae_step, sae_try; int64_t sae_at; u8 token[256]; size_t token_len;
     bool ap, apx; struct ap_red red; int oye, oye_vif; u8 ancho; u32 cf1, cf2; u16 apf;       /* ap: solo reparte; apx: recibe y reparte. ancho, cf1, cf2: como quedo el canal con el router */
+    struct drv_red pres;
     int rs_try; int64_t rs_at, ra_until, ip_at; struct drv_ip6 ip6; int pass_no; bool peeking; int cooled;
 } c;
 
+static struct drv_red pres_pide = {.nombre = "android-usb-wifi"}; static pthread_mutex_t pres_mx = PTHREAD_MUTEX_INITIALIZER; static u8 mac_fabrica[6]; static volatile bool ip_repetida;
 static volatile bool ap_on; static volatile bool ap_nueva[32]; static struct reord_tid ap_tids[32][8]; static bool rx_ap; static void (*ap_sale)(const uint8_t *, size_t);
 static volatile bool ap_junto; static volatile int ap_como; static u8 ap_vif, ap_mac[6]; static volatile int latido_ms; static volatile int64_t ultimo_tx;
 /* A quienes se oye hablar con nuestro router */
@@ -296,7 +298,7 @@ static int bring_up(void) {
     if (mac.mac_addr[0] | mac.mac_addr[1] | mac.mac_addr[2] | mac.mac_addr[3]) memcpy(lk.mac, mac.mac_addr, 6);
     else { random_bytes(lk.mac, 6); lk.mac[0] = (u8)((lk.mac[0] & 0xfc) | 2); }
     if (opt.random_mac) { random_bytes(lk.mac, 6); lk.mac[0] = (u8)(lk.mac[0] | 2); }
-    lk.mac[0] &= 0xfe;
+    lk.mac[0] &= 0xfe; memcpy(mac_fabrica, lk.mac, 6);
     pthread_mutex_unlock(&link_mx);
     step(8, "Configurando");
     if (rwnx_send_reset(&hw) || rwnx_send_version_req(&hw, &ver)) return E_FIRMWARE;
@@ -553,6 +555,7 @@ static void deliver(u16 type, const u8 *p, size_t n) {
             int k = 0; while (k < n_hosts && hosts[k].ip != sip) k++;
             if (k < (int)ARRAY_SIZE(hosts)) { hosts[k].ip = sip; memcpy(hosts[k].mac, smac, 6); if (k == n_hosts) n_hosts++; }
         }
+        if (sip && sip == lk.ip.ip && memcmp(smac, lk.mac, 6)) ip_repetida = true;
         if (mine && sip) { arp_learn(sip, smac); last_good = now_ms(); }
         pthread_mutex_unlock(&link_mx);
         if (mine && be16(p + 6) == 1) send_arp(2, smac, sip);
@@ -865,7 +868,16 @@ static bool pick_bss(void) {
     return best >= 0;
 }
 static bool locked(void) { return c.cur.sec == SEC_WPA2 || c.cur.sec == SEC_WPA3_ONLY; }
+/* Se presenta como la persona pidio para esta red. La MAC se cambia quitando y poniendo la interfaz, igual que al pasar de recibir a repartir */
+static int set_vif(int type);
+static void presenta(void) {
+    pthread_mutex_lock(&pres_mx); c.pres = pres_pide; pthread_mutex_unlock(&pres_mx); u8 m[6]; memcpy(m, has_mac(c.pres.mac) ? c.pres.mac : mac_fabrica, 6); m[0] &= 0xfe; if (!memcmp(m, lk.mac, 6) || c.apx || c.associated) return;
+    u8 antes[6]; memcpy(antes, lk.mac, 6); pthread_mutex_lock(&link_mx); memcpy(lk.mac, m, 6); pthread_mutex_unlock(&link_mx); hear_off();
+    if (set_vif(MM_STA)) { aic_log(LOGERROR, "el chip no acepto la otra MAC"); pthread_mutex_lock(&link_mx); memcpy(lk.mac, antes, 6); pthread_mutex_unlock(&link_mx); set_vif(MM_STA); } else aic_log(LOGINFO, "se presenta con otra MAC");
+    set_power_save();
+}
 static void do_connect(void) {
+    presenta();
     struct sm_connect_req *r = NEW(sm_connect_req, SM_CONNECT_REQ, TASK_SM); struct sm_connect_cfm cf; if (!r) return;
     u8 nonce[32]; c.retry_at = 0; set_state(ST_CONNECTING, 0, "");
     r->ssid.length = (u8)c.ssid_len; memcpy(r->ssid.array, c.ssid, c.ssid_len); memcpy(r->bssid.array, c.cur.bssid, 6);
@@ -942,8 +954,10 @@ static void v6_tick(int64_t t) {
     u8 q[80]; if (!c.rs_try) send6(q, mld_join(q, sizeof q, lk.ll, lk.ll));
     send6(q, nd_rs(q, sizeof q, lk.ll, lk.mac)); c.rs_at = ++c.rs_try < 5 ? t + (400 << c.rs_try) : 0;
 }
+static void en_linea(const struct dhcp_lease *l);
 static void begin_dhcp(void) {
     if (!c.rs_at && !c.ra_until) v6_begin();
+    if (c.pres.fija.ip) { struct dhcp_lease l = {.ip = c.pres.fija}; c.conn_deadline = 0; c.dhcp_type = 0; c.dhcp_at = c.renew_at = 0; aic_log(LOGINFO, "direccion fija, sin preguntarle al router"); en_linea(&l); return; }
     c.conn_deadline = 0; c.dhcp_type = 1; c.dhcp_try = 0; random_bytes(&c.xid, 4); c.dhcp_at = now_ms(); set_state(ST_DHCP, 0, "");
 }
 static int add_key(bool pair, const u8 *k, size_t n, int idx, u8 cipher, u8 *hw_idx) {
@@ -1000,7 +1014,7 @@ static void dhcp_tick(int64_t t) {
         send_disconnect(3); link_down(); give_up(E_NO_DHCP, ""); return;
     }
     u8 b[400]; bool renew = c.state == ST_ONLINE;
-    size_t n = dhcp_build(b, sizeof b, c.dhcp_type, c.xid, lk.mac, c.dhcp_type == 3 && !renew ? c.lease.ip.ip : 0, c.dhcp_type == 3 ? c.lease.server : 0, renew ? c.lease.ip.ip : 0);
+    size_t n = dhcp_build(b, sizeof b, c.dhcp_type, c.xid, lk.mac, c.dhcp_type == 3 && !renew ? c.lease.ip.ip : 0, c.dhcp_type == 3 ? c.lease.server : 0, renew ? c.lease.ip.ip : 0, has_mac(c.pres.id) ? c.pres.id : lk.mac, c.pres.nombre);
     const u8 *dst = BCAST; u8 m[6]; bool ask;
     if (renew) { b[16] = b[17] = b[18] = b[19] = 0xff; pthread_mutex_lock(&link_mx); if (arp_find(c.lease.server, m, &ask)) { dst = m; memcpy(b + 16, &c.lease.server, 4); } pthread_mutex_unlock(&link_mx);
         b[10] = b[11] = 0; u32 s = 0; for (int i = 0; i < 20; i += 2) s += be16(b + i); while (s >> 16) s = (s & 0xffff) + (s >> 16); s = ~s; b[10] = (u8)(s >> 8); b[11] = (u8)s; }
@@ -1008,6 +1022,12 @@ static void dhcp_tick(int64_t t) {
     c.dhcp_at = t + (c.dhcp_try < 3 ? 1000 : 3000);
 }
 static void apx_off(void); static void apx_begin(void);
+static void en_linea(const struct dhcp_lease *l) {
+    c.lease = *l; ip_repetida = false; pthread_mutex_lock(&link_mx); lk.ip = l->ip; memset(lk.arp, 0, sizeof lk.arp); lk.online = true; pthread_mutex_unlock(&link_mx);
+    c.tries = c.hs_fail = c.blind = c.probes = 0; c.insist = true; last_good = online_at = now_ms(); if (l->ip.gw) send_arp(1, NULL, l->ip.gw);
+    if (c.pres.fija.ip) send_arp(1, NULL, l->ip.ip);      /* si alguien mas la tiene, contesta */
+    set_state(ST_ONLINE, 0, ""); if (c.apx && c.apf != last_freq) { struct ap_red z = c.red; aic_log(LOGINFO, "el router cambio de canal: la red propia se cambia con el"); apx_off(); c.red = z; apx_begin(); } c.ip_at = now_ms() + (opt.ipv6 && !lk.v6 && c.rs_at ? 900 : 0);     /* un instante para que IPv6 entre en la misma VPN */
+}
 static void on_dhcp(const u8 *p, size_t n) {
     struct dhcp_lease l; if (!c.dhcp_type) return;
     int k = dhcp_parse(p, n, c.xid, lk.mac, &l);
@@ -1019,9 +1039,7 @@ static void on_dhcp(const u8 *p, size_t n) {
         lease_until = now_ms() + l.seconds * 1000LL;
         u32 half = l.seconds / 2; if (half < 60) half = 60; if (half > 86400) half = 86400; c.renew_at = now_ms() + half * 1000LL;
         if (!fresh) return;
-        pthread_mutex_lock(&link_mx); lk.ip = l.ip; memset(lk.arp, 0, sizeof lk.arp); lk.online = true; pthread_mutex_unlock(&link_mx);
-        c.tries = c.hs_fail = c.blind = c.probes = 0; c.insist = true; last_good = online_at = now_ms(); if (l.ip.gw) send_arp(1, NULL, l.ip.gw);
-        set_state(ST_ONLINE, 0, ""); if (c.apx && c.apf != last_freq) { struct ap_red z = c.red; aic_log(LOGINFO, "el router cambio de canal: la red propia se cambia con el"); apx_off(); c.red = z; apx_begin(); } c.ip_at = now_ms() + (opt.ipv6 && !lk.v6 && c.rs_at ? 900 : 0);     /* un instante para que IPv6 entre en la misma VPN */
+        en_linea(&l);
     }
 }
 static void scan_done(void) {
@@ -1393,6 +1411,7 @@ void drv_oidos(char *out, size_t cap) {
     pthread_mutex_unlock(&oido_mx);
 }
 void drv_peek(void) { if (running) post(EV_PEEK, NULL, 0); }
+void drv_set_red(const struct drv_red *r) { pthread_mutex_lock(&pres_mx); pres_pide = *r; pthread_mutex_unlock(&pres_mx); }
 void drv_rejoin(void) { if (running) post(EV_REJOIN, NULL, 0); }
 void drv_cool(int db) { cool_db = db < 0 ? 0 : db > 9 ? 9 : db; }
 void drv_find_hosts(char *out, size_t cap) {
@@ -1441,7 +1460,7 @@ void drv_info(char *out, size_t cap) {
     }
     PUT("paquetes_rx=%llu\npaquetes_tx=%llu\nperdidos=%llu\ntarde=%llu\n", a, b, (unsigned long long)n_lost, (unsigned long long)n_late);
     if (on) { u8 g[6]; bool x; pthread_mutex_lock(&link_mx); bool hay = arp_find(lk.ip.gw, g, &x); pthread_mutex_unlock(&link_mx); if (hay) PUT("puerta_mac=" MACF, MACV(g)); }
-    if (on) PUT("en_linea_s=%lld\nrenta_s=%u\nrenta_queda_s=%lld\ndhcp=%u\n", (long long)((t - online_at) / 1000), c.lease.seconds, (long long)((lease_until - t) / 1000), c.lease.server);
+    if (on) PUT("en_linea_s=%lld\nrenta_s=%u\nrenta_queda_s=%lld\ndhcp=%u\nip_repetida=%d\nip_fija=%d\n", (long long)((t - online_at) / 1000), c.lease.seconds, (long long)((lease_until - t) / 1000), c.lease.server, ip_repetida, c.pres.fija.ip != 0);
 }
 void drv_scan(void) { if (running) post(EV_SCAN, NULL, 0); }
 void drv_connect(const uint8_t *ssid, size_t sl, const char *pass, bool insist) {

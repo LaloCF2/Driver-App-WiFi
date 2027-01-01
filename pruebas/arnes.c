@@ -61,6 +61,16 @@ int main(int argc, char **argv) {
     drv_start(&o, 0); pthread_create(&t, NULL, rx, NULL);
     if (!strcmp(mode, "mudo")) { CHECK(wait_state(0, 9000) && code == E_NO_ANSWER, "un chip que no contesta se reporta"); drv_stop(true); return fail; }
     CHECK(wait_state(ST_READY, 20000), "el chip arranca");
+    if (!strcmp(mode, "presenta")) {        /* como se presenta en cada red: oculta, con otra MAC, con otra direccion y con una fija */
+        static char inf_[4096]; uint32_t g = inet_addr("192.168.50.1"); struct drv_red r = {.nombre = "mi telefono"}; drv_set_red(&r);
+        drv_connect((const uint8_t *)"Escondida", 9, "noestoyaqui", false); CHECK(wait_state(ST_ONLINE, 15000), "entra a una red oculta"); usleep(1000000); uint32_t una = ip.ip; ping(g); usleep(300000); CHECK(pongs == 1 && una == inet_addr("192.168.50.23"), "y pasa datos por ella"); drv_disconnect(); wait_state(ST_READY, 5000);
+        memcpy(r.mac, "\x02\xab\xcd\x01\x02\x03", 6); memcpy(r.id, "\x02\xab\xcd\x01\x02\x03", 6); drv_set_red(&r); pongs = 0; state = -1;
+        drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", false); CHECK(wait_state(ST_ONLINE, 15000), "entra con otra MAC"); usleep(1000000); ping(g); usleep(300000); CHECK(pongs == 1, "y pasa datos con ella"); drv_info(inf_, sizeof inf_); CHECK(strstr(inf_, "02:ab:cd:01:02:03") != NULL, "es la que se pidio");
+        memcpy(r.id, "\x12\x55\x01\x02\x03\x04", 6); drv_set_red(&r); pongs = 0; drv_rejoin(); usleep(500000); CHECK(wait_state(ST_ONLINE, 15000), "vuelve a entrar para cambiar de direccion"); usleep(1200000); ping(g); usleep(300000); CHECK(ip.ip != una && pongs == 1, "el router le da otra direccion");
+        r.fija = (struct drv_ip){inet_addr("192.168.50.60"), g, inet_addr("1.1.1.1"), 0, 24, 1500}; drv_set_red(&r); pongs = 0; drv_rejoin(); usleep(500000); CHECK(wait_state(ST_ONLINE, 15000), "entra con una direccion fija"); usleep(1200000); ping(g); usleep(300000); drv_info(inf_, sizeof inf_); CHECK(ip.ip == r.fija.ip && pongs == 1 && strstr(inf_, "ip_fija=1") && strstr(inf_, "ip_repetida=0"), "y pasa datos con ella");
+        r.fija.ip = inet_addr("192.168.50.77"); drv_set_red(&r); drv_rejoin(); usleep(500000); wait_state(ST_ONLINE, 15000); usleep(700000); drv_info(inf_, sizeof inf_); CHECK(strstr(inf_, "ip_repetida=1") != NULL, "avisa si otro aparato ya tiene esa direccion");
+        memset(&r, 0, sizeof r); drv_set_red(&r); drv_rejoin(); usleep(500000); wait_state(ST_ONLINE, 15000); usleep(1200000); pongs = 0; ping(g); usleep(300000); CHECK(pongs == 1 && ip.ip == una, "y regresa a la de fabrica"); drv_stop(true); return fail;
+    }
     if (!strcmp(mode, "trabado")) {
         drv_connect((const uint8_t *)"Casa Lalo", 9, "secreto123", true); CHECK(wait_state(ST_ONLINE, 15000), "se conecta");
         ping(inet_addr("10.99.0.4")); CHECK(wait_state(ST_OFF, 40000) && code == E_STUCK, "nota que el chip se trabo y pide reiniciarlo"); drv_stop(true); usleep(200000); shutdown(fd, SHUT_RDWR); return fail;

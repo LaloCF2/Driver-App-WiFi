@@ -1,0 +1,58 @@
+"""El servidor de WireGuard, en Python: comprueba que wg.c se entienda con alguien que no es la app. Uso: wg.py biblioteca.so"""
+import ctypes, hashlib, hmac, os, struct, sys, time
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey as Priv, X25519PublicKey as Pub
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305 as Cha
+B = lambda *x: hashlib.blake2s(b"".join(x)).digest()
+def kdf(c, d, n=1):
+    h = lambda k, x: hmac.new(k, x, hashlib.blake2s).digest(); s = h(c, d); v = [h(s, b"\1")]
+    for i in range(2, n + 1): v.append(h(s, v[-1] + bytes([i])))
+    return v if n > 1 else v[0]
+crudo = lambda k: k.public_bytes_raw(); nonce = lambda n: bytes(4) + struct.pack("<Q", n)
+def suma(b):
+    if len(b) & 1: b += b"\0"
+    s = sum(struct.unpack(f">{len(b) // 2}H", b))
+    while s >> 16: s = (s & 0xffff) + (s >> 16)
+    return s ^ 0xffff
+class Servidor:
+    """Contesta saludos y abre lo que llega"""
+    def __init__(s, cliente, psk=bytes(32)): s.p = Priv.generate(); s.pub = crudo(s.p.public_key()); s.cli = cliente; s.psk = psk; s.ses = {}; s.saludos = 0; s.ts = b""
+    def saluda(s, m):
+        assert len(m) == 148 and m[1:4] == bytes(3), "forma del saludo"; assert hashlib.blake2s(m[:116], key=B(b"mac1----", s.pub), digest_size=16).digest() == m[116:132], "mac1"
+        c = B(b"Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s"); h = B(B(c, b"WireGuard v1 zx2c4 Jason@zx2c4.com"), s.pub); e = m[8:40]; c = kdf(c, e); h = B(h, e); c, k = kdf(c, s.p.exchange(Pub.from_public_bytes(e)), 2)
+        quien = Cha(k).decrypt(bytes(12), m[40:88], h); assert quien == s.cli, "llave del cliente"; h = B(h, m[40:88]); c, k = kdf(c, s.p.exchange(Pub.from_public_bytes(quien)), 2); ts = Cha(k).decrypt(bytes(12), m[88:116], h); assert ts > s.ts, "la hora va hacia adelante"; s.ts = ts; h = B(h, m[88:116])
+        er = Priv.generate(); ep = crudo(er.public_key()); c = kdf(c, ep); h = B(h, ep); c = kdf(c, er.exchange(Pub.from_public_bytes(e))); c = kdf(c, er.exchange(Pub.from_public_bytes(quien))); c, t, k = kdf(c, s.psk, 3); h = B(h, t); x = Cha(k).encrypt(bytes(12), b"", h); rx, tx = kdf(c, b"", 2)
+        yo = struct.unpack("<I", os.urandom(4))[0]; s.ses[yo] = [m[4:8], rx, tx, 0]; s.saludos += 1; s.ultima = yo; r = b"\2\0\0\0" + struct.pack("<I", yo) + m[4:8] + ep + x; r += hashlib.blake2s(r, key=B(b"mac1----", s.cli), digest_size=16).digest() + bytes(16); return r
+    def abre(s, m): i = struct.unpack("<I", m[4:8])[0]; n = struct.unpack("<Q", m[8:16])[0]; return i, n, Cha(s.ses[i][1]).decrypt(nonce(n), m[16:], b"")
+    def cierra(s, p, i=None): q = s.ses[i or s.ultima]; p += bytes(-len(p) % 16); n = q[3]; q[3] += 1; return b"\4\0\0\0" + q[0] + struct.pack("<Q", n) + Cha(q[2]).encrypt(nonce(n), p, b"")
+if __name__ == "__main__":
+    L = ctypes.CDLL(sys.argv[1]); PK = ctypes.CFUNCTYPE(None, ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t)
+    class Ip(ctypes.Structure): _fields_ = [(x, ctypes.c_uint32) for x in ("ip", "gw", "dns1", "dns2")] + [("prefix", ctypes.c_int), ("mtu", ctypes.c_int)]
+    class Conf(ctypes.Structure): _fields_ = [("priv", ctypes.c_uint8 * 32), ("pub", ctypes.c_uint8 * 32), ("psk", ctypes.c_uint8 * 32), ("ip", ctypes.c_uint32), ("dns", ctypes.c_uint32), ("server", ctypes.c_uint32), ("port", ctypes.c_uint16), ("keepalive", ctypes.c_int)]
+    IP = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.POINTER(Ip)); red = lambda t: struct.unpack("=I", bytes(map(int, t.split("."))))[0]
+    class Ops(ctypes.Structure): _fields_ = [("sale", PK), ("entra", PK), ("mi_ip", IP)]
+    afuera, apps = [], []
+    def mia(p): p[0].ip = red("192.168.50.23"); p[0].gw = red("192.168.50.1"); p[0].prefix = 24; p[0].mtu = 1500; return True
+    ops = Ops(PK(lambda p, n: afuera.append(ctypes.string_at(p, n))), PK(lambda p, n: apps.append(ctypes.string_at(p, n))), IP(mia)); assert L.wg_iniciar(ctypes.byref(ops)) == 0
+    for f in (L.wg_sale, L.wg_entra): f.restype = ctypes.c_bool; f.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    # las piezas, contra la biblioteca de Python
+    for n in (0, 1, 15, 16, 17, 63, 64, 65, 500, 1420):
+        k, d, a = os.urandom(32), os.urandom(n), os.urandom(n % 40); o = ctypes.create_string_buffer(n + 16); L.sella(o, k, ctypes.c_uint64(7 << 33 | n), a, ctypes.c_size_t(len(a)), d, ctypes.c_size_t(n)); assert o.raw == Cha(k).encrypt(nonce(7 << 33 | n), d, a), ("sello", n)
+        h = ctypes.create_string_buffer(32); L.blake2s(h, ctypes.c_size_t(32), k, ctypes.c_size_t(32), d, ctypes.c_size_t(n)); assert h.raw == hashlib.blake2s(d, key=k).digest(); L.hmac_blake2s(h, d, ctypes.c_size_t(n), a, ctypes.c_size_t(len(a))); assert h.raw == hmac.new(d, a, hashlib.blake2s).digest()
+    for _ in range(40): a, b = Priv.generate(), Priv.generate(); o = ctypes.create_string_buffer(32); L.x25519(o, a.private_bytes_raw(), crudo(b.public_key())); assert o.raw == a.exchange(b.public_key())
+    print("BIEN  las piezas dan lo mismo que la biblioteca de Python")
+    def ip(src, dst, proto, d): h = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(d), 7, 0, 64, proto, 0, bytes(map(int, src.split("."))), bytes(map(int, dst.split(".")))); return h[:10] + struct.pack(">H", suma(h)) + h[12:] + d
+    def udp(src, dst, a, b, d): ps = bytes(map(int, src.split("."))) + bytes(map(int, dst.split("."))) + struct.pack(">BBH", 0, 17, 8 + len(d)); u = struct.pack(">HHHH", a, b, 8 + len(d), 0) + d; return ip(src, dst, 17, u[:6] + struct.pack(">H", suma(ps + u) or 0xffff) + d)
+    def sano(p): h = p[:20]; assert suma(h) == 0, "suma de IP"; u = p[20:struct.unpack(">H", p[2:4])[0]]; assert suma(p[12:20] + struct.pack(">BBH", 0, p[9], len(u)) + u) == 0, "suma de arriba"; return u
+    yo = Priv.generate(); psk = os.urandom(32); S = Servidor(crudo(yo.public_key()), psk); c = Conf(ip=red("10.2.0.2"), dns=red("10.2.0.1"), server=red("203.0.113.9"), port=51820, keepalive=1)
+    ctypes.memmove(c.priv, yo.private_bytes_raw(), 32); ctypes.memmove(c.pub, S.pub, 32); ctypes.memmove(c.psk, psk, 32); L.wg_poner(ctypes.byref(c), ctypes.c_bool(False))
+    def fuera(p): assert p[9] == 17 and p[12:16] == bytes([192, 168, 50, 23]) and p[16:20] == bytes([203, 0, 113, 9]); u = sano(p); assert struct.unpack(">H", u[2:4])[0] == 51820; return u[8:], struct.unpack(">H", u[:2])[0]
+    m, pto = fuera(afuera.pop(0)); a = udp("192.168.50.23", "1.1.1.1", 4000, 53, b"primero"); assert L.wg_sale(a, len(a)), "lo que llega antes del saludo se guarda"; lan = udp("192.168.50.23", "192.168.50.1", 4000, 80, b"x"); assert not L.wg_sale(lan, len(lan)), "lo de la casa no va por la VPN"
+    def dentro(b): p = udp("203.0.113.9", "192.168.50.23", 51820, pto, b); assert L.wg_entra(p, len(p))
+    dentro(S.saluda(m)); assert len(afuera) == 1; _, n, p = S.abre(fuera(afuera.pop())[0]); p = p[:struct.unpack(">H", p[2:4])[0]]; assert n == 0 and p[12:16] == bytes([10, 2, 0, 2]) and sano(p)[8:] == b"primero"; print("BIEN  saluda, y lo que esperaba sale cifrado con la dirección de la VPN")
+    r = udp("1.1.1.1", "10.2.0.2", 53, 4000, b"respuesta"); z = S.cierra(r); dentro(z); assert len(apps) == 1 and apps[0][16:20] == bytes([192, 168, 50, 23]) and sano(apps[0])[8:] == b"respuesta"; dentro(z); assert len(apps) == 1, "repetido"; dentro(z[:-1] + bytes([z[-1] ^ 1])); assert len(apps) == 1, "cambiado"; print("BIEN  las respuestas regresan a la app, y lo repetido o cambiado se tira")
+    d = udp("192.168.50.23", "10.2.0.1", 4001, 53, b"dns"); assert L.wg_sale(d, len(d)); assert sano(S.abre(fuera(afuera.pop())[0])[2][:31])[8:] == b"dns"
+    v = [S.cierra(udp("1.1.1.1", "10.2.0.2", 53, 4000, bytes([i]))) for i in range(40)]; [dentro(x) for x in v[::-1]]; assert len(apps) == 41, "en desorden"; time.sleep(1.6); q = [fuera(x)[0] for x in afuera]; assert q and all(len(x) == 32 for x in q), "pulso"; afuera.clear(); print("BIEN  aguanta el desorden y se mantiene despierta")
+    t = time.time(); big = udp("192.168.50.23", "1.1.1.1", 4000, 9, os.urandom(1392)); n = 0
+    while time.time() - t < 1: L.wg_sale(big, len(big)); n += 1
+    print(f"BIEN  cifra a {n * 1420 * 8 / 1e6:.0f} Mbps en esta máquina"); afuera.clear(); e = (ctypes.c_int64 * 5)(); L.wg_estado(e); assert e[0] == 2 and e[2] > 0 and e[3] > 0
+    L.wg_poner(None, ctypes.c_bool(False)); assert not L.wg_sale(a, len(a)); L.wg_poner(ctypes.byref(c), ctypes.c_bool(True)); afuera.clear(); assert L.wg_sale(a, len(a)), "en modo estricto nada sale sin cifrar"; time.sleep(5.6); assert any(fuera(x)[0][0] == 1 for x in afuera), "insiste"; print("BIEN  si nadie contesta, insiste, y en modo estricto nada sale sin cifrar"); os._exit(0)

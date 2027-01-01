@@ -45,6 +45,9 @@ import com.lalocf.wifidriver.red.*
 import org.json.JSONArray
 import org.json.JSONTokener
 
+/** Se acuerda de los archivos que arma la página, y de su nombre, por si se descargan. */
+private const val JUNTA = "(function(){if(window.__wd)return;window.__wd={};var o=URL.createObjectURL;URL.createObjectURL=function(b){var u=o.call(URL,b);if(b instanceof Blob&&b.size<12e6)window.__wd[u]=b;return u};var p=HTMLAnchorElement.prototype,k=HTMLElement.prototype.click,d=EventTarget.prototype.dispatchEvent;p.click=function(){if(this.download)window.__wdn=this.download;return k.call(this)};p.dispatchEvent=function(e){if(this.download)window.__wdn=this.download;return d.call(this,e)};document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a)window.__wdn=a.download},true)})()"
+
 /** Manchas de luz con los colores del tema que se mueven muy despacio detrás del inicio. */
 @SuppressLint("ViewConstructor")
 class AuroraView(c: Context) : View(c) {
@@ -137,7 +140,7 @@ class NavegadorPagina(c: Context, private val casa: Anfitrion, inicial: String? 
                 val otra = if (e == "intent") runCatching { Intent.parseUri(r.url.toString(), Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") }.getOrNull() else null
                 if (otra?.startsWith("http") == true) v.loadUrl(otra) else if (r.isForMainFrame && r.hasGesture()) Toast.makeText(context, "Ese enlace abre otra app", Toast.LENGTH_SHORT).show(); return true
             }
-            override fun onPageStarted(v: WebView, u: String?, i: android.graphics.Bitmap?) { p.cargando = true; p.url = u ?: ""; p.tono = 0; if (p !== t) return; plegar(false); quitaFallo(); recarga.setImageResource(R.drawable.ic_cruz); recarga.contentDescription = "Detener"; titula() }
+            override fun onPageStarted(v: WebView, u: String?, i: android.graphics.Bitmap?) { p.cargando = true; p.url = u ?: ""; p.tono = 0; v.evaluateJavascript(JUNTA, null); if (p !== t) return; plegar(false); quitaFallo(); recarga.setImageResource(R.drawable.ic_cruz); recarga.contentDescription = "Detener"; titula() }
             override fun doUpdateVisitedHistory(v: WebView, u: String?, otra: Boolean) { p.url = u ?: p.url; if (p === t) { titula(); flechas() } }
             override fun onPageFinished(v: WebView, u: String?) { p.cargando = false; p.url = u ?: p.url; p.titulo = v.title ?: ""; tomaTono(v, p); if (p !== t) { if (p.url.startsWith("http")) Navega.visito(p.url, p.titulo); return }; guardaPestanas(); carga.poner(1f); recarga.setImageResource(R.drawable.ic_recarga); recarga.contentDescription = "Volver a cargar"; aqui = u ?: aqui; if (fallo == null && aqui.startsWith("http")) Navega.visito(aqui, v.title ?: ""); titula(); flechas() }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (r.isForMainFrame && p === t) noAbrio(r.url.toString(), if (e.errorCode == ERROR_HOST_LOOKUP) "No existe o no hay internet." else "No contestó.") }
@@ -279,8 +282,21 @@ class NavegadorPagina(c: Context, private val casa: Anfitrion, inicial: String? 
     }
 
     // ---- bajar ----
+    /** Lo que la página arma ahí mismo no tiene enlace: se le pide el contenido a ella. Así baja Proton su configuración. */
+    private fun junta(u: String, tipo: String, vez: Int = 0) {
+        val w = web ?: return; val k = org.json.JSONObject.quote(u)
+        if (vez == 0) w.evaluateJavascript("(function(){window.__wdr=null;var l=function(b){if(b.size>12e6){window.__wdr='!';return}var f=new FileReader();f.onload=function(){window.__wdr=f.result};f.onerror=function(){window.__wdr='!'};f.readAsDataURL(b)};try{var b=window.__wd&&window.__wd[$k];if(b)l(b);else fetch($k).then(function(r){return r.blob()}).then(l).catch(function(){window.__wdr='!'})}catch(e){window.__wdr='!'}})()", null)
+        w.postDelayed({ if (w.parent == null) return@postDelayed; w.evaluateJavascript("[window.__wdr||'',window.__wdn||'']") { s ->
+            val a = runCatching { org.json.JSONArray(s) }.getOrNull(); val d = a?.optString(0).orEmpty(); if (d.isEmpty() && vez < 20) { junta(u, tipo, vez + 1); return@evaluateJavascript }
+            val b = if (d.startsWith("data:")) runCatching { android.util.Base64.decode(d.substringAfter(','), android.util.Base64.DEFAULT) }.getOrNull() else null; w.evaluateJavascript("window.__wdr=null", null); val c = context
+            if (b == null) { Toast.makeText(c, "La página no me dejó tomar ese archivo", Toast.LENGTH_LONG).show(); return@evaluateJavascript }
+            val texto = if (b.size < 20_000) String(b) else ""; val nombre = a!!.optString(1).ifEmpty { URLUtil.guessFileName(u, null, tipo.ifEmpty { null }) }.replace(Regex("[/\\\\:*?\"<>|]"), "_")
+            if (Vpn.parece(texto)) { val f = Vpn.agregar(texto, nombre); if (f != null) Toast.makeText(c, f, Toast.LENGTH_LONG).show() else Hoja(c, "Ya tengo tu servidor") { h -> addView(c.nota("Guardé «${Vpn.lista.last().nombre}», cifrado en tu teléfono. Puedes crear otros y turnarlos."), medidas(TODO, JUSTO, arriba = dp(6))); addView(c.boton("Ir a prenderlo", true) { h.dismiss(); casa.cambiar(VpnPagina(c, casa)) }, medidas(TODO, dp(52), arriba = dp(16))); addView(c.enlace("Crear otro") { h.dismiss() }, medidas(TODO, JUSTO)) }; return@evaluateJavascript }
+            kotlin.concurrent.thread { val si = runCatching { Descargas.guardarYa(nombre, tipo, b) }.isSuccess; post { Toast.makeText(c, if (si) "$nombre quedó en Descargas" else "No se pudo guardar", Toast.LENGTH_LONG).show() } }
+        } }, 250)
+    }
     private fun ofrece(u: String, agente: String, disp: String, tipo: String, pesa: Long, viene: String = aqui) {
-        val c = context; if (!u.startsWith("http")) { Hoja(c, "Este no lo puedo bajar en partes") { h -> addView(c.nota("La página arma el archivo ahí mismo, sin un enlace. Ábrela en otro navegador y bájalo desde allá."), medidas(TODO, JUSTO, arriba = dp(6))); addView(c.boton("Abrir en otro navegador", true) { h.dismiss(); otroNavegador() }, medidas(TODO, dp(52), arriba = dp(16))); addView(c.enlace("Cerrar") { h.dismiss() }, medidas(TODO, JUSTO)) }; return }
+        val c = context; if (u.startsWith("blob:") || u.startsWith("data:")) { junta(u, tipo); return }; if (!u.startsWith("http")) { Hoja(c, "Este no lo puedo bajar en partes") { h -> addView(c.nota("La página arma el archivo ahí mismo, sin un enlace. Ábrela en otro navegador y bájalo desde allá."), medidas(TODO, JUSTO, arriba = dp(6))); addView(c.boton("Abrir en otro navegador", true) { h.dismiss(); otroNavegador() }, medidas(TODO, dp(52), arriba = dp(16))); addView(c.enlace("Cerrar") { h.dismiss() }, medidas(TODO, JUSTO)) }; return }
         val ag = agente.ifEmpty { web?.settings?.userAgentString ?: "" }; Descargas.yaEsta(u)?.let { Toast.makeText(c, "Ese ya está en tus descargas", Toast.LENGTH_SHORT).show(); if (it.estado != Descarga.Estado.BAJANDO) Descargas.seguir(it); latido(); return }
         fun va(tarde: Boolean) { Descargas.agregar(u, tarde) { this.agente = ag; this.viene = viene }; vibrarSuave(c); brinca(); latido(); if (tarde) Toast.makeText(c, "Se queda para la buena hora", Toast.LENGTH_SHORT).show() }
         if (!Navega.pregunta) { va(false); return }

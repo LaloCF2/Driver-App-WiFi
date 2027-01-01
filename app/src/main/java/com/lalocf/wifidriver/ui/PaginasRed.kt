@@ -19,7 +19,7 @@ class RepetidorPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "
     private val dSale = c.texto("", 15f, Color.SUAVE).apply { setLineSpacing(0f, 1.15f) }
     private lateinit var dNombre: TextView; private lateinit var dClave: TextView; private lateinit var dCanal: TextView; private var visto = ""
     init {
-        vista.estado.apply { figura = Figura.ADAPTADOR; conectado = true }; cuerpo.addView(vista, medidas(TODO, dp(220))); cuerpo.addView(titulo, medidas(TODO, JUSTO)); cuerpo.addView(sub, medidas(TODO, JUSTO, arriba = dp(4)))
+        vista.estado.apply { figura = Figura.ADAPTADOR; conectado = true }; fijar(vista, 200); cuerpo.addView(titulo, medidas(TODO, JUSTO)); cuerpo.addView(sub, medidas(TODO, JUSTO, arriba = dp(4)))
         boton = c.boton("Prender mi red", true) { if (Repetidor.pedido) Repetidor.apagar() else prender() }; cuerpo.addView(boton, medidas(TODO, dp(54), arriba = dp(16)))
         inv = c.boton("Red para invitados", false) { invitar() }; cuerpo.addView(inv, medidas(TODO, dp(50), arriba = dp(8))); cuerpo.addView(qr, medidas(TODO, JUSTO)); cuerpo.addView(gente, medidas(TODO, JUSTO))
         seccion("Qué internet se reparte"); cuerpo.addView(Segmentos(c, listOf("Automático", "Adaptador", "Teléfono", "Los dos"), Repetidor.sale) { i -> Repetidor.sale = i; dices(); if (Repetidor.pedido && (i == 2) == Repetidor.junto) Toast.makeText(c, "Apaga y prende tu red para que cambie por completo", Toast.LENGTH_LONG).show() }, medidas(TODO, JUSTO))

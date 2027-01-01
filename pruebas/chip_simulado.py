@@ -27,9 +27,9 @@ for body in re.findall(r"enum\s*\w*\s*\{(.*?)\}\s*;", src, flags=re.S):
         if nm: ids[nm] = k; k += 1
 name_of = {v: k for k, v in ids.items()}
 
-MAC = bytes.fromhex("021122334455"); GWMAC = bytes.fromhex("0a0b0c0d0e0f"); PEER = bytes.fromhex("0a0b0c0d0e77")
+MAC = FABRICA = bytes.fromhex("021122334455"); GWMAC = bytes.fromhex("0a0b0c0d0e0f"); PEER = bytes.fromhex("0a0b0c0d0e77")
 AP = {b"Casa Lalo": (bytes.fromhex("aabbcc000001"), 2437, "secreto123"), b"Cafe Abierto": (bytes.fromhex("aabbcc000002"), 2462, None),
-      b"Solo WPA3": (bytes.fromhex("aabbcc000003"), 2412, "secreto de lalo"), b"Solo H2E": (bytes.fromhex("aabbcc000004"), 2412, "12345678")}
+      b"Solo WPA3": (bytes.fromhex("aabbcc000003"), 2412, "secreto de lalo"), b"Solo H2E": (bytes.fromhex("aabbcc000004"), 2412, "12345678"), b"Escondida": (bytes.fromhex("aabbcc000005"), 2462, "noestoyaqui")}
 SAE = (b"Solo WPA3", b"Solo H2E")
 VECINOS = [(b"INFINITUM2F4A", 1, -58, 0, 90), (b"Totalplay-9C11", 1, -71, 0, 140), (b"IZZI-77D0", 6, -66, 1, 200), (b"Familia Ruiz", 11, -79, 3, 30), (b"MEGACABLE-3B", 6, -83, 0, 60)]
 T0 = time.time()        # el router simulado lleva 7 h 12 min encendido
@@ -213,6 +213,7 @@ NET = None
 if sock_path.startswith("tcp:"):
     import salida; NET = salida.Salida(lambda src, dst, proto, b: None if state.get("dead") or not state.get("open") else frame(MAC, GWMAC, 0x800, ip4(src, dst, proto, b)))
 def on_ip(p):
+    global LEASE
     s = sum(struct.unpack(">10H", p[:20])); s = (s & 0xffff) + (s >> 16); s += s >> 16
     tot = struct.unpack(">H", p[2:4])[0]; src, dst, body = p[12:16], p[16:20], p[20:tot]
     if p[9] == 17 and body[:4] == b"\0\x44\0\x43":
@@ -221,6 +222,7 @@ def on_ip(p):
             if o[i] == 0: i += 1; continue
             t[o[i]] = o[i + 2:i + 2 + o[i + 1]]; i += 2 + o[i + 1]
         state["dhcp_n"] = state.get("dhcp_n", 0) + 1
+        if t[53] == b"\1": LEASE = bytes([192, 168, 50, 23 if t[61][0] == 1 else 100 + sum(t[61][1:]) % 100]); print("direccion", LEASE[3], "para", t.get(12, b"sin nombre").decode(), flush=True)
         if state["dhcp_n"] == 1: return          # el primero se pierde a proposito
         if t[53] == b"\3": need(t.get(50) == LEASE and t.get(54) == GW, "DHCP REQUEST pide lo ofrecido")
         r = bytearray(d[:240]); r[0] = 2; r[16:20] = LEASE
@@ -344,6 +346,7 @@ def on_msg_ap(nm, p):
     return True
 
 def on_data(b):
+    global LEASE
     if red and (not red["junto"] or b[4 + 24] == red["vif"]): on_data_ap(b); return
     if state.get("dead") or state.get("callado"): return
     ln = b[0] | b[1] << 8; need(ln == len(b) and b[2] == 1, "cabecera USB de datos"); d = b[4:32]
@@ -355,6 +358,7 @@ def on_data(b):
     need(state.get("open"), "no manda datos antes de abrir el puerto")
     if et == 0x806:
         op = pl[7]; tip = pl[24:28]
+        if pl[14:18] != bytes(4) and pl[14:17] == GW[:3] and pl[14:18] != LEASE: LEASE = bytes(pl[14:18])      # llego con una direccion puesta a mano
         if op == 1 and tip in (GW, bytes([192, 168, 50, 77])):
             m = GWMAC if tip == GW else PEER; frame(MAC, m, 0x806, b"\0\1\x08\0\6\4\0\2" + m + tip + pl[8:14] + pl[14:18])
         return
@@ -369,9 +373,10 @@ def beacon(ssid):
     rsn = b"" if not pw else bytes([48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, akm, 0xc0 if akm == 8 else 0, 0])
     f = b"\x80\0\0\0" + b"\xff" * 6 + bssid * 2 + b"\0\0" + struct.pack("<Q", int((time.time() - T0 + 25920) * 1e6)) + struct.pack("<HH", 100, cap) + bytes([0, len(ssid)]) + ssid + (bytes([1, 5, 0x82, 0x84, 0x8b, 0x96, 0xfb]) if ssid == b"Solo H2E" else bytes([1, 4, 0x82, 0x84, 0x8b, 0x96])) + rsn + (bytes([45, 26, 0x6f, 0x01]) + bytes(24) + bytes([127, 1, 1]) + bytes([255, 5, 35]) + bytes(4) + bytes([61, 22, 6, CASA["ancho"]]) + bytes(20) + bytes([11, 5, 3, 0, 77, 0, 0]) + bytes([221, 24, 0, 0x50, 0xf2, 2, 1, 1, 0, 0, 3, 0xa4, 0, 0, 0x27, 0xa4, 0, 0, 0x42, 0x43, 0x5e, 0, 0x62, 0x32, 0x2f, 0]) if ssid == b"Casa Lalo" else b"")
     return struct.pack("<HHHBBBb", len(f), 0x80, freq, 0, 0xff, 0, -40 - freq % 30) + b"\0\0" + f, rsn
-def do_scan():
+def do_scan(busca=False):
     time.sleep(.2)
-    for s in AP: e2a("SCANU_RESULT_IND", beacon(s)[0])
+    for s in AP: b = beacon(s)[0]; e2a("SCANU_RESULT_IND", b if s != b"Escondida" else b.replace(b"\0\x09Escondida", b"\0\x09" + bytes(9)))      # la oculta se anuncia sin nombre
+    if busca: e2a("SCANU_RESULT_IND", beacon(b"Escondida")[0])
     for k, (nombre, canal, senal, ancho, carga) in enumerate(VECINOS):
         ie = bytes([0, len(nombre)]) + nombre + bytes([45, 26, 0, 0, 0, 255, 255]) + bytes(21) + bytes([61, 22, canal, {0: 0, 1: 5, 3: 7}[ancho]]) + bytes(20) + bytes([11, 5, 4, 0, carga, 0, 0]) + beacon(b"Casa Lalo")[1]
         f = b"\x80\0\0\0" + b"\xff" * 6 + bytes([0x9c, 0x9d, 0x7e, 0, 0, k]) * 2 + b"\0\0" + bytes(8) + struct.pack("<HH", 100, 0x11) + ie
@@ -383,7 +388,7 @@ def do_assoc():
     if not open_: eapol(0x008a, state["an"])       # llega antes que el aviso de conexion, como pasa a veces
     e2a("SM_CONNECT_IND", struct.pack("<H6sBBBBBBHH", 0, state["bssid"], 0, 0, 5, 0, 1, 0, 0, 0) + bytes(802) + struct.pack("<HBxHBxII4I", 1, 0, state["freq"], 0, state["freq"], 0, 0, 0, 0, 0))
 def on_msg(b):
-    global gtk
+    global gtk, MAC
     ln = b[0] | (b[1] & 15) << 8; need(ln + 4 == len(b) and b[2] == 0x11, "cabecera USB de orden")
     mid, dest, srcid, pl = struct.unpack("<HHHH", b[8:16]); p = b[16:]; need(len(p) == pl, "largo de la orden"); need(dest == mid >> 10 and srcid == 100, "destino de la orden")
     nm = name_of.get(mid, hex(mid)); log.append(nm); u = lambda k: struct.unpack("<%dI" % k, p[:4 * k])
@@ -398,9 +403,12 @@ def on_msg(b):
     elif nm == "DBG_START_APP_REQ": started.append(u(2)); e2a("DBG_START_APP_CFM", b"\0" * 4)
     elif nm == "MM_SET_STACK_START_REQ": e2a("MM_SET_STACK_START_CFM", b"\0\0")
     elif nm == "MM_GET_FW_VERSION_REQ": e2a("MM_GET_FW_VERSION_CFM", bytes([8]) + b"sim-0001".ljust(63, b"\0"))
-    elif nm == "MM_GET_MAC_ADDR_REQ": e2a("MM_GET_MAC_ADDR_CFM", MAC)
-    elif nm == "MM_ADD_IF_REQ": need(p[0] == 0 and p[2:8] == MAC, "interfaz con la MAC del chip"); e2a("MM_ADD_IF_CFM", b"\0\0")
-    elif nm == "SCANU_START_REQ": e2a("SCANU_START_CFM_ADDTIONAL", b"\0\0\0"); threading.Thread(target=do_scan).start()
+    elif nm == "MM_GET_MAC_ADDR_REQ": e2a("MM_GET_MAC_ADDR_CFM", FABRICA)
+    elif nm == "MM_ADD_IF_REQ":
+        need(p[0] == 0 and not p[2] & 1, "interfaz con una MAC que sirva")
+        if p[2:8] != MAC: MAC = bytes(p[2:8]); print("otra MAC:", MAC.hex(), flush=True)
+        e2a("MM_ADD_IF_CFM", b"\0\0")
+    elif nm == "SCANU_START_REQ": e2a("SCANU_START_CFM_ADDTIONAL", b"\0\0\0"); threading.Thread(target=do_scan, args=(b"Escondida" in p,)).start()
     elif nm == "SM_CONNECT_REQ":
         ssid = p[1:1 + p[0]]; q = 34 if False else 33; q += q & 1; bssid = p[q:q + 6]; freq = struct.unpack("<H", p[q + 6:q + 8])[0]; k = q + 12; k += -k % 4
         flags, et, iel = struct.unpack("<IHH", p[k:k + 8]); kie = k + 8 + 2 + 4; kie += -kie % 4; ie = p[kie:kie + iel]

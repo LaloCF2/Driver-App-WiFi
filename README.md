@@ -4,7 +4,7 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 1.0.0-7.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
+**Estado: 1.0.0-8.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 
@@ -12,7 +12,7 @@ El driver corre dentro de la app: habla con el adaptador por USB, le carga el fi
 - 20 y 40 MHz. El ancho lo decide el router; la app explica por qué va en uno u otro.
 - También crea su propia red WPA2 (hasta 8 aparatos). Conectado a un módem **recibe y reparte a la vez** en el mismo canal, y lo que sale es el internet del adaptador, el del teléfono o los dos. Con una sola antena eso parte la velocidad más o menos a la mitad. Falta probarlo en más adaptadores.
 - Todavía no: redes de empresa. El adaptador no tiene chip de celular: los datos móviles siempre son los del teléfono.
-- No aparece en el menú de Wi-Fi de Android y no convive con otra VPN.
+- No aparece en el menú de Wi-Fi de Android y no convive con otra VPN abierta al mismo tiempo. Lo que sí hace es conectarse ella misma a Proton, o a cualquiera que use WireGuard, con el archivo que dan (`wg.c`, `noise.c`).
 
 ## Herramientas
 
@@ -52,6 +52,8 @@ En el repetidor un aparato puede ir primero: mientras usa la red, los demás se 
 El radar solo mide qué tan fuerte llega la señal de los aparatos de tu propia red y los anuncios Bluetooth de alrededor. No lee lo que mandan ni guarda por dónde anduvo nadie, y las distancias son aproximadas.
 
 En Ajustes: ancho de canal, generación, potencia, ahorro de energía, prioridad para juegos, DNS, MTU, apps que no usan el adaptador y copia cifrada de contraseñas.
+- **Cómo te ve la red**: añadir una red oculta, IP fija o automática, otra MAC (al azar, distinta cada vez o escrita), nombre del equipo, y pedir otra IP cada cierto tiempo. **¿Qué ven de mí?** dice tu IP de afuera, el país y quién resuelve tus páginas.
+- **Proton y otras VPN**: varios servidores guardados, cambio de servidor solo, y «Nada sale sin ella» si se quiere. **Apps que no te dejan entrar** busca quién bloquea los anuncios.
 
 ## Cómo está hecho
 
