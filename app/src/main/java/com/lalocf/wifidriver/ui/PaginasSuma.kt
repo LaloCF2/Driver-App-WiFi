@@ -79,12 +79,12 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
         casa.abrir(if (Suma.todas) VariasApps(c, casa, "Apps que no suman", "Las que marques aquí se quedan en el adaptador. Los bancos ya se quedan solos: con dos internet distintos verían dos direcciones.", { it.packageName in Suma.menos }) { i, si -> Suma.menos = if (si) Suma.menos + i.packageName else Suma.menos - i.packageName }
         else VariasApps(c, casa, "Apps que usan los dos", "Escoge las que descargan o pasan video: tienda, navegador, juegos con descargas, películas.", { it.packageName in Suma.apps }) { i, si -> Suma.apps = if (si) Suma.apps + i.packageName else Suma.apps - i.packageName }) }
     /** Con los dos prendidos: que se sumen, o que cada uno haga lo suyo. */
-    private val como = Segmentos(c, listOf("Sumar velocidad", "Cada uno lo suyo"), if (Reparto.encendido) 1 else 0) { Reparto.encendido = it == 1; vibrarSuave(c); latido() }; private val parte = RepartoParte(c, casa); private var soloSuma: List<View> = emptyList(); private var vista = -1
+    private val como = Segmentos(c, listOf("Sumar velocidad", "Cada uno lo suyo"), if (Reparto.encendido) 1 else 0) { Reparto.encendido = it == 1; vibrarSuave(c); latido() }; private val parte = RepartoParte(c, casa); private val coopera = CooperaParte(c, casa); private var soloSuma: List<View> = emptyList(); private var vista = -1
     private val conex = c.renglon("Conexiones ahora", "—"); private val uno = c.renglon("Adaptador", "—"); private val dos = c.renglon("Teléfono", "—"); private val ve = c.renglon("Tu módem ve", "—"); private val cambia: () -> Unit = { if (isAttachedToWindow) prueba() }
     init {
         fijar(v, 220); modo = Segmentos(c, listOf("Adaptador", "Los dos", "Wi-Fi"), Suma.camino) { escoger(it) }
         cuerpo.addView(modo, medidas(TODO, JUSTO, arriba = dp(8))); cuerpo.addView(barra, medidas(TODO, dp(4), arriba = dp(12), izq = dp(24), der = dp(24))); cuerpo.addView(estado, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(8), der = dp(8)))
-        cuerpo.addView(como, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(parte, medidas(TODO, JUSTO, arriba = dp(16))); val desde = cuerpo.childCount
+        cuerpo.addView(como, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(coopera, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(parte, medidas(TODO, JUSTO, arriba = dp(16))); val desde = cuerpo.childCount
         b = c.boton("¿Me conviene sumar?", true) { mide() }; cuerpo.addView(b, medidas(TODO, dp(54), arriba = dp(16))); cuerpo.addView(r, medidas(TODO, JUSTO))
         seccion("Los dos aparatos"); tarjeta { addView(uno); addView(dos); addView(ve); addView(conex) }
         seccion("Quién lo usa"); tarjeta {
@@ -135,8 +135,8 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
     }
     /** Enseña lo de sumar o lo de repartir, según lo que esté puesto. */
     private fun acomoda() {
-        val k = if (Suma.camino != Suma.LOS_DOS) 0 else if (Reparto.encendido && !Tope.corriendo) 2 else 1; if (k != vista) { val entra = vista >= 0 && k == 2; vista = k; como.visibility = if (k == 0) GONE else VISIBLE; parte.visibility = if (k == 2) VISIBLE else GONE; soloSuma.forEach { it.visibility = if (k == 2) GONE else VISIBLE }; if (entra) parte.entrar() }
-        como.poner(if (Reparto.encendido) 1 else 0); if (k == 2) parte.latido()
+        val k = if (Suma.camino != Suma.LOS_DOS) 0 else if (Reparto.encendido && !Tope.corriendo) 2 else 1; if (k != vista) { val entra = vista >= 0 && k == 2; vista = k; como.visibility = if (k == 0) GONE else VISIBLE; coopera.visibility = como.visibility; parte.visibility = if (k == 2) VISIBLE else GONE; soloSuma.forEach { it.visibility = if (k == 2) GONE else VISIBLE }; if (entra) parte.entrar() }
+        como.poner(if (Reparto.encendido) 1 else 0); if (k == 2) parte.latido(); if (k > 0) coopera.latido()
     }
     override fun latido() {
         acomoda(); val e = Motor.estado; val on = e.fase == Fase.EN_LINEA; val cam = if (Tope.corriendo) Tope.camino else Suma.camino; val hay = Suma.red != null; val t = Suma.enlace; val tel = if (Suma.conDatos) "teléfono" else "Wi-Fi"

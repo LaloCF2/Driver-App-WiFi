@@ -291,14 +291,14 @@ def nuevas17():
     if "Conectado a Casa Lalo" not in pantalla(): tocar("Desconectar"); ver("Adaptador listo", 15); sh("input swipe 540 1700 540 1000 300"); time.sleep(.8); bajar_a("Casa Lalo"); time.sleep(2); foto("962-regresa")
     if "Mostrar contraseña" in pantalla(): clave("secreto123"); tocar("Conectar")
     subir(); revisar(ver("Conectado a Casa Lalo", 25), "y se regresa a la de siempre"); viva()
-def servidor_wg(cuantos=2):
+def servidor_wg(cuantos=2, notas={}, propio=False):
     """Un WireGuard de verdad, el del núcleo de Linux, en esta computadora. Regresa lo que Proton daría: un archivo por servidor"""
     r = lambda c, e=None: subprocess.run(c, shell=True, input=e, capture_output=True, text=True)
     r("sudo modprobe wireguard; sudo sysctl -w net.ipv4.ip_forward=1"); v = []
     for k in range(1, cuantos + 1):
         sp = r("wg genkey").stdout.strip(); cp = r("wg genkey").stdout.strip(); sq = r("wg pubkey", sp).stdout.strip(); cq = r("wg pubkey", cp).stdout.strip(); psk = r("wg genpsk").stdout.strip(); open("/tmp/sp", "w").write(sp); open("/tmp/psk", "w").write(psk)
         x = r(f"sudo ip link del wgp{k}; sudo ip link add wgp{k} type wireguard && sudo ip addr add 10.77.{k}.1/24 dev wgp{k} && sudo wg set wgp{k} listen-port {51820 + k} private-key /tmp/sp peer {cq} preshared-key /tmp/psk allowed-ips 10.77.{k}.2/32 && sudo ip link set wgp{k} up && sudo iptables -t nat -A POSTROUTING -s 10.77.{k}.0/24 ! -o wgp{k} -j MASQUERADE && sudo iptables -P FORWARD ACCEPT"); di(f"  servidor {k}: {x.returncode} {x.stderr.strip()[-150:]}")
-        v.append(f"[Interface]\n# Key for prueba {k}\nPrivateKey = {cp}\nAddress = 10.77.{k}.2/32\nDNS = 8.8.8.8\n\n[Peer]\n# XX#{k}\nPublicKey = {sq}\nPresharedKey = {psk}\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 10.99.2.2:{51820 + k}\n")
+        v.append(f"[Interface]\n# Key for prueba {k}\n{notas.get(k, '')}PrivateKey = {cp}\nAddress = 10.77.{k}.2/32\nDNS = {f'10.77.{k}.1' if propio else '8.8.8.8'}\n\n[Peer]\n# XX#{k}\nPublicKey = {sq}\nPresharedKey = {psk}\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 10.99.2.2:{51820 + k}\n")
     return v
 def campo(t, k):
     """Escribe en el campo número k de la página de encima"""
@@ -356,6 +356,69 @@ def nuevas18():
     sh("wm size 2560x1600"); sh("wm density 240"); time.sleep(7); sh(f"am start -n {APP}/.Principal"); time.sleep(2); tocar("Conexión"); time.sleep(1.5); foto("1070-ancha"); sh("input swipe 1900 1300 1900 600 400"); time.sleep(1); foto("1071-ancha"); m = re.search(r'text="WiFi Driver"[^>]*bounds="\[(\d+),(\d+)\]', fresca()); revisar(bool(m) and int(m[2]) < 200, "en pantalla ancha el dibujo también se queda"); s("Proton y otras VPN"); foto("1072-vpn"); atras(); s("IP y MAC de tu red"); foto("1073-red"); atras()
     sh("wm size 2400x1080"); sh("wm density 420"); time.sleep(6); sh(f"am start -n {APP}/.Principal"); time.sleep(3); tocar("Conexión"); time.sleep(1); foto("1074-acostado"); sh("input swipe 1500 800 1500 400 400"); time.sleep(1); foto("1075-acostado"); sh("wm size reset"); sh("wm density reset"); time.sleep(6); sh(f"am start -n {APP}/.Principal"); time.sleep(3)
     inicio(); revisar(ver("Conectado a Casa Lalo", 8), "y la conexión sigue"); viva()
+def puertas(k):
+    """Lo que hace el servidor de Proton en 10.77.k.1: contestar nombres y prestar un puerto (NAT-PMP). Regresa lo que le pidieron"""
+    import socket, struct; visto = []
+    def nat():
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((f"10.77.{k}.1", 5351))
+        while True:
+            d, a = s.recvfrom(64)
+            if len(d) < 12: continue
+            op = d[1]; dentro, = struct.unpack(">H", d[4:6]); visto.append((op, dentro)); s.sendto(struct.pack(">BBHIHHI", 0, 128 + op, 0, 1, dentro, 40123, 60), a)
+    threading.Thread(target=nat, daemon=True).start()
+    # el 53 pide permisos: se desvía al de siempre
+    subprocess.run(f"sudo iptables -t nat -A PREROUTING -i wgp{k} -d 10.77.{k}.1 -p udp --dport 53 -j DNAT --to-destination 8.8.8.8:53; sudo iptables -t nat -A PREROUTING -i wgp{k} -d 10.77.{k}.1 -p tcp --dport 53 -j DNAT --to-destination 8.8.8.8:53", shell=True)
+    return visto
+def nuevas19():
+    """Lo de la 1.0.0-9: Proton por lugar, puente sin cortes, puerta, apps por servidor, cooperar y el laboratorio. Con el adaptador en Casa Lalo"""
+    s = lambda t, n=1.5: (directo(t), time.sleep(n)); inicio()
+    def hasta(q, seg=30):
+        fin = time.time() + seg
+        while time.time() < fin:
+            if q(): return True
+            time.sleep(1)
+        return False
+    eco = lambda h, n=3: " 0% packet loss" in sh(f"ping -c {n} -i 0.4 -W 2 {h}"); corre = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout
+    def por(k):
+        x = lambda: int((corre(f"sudo wg show wgp{k} transfer").split() or [0, 0])[1]); a = x(); si = eco(f"10.77.{k}.1", 4); b = x(); di(f"  servidor {k}: +{b - a} bytes"); return si and b - a > 300
+    # ---- tres servidores, cada uno de su tipo
+    c = servidor_wg(3, {2: "# NetShield = 2\n# NAT-PMP (Port Forwarding) = on\n", 3: "# NetShield = 1\n"}, True); pidio = puertas(2); puertas(1); puertas(3)
+    s("Proton y otras VPN")
+    for _ in range(4):        # los que hayan quedado de otra prueba
+        m = re.search(r'content-desc="(Cambiar wg-[^"]*)"', fresca())
+        if not m: break
+        bajar_a(m[1]); time.sleep(.5); arriba("Quitarlo"); time.sleep(.5); subir()
+    for k in (1, 2, 3): sh(f"am start -n {APP}/.Principal --es vpnconf {base64.b64encode(c[k - 1].encode()).decode()} --es vpnnombre MX-{k}"); time.sleep(.8)
+    s("Proton y otras VPN"); foto("1100-vpn"); sh("input swipe 540 1700 540 1000 400"); time.sleep(.8); foto("1101-servidores"); p = fresca(); revisar("Con todo" in p and "Contra virus" in p and "Sin filtros" in p, "lee del archivo de qué tipo es cada servidor"); revisar("abre puertos" in p, "y cuál puede abrir puertos")
+    subprocess.run("sudo tc qdisc add dev wgp1 root netem delay 1ms", shell=True); bajar_a("El más rápido"); time.sleep(2); foto("1102-midiendo"); revisar(hasta(lambda: ajuste("vpnMs_" + "x") is None and len(re.findall(r'name="vpnMs_\d+" value="[1-9]', sh(f"run-as {APP} cat shared_prefs/cerebro.xml"))) == 3, 40), "mide los tres"); time.sleep(2); foto("1103-medidos"); subir(); revisar(ver("Protegido por MX-", 25), "y se queda con el más rápido"); foto("1104-protegido")
+    bajar_a("Cambiar MX-2"); time.sleep(.7); foto("1105-editar"); arriba("Guardar"); subir()
+    # ---- según el lugar
+    s("Proton por lugar"); foto("1110-lugares"); arriba("Cambiar solo según el lugar"); time.sleep(1.5); foto("1111-prendido"); bajar_a("Mi casa"); time.sleep(1); di(f"  marcada: {ajuste('lugar_wifi:Casa Lalo')}"); foto("1112-marcada"); revisar(ajuste("lugar_wifi:Casa Lalo") == "0", "la red se marca como mi casa")
+    s("Proton por lugar"); bajar_a("Casa de un conocido"); time.sleep(1); foto("1113-plan"); arriba("Irlos turnando"); time.sleep(.5); bajar_a("Contra virus"); time.sleep(.5); foto("1114-plan"); bajar(); foto("1115-plan"); atras(); time.sleep(1); foto("1116-planes"); revisar("Cambia cada 30 min de «Contra virus»" in fresca(), "el plan se dice en palabras")
+    subir(); bajar_a("Conocido"); revisar(hasta(lambda: "MX-3" in sh("logcat -d -s WifiDriver | grep 'vpn: hacia' | tail -1"), 20), "al cambiar de lugar cambia de servidor"); foto("1117-conocido"); subir(); arriba("Cambiar solo según el lugar"); time.sleep(1)
+    # ---- la puerta, con el segundo servidor
+    s("Proton y otras VPN"); bajar_a("MX-2"); subir(); revisar(ver("Protegido por MX-2", 25) and por(2), "pasa por el segundo"); s("Puerta a tu casa"); foto("1120-puerta"); bajar_a("Nube o página"); subir(); arriba("Abrir la puerta"); revisar(hasta(lambda: re.search(r"40123", fresca()), 25), "la VPN presta un puerto"); time.sleep(6); foto("1121-abierta"); di(f"  pidió {pidio[:4]}"); revisar((1, 8080) in pidio and (2, 8080) in pidio, "pide UDP y TCP")
+    subprocess.Popen(["adb", "shell", "echo hola de adentro | toybox nc -l -p 8080"]); time.sleep(1.5); r = corre("timeout 6 nc -w 4 10.77.2.2 40123 < /dev/null"); di(f"  de afuera: {r!r}"); revisar("hola de adentro" in r, "y desde afuera se llega al servidor del teléfono"); arriba("Abrir la puerta"); time.sleep(1.5); foto("1122-cerrada"); revisar("Cerrada" in fresca(), "se cierra")
+    # ---- sin cortes: el internet del adaptador muere y todo sigue por el Wi-Fi
+    sh("svc wifi enable; svc data enable"); time.sleep(5); s("Proton y otras VPN"); eco("10.77.2.1"); q = subprocess.Popen(["adb", "shell", "ping -i 0.2 -c 120 -W 2 10.77.2.1"], stdout=subprocess.PIPE, text=True); time.sleep(4); open("/tmp/sin_aire", "w").close(); time.sleep(9); foto("1130-puente"); revisar("Sigues, por" in fresca(), "sin internet en el adaptador sigue por el teléfono"); os.remove("/tmp/sin_aire"); t = q.communicate()[0].strip().splitlines()[-2:]; di("  " + " | ".join(t)); m = re.search(r"(\d+)% packet loss", " ".join(t)); revisar(bool(m) and int(m[1]) <= 25, "y casi no se pierde nada en el cambio"); revisar(ver("Protegido por MX-2", 40), "y regresa al adaptador"); di(sh("logcat -d -s WifiDriver | grep puente | tail -6"))
+    # ---- una app por otro servidor
+    s("Cada app en su país"); foto("1140-apps"); bajar_a("Agregar una app"); time.sleep(3); foto("1141-escoger"); bajar_a("Chrome"); time.sleep(1); foto("1142-por-donde"); arriba("MX-1"); revisar(hasta(lambda: "conectado" in fresca(), 20), "abre otro túnel para esa app"); foto("1143-puesta"); x = lambda k: int((corre(f"sudo wg show wgp{k} transfer").split() or [0, 0])[1]); a = x(1); chrome("http://example.com/?pais"); b = x(1); sh(f"am start -n {APP}/.Principal"); di(f"  Chrome por el primero: +{b - a}"); revisar(b - a > 2000, "Chrome sale por el suyo"); revisar(por(2), "y lo demás, por el principal"); s("Cada app en su país"); arriba("Usar esta lista"); time.sleep(1)
+    s("Proton y otras VPN"); arriba("Apagar"); time.sleep(2)
+    # ---- nombres y memoria
+    s("Nombres de tu casa"); foto("1150-nombres"); r = sh("ping -c 1 -W 2 modem.casa"); di("  " + r.splitlines()[0] if r else "  nada"); revisar("1 received" in r, "modem.casa contesta"); bajar_a("nube.casa"); time.sleep(.8); foto("1151-poner"); arriba("Guardar"); time.sleep(1); subir(); foto("1152-lista"); r = sh("ping -c 1 -W 2 nube.casa"); di("  " + (r.splitlines() or ["nada"])[0]); revisar("nube.casa (" in r, "nube.casa tiene dirección")
+    s("Páginas que abren antes"); [sh("ping -c 1 -W 1 example.com") for _ in range(4)]; time.sleep(1.5); foto("1153-memoria"); m = re.search(r'text="(\d+) %"', fresca()); di(f"  de memoria: {m[1] if m else None} %"); revisar(bool(m) and int(m[1]) > 0, "contesta nombres de memoria")
+    # ---- laboratorio
+    s("Regresar el tiempo"); bajar_a("Ir guardando los últimos cinco minutos"); subir(); sh("ping -c 30 -i 0.5 8.8.8.8 > /dev/null"); foto("1160-tiempo"); arriba("El peor"); time.sleep(1); foto("1161-peor"); revisar("Seguir en vivo" in fresca(), "regresa al peor segundo y ahí se queda"); sh("input swipe 300 900 800 900 300"); time.sleep(.6); foto("1162-arrastra"); bajar_a("Guardar estos cinco minutos"); time.sleep(1); revisar(any("Lag de las" in l for l in guardadas()), "y se guarda")
+    s("Captura para Wireshark"); foto("1163-captura"); arriba("Capturar todo el teléfono"); sh("ping -c 8 -i 0.3 8.8.8.8"); time.sleep(1); foto("1164-capturando"); arriba("Terminar y guardar"); time.sleep(1.5); foto("1165-guardada"); f = sh("ls -t '/sdcard/Download/WiFi Driver/' | grep pcap | head -1").strip(); adb("pull", f"/sdcard/Download/WiFi Driver/{f}", "/tmp/c.pcap"); b = open("/tmp/c.pcap", "rb").read() if os.path.exists("/tmp/c.pcap") else b""; di(f"  {f}: {len(b)} bytes"); revisar(b[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1") and bytes([8, 8, 8, 8]) in b, "el archivo es un pcap con los paquetes")
+    s("Expediente de una app"); foto("1166-expediente"); arriba("Escoger una app"); time.sleep(3); bajar_a("Chrome"); time.sleep(1.2); foto("1167-mirando"); arriba("Me quedo aquí"); chrome("http://example.com/?expediente"); time.sleep(4); sh(f"am start -n {APP}/.Principal"); revisar(hasta(lambda: "Con quién habló" in fresca() or "Manda cosas" in fresca() or "No vi nada raro" in fresca() or "Habla con" in fresca(), 80), "al minuto entrega el expediente"); foto("1168-informe"); bajar(); foto("1169-informe"); bajar(); foto("1170-informe")
+    s("Mal internet a propósito"); foto("1171-mal"); arriba("A qué apps"); time.sleep(3); bajar_a("Chrome"); atras(); time.sleep(1); bajar_a("Muy lento"); subir(); arriba("Ponerlo"); time.sleep(1); foto("1172-puesto"); revisar("Quitarlo" in fresca(), "se pone"); t0 = time.time(); chrome("http://example.com/?lento"); di(f"  Chrome tardó {time.time() - t0:.1f} s"); sh(f"am start -n {APP}/.Principal"); time.sleep(1); m = re.search(r'text="(\d+) de (\d+)"', fresca()); di(f"  {m[0] if m else None}"); revisar(bool(m) and int(m[2]) > 5, "pasa por el internet malo"); revisar(eco("8.8.8.8"), "y lo demás va normal"); arriba("Quitarlo"); time.sleep(1); bajar(2); foto("1173-medida")
+    s("Oír tu ping"); arriba("Avisar con sonido"); time.sleep(3); foto("1174-oir"); arriba("Así suena mucho"); arriba("Avisar con sonido")
+    s("Sentir movimiento"); foto("1175-movimiento"); arriba("Sentir movimiento"); revisar(hasta(lambda: "Aprendiendo" in fresca(), 12), "aprende el cuarto"); foto("1176-aprende"); revisar(ver("Todo quieto", 60), "quieto, no inventa"); time.sleep(8); foto("1177-quieto"); revisar("Todo quieto" in fresca(), "y sigue sin inventar"); open("/tmp/se_mueve", "w").close(); revisar(ver("Algo se mueve", 15), "cuando la señal se agita, lo siente"); foto("1178-mueve"); os.remove("/tmp/se_mueve"); revisar(ver("Todo quieto", 25), "y luego se calma"); bajar(); foto("1179-abajo"); subir(); arriba("Sentir movimiento")
+    s("Prender y apagar"); foto("1180-llaves"); bajar(); foto("1181-llaves"); bajar(); foto("1182-llaves")
+    # ---- los dos internet
+    s("Sumar dos internet"); camino(1); revisar(ver("Sumando", 25), "suma"); time.sleep(3); foto("1190-tanques"); arriba("Cómo cooperan"); time.sleep(1); foto("1191-opciones"); arriba("Esconder"); arriba("¿Aguantan los dos a la vez?"); time.sleep(10); foto("1192-midiendo"); revisar(hasta(lambda: re.search("Sí, los dos a la vez|No: es la misma línea|A medias", fresca()), 70), "dice si los dos aguantan a la vez"); foto("1193-dicen"); subir(); arriba("Cada uno lo suyo"); time.sleep(2); foto("1194-cada-uno"); arriba("Sumar velocidad"); camino(0); ver("Todo va por el adaptador", 15)
+    # ---- la VPN sin el adaptador
+    s("Proton y otras VPN"); arriba("Prender"); ver("Protegido por", 25); bajar_a("También sin el adaptador"); time.sleep(1); inicio(); tocar("Desconectar"); ver("Adaptador listo", 15); time.sleep(4); k = (re.search(r"MX-(\d)", sh("logcat -d -s WifiDriver | grep 'vpn: hacia' | tail -1")) or [0, 2])[1]; revisar(hasta(lambda: por(k), 40), "sin adaptador, todo el teléfono sale por la VPN"); s("Proton y otras VPN"); foto("1195-sola"); bajar_a("También sin el adaptador"); subir(); arriba("Apagar"); time.sleep(2); revisar(eco("10.0.2.2"), "y al apagarla el teléfono queda como antes"); inicio(); bajar_a("Casa Lalo"); arriba("Conectar"); revisar(ver("Conectado a Casa Lalo", 30), "y vuelve a entrar"); viva()
 def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.Principal"); time.sleep(1.5)
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
 def inicio():
@@ -718,9 +781,9 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if ULTIMO: nuevas18()
-    elif NUEVO: nuevas18(); nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
-    else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); nuevas17(); nuevas18(); cada_una("con adaptador"); copia_completa()
+    if ULTIMO: nuevas19()
+    elif NUEVO: nuevas19(); nuevas18(); nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
+    else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); nuevas17(); nuevas18(); nuevas19(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")

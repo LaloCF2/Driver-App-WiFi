@@ -4,7 +4,7 @@ App de Android que hace funcionar adaptadores Wi-Fi USB con chip **AIC8800DC, DW
 
 El driver corre dentro de la app: habla con el adaptador por USB, le carga el firmware, se conecta a la red y le pasa el internet al teléfono con la interfaz de VPN de Android.
 
-**Estado: 1.0.0-8.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
+**Estado: 1.0.0-9.** Funciona con un adaptador AIC8800FC real en un Galaxy S24. Si el chip se traba, la app lo reinicia y se vuelve a conectar sola.
 
 ## Qué puede y qué no
 
@@ -34,6 +34,12 @@ La red de invitados lleva una contraseña que se vence sola y solo deja ver inte
 El radar se calibra poniendo un aparato a un metro, junta lo que oyen el adaptador, el Wi-Fi y el Bluetooth del teléfono, y con la tablet enlazada ve a los mismos aparatos desde dos lugares. También: copia completa cifrada, punto de regreso, récords, inicio que se acomoda, seis iconos, cuánta pila gasta el adaptador y un aviso si el ahorro de batería puede cerrar la app.
 
 «¿Por qué va lento?» revisa en un minuto todo el camino, del teléfono a los sitios, y dice quién tiene la culpa y qué hacer. El historial dibuja velocidad, ping y señal por hora, día, semana y mes. El tablero enseña hasta 18 datos y **graba** sesiones segundo por segundo, a mano o solas cuando una app descarga fuerte. Cada grabación, prueba y diagnóstico queda en un archivo: se comparten como texto, tabla o ZIP, van en la copia completa y hay una copia diaria en Descargas.
+
+**Proton por lugar** pone un servidor en casa, otro en la red de un conocido y otro en la calle; se guía por la red y, si se le da permiso, por la ubicación, que no sale del teléfono. Con la VPN puesta hay **cambio sin cortes**: la misma sesión pasa del adaptador al Wi-Fi o los datos del teléfono. También puede mandar cada app por otro servidor, repartir la VPN con el repetidor y pedir un puerto (NAT-PMP) para que alguien entre a un servidor de este teléfono.
+
+Cuando se usan dos internet **cooperan**: la app siente cuándo se llena cada lado, manda lo nuevo al que tiene lugar y frena un poco lo pesado. Dos redes que salen por la misma línea no pueden dar más que esa línea.
+
+El **Laboratorio** trae sentir movimiento con la señal del propio módem (pistas, no pruebas), los últimos cinco minutos segundo por segundo, el expediente de una app, capturas para Wireshark, mal internet a propósito, oír el ping, nombres para la casa y memoria de direcciones. Todo se prende y se apaga.
 
 El **Examen del chip** le hace 16 preguntas que solo leen y dice cuáles contesta, qué funciones anuncia y cuáles usa la app. Si una pregunta lo traba, la app lo reinicia y no la repite. También descarga y sube algo (hasta 40 MB, se puede apagar) para medir velocidad, ping, señal y cuántos envíos llegan. Cada prueba lleva el aparato y si fue con o sin cable: se guarda o se repite, se comparan todas y se mandan en un solo archivo. Con el otro aparato enlazado se pasan solas.
 

@@ -78,6 +78,7 @@ def frame(*a, **k):
     with flock: _frame(*a, **k)
 def _frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=None, amsdu=None, group=False):
     """Trama 802.11 como la entrega el chip: 60 bytes de cabecera, MAC, IV, LLC, datos y 8 de MIC"""
+    if os.path.exists("/tmp/sin_aire") and any(x[12:16] != b"\xc0\xa8\x32\x01" for x in ([y for e, y in amsdu if e == 0x800] if amsdu else [payload] if etype == 0x800 else [])): return        # el modem contesta, internet no
     enc = state.get("keys", False) if enc is None else enc
     if sn is None: seq[tid] = (seq[tid] + 1) & 0xfff; sn = seq[tid]
     h = bytes([0x88 if qos else 0x08, 0x02]) + b"\0\0" + da + state["bssid"] + sa + struct.pack("<H", sn << 4)
@@ -91,7 +92,7 @@ def _frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=No
     else: h += b"\xaa\xaa\x03\0\0\0" + struct.pack(">H", etype) + payload
     if enc: h += os.urandom(8)
     head = bytearray(60); struct.pack_into("<HB", head, 0, len(h), 0)
-    head[12] = 5 | (1 << 4 if CASA["ancho"] else 0); struct.pack_into("<I", head, 12 + V1 - 4, 11 | (1 << 7 if CASA["ancho"] else 0)); struct.pack_into("<b", head, HRSSI, -48)
+    head[12] = 5 | (1 << 4 if CASA["ancho"] else 0); struct.pack_into("<I", head, 12 + V1 - 4, 11 | (1 << 7 if CASA["ancho"] else 0)); struct.pack_into("<b", head, HRSSI, -48 + (random.randint(-7, 7) if os.path.exists("/tmp/se_mueve") else random.choice((0, 0, 0, 1))))
     struct.pack_into("<I", head, HSTAT, (3 << 2) if enc else 0)
     struct.pack_into("<I", head, HFLAGS, (1 << 5 if reord else 0) | 1 << 6 | 0 << 8 | 5 << 16 | 0xff << 24)
     usb_in(bytes(head) + h)

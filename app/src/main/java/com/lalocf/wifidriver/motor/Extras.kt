@@ -171,6 +171,30 @@ object Rebobina {
     fun guardar(v: List<Momento>, i: Int, nombre: (Int) -> String) = Archivos.guardar(Archivos.PING, "Lag de las ${horaCorta(java.text.SimpleDateFormat("h:mm a", java.util.Locale("es", "MX")).format(java.util.Date(v[i].cuando)))}", porque(v, i, nombre), listOf("Ping al módem" to (v[i].modem?.let { "%.0f ms".format(it) } ?: "sin respuesta"), "Ping a internet" to (v[i].internet?.let { "%.0f ms".format(it) } ?: "sin respuesta")) + v[i].apps.map { nombre(it.uid) to com.lalocf.wifidriver.ui.velocidad(it.ps) }, v.first().cuando, v.last().cuando, curva = Curva(1f, listOf("Ping a internet", "Ping al módem", "Bajada Mbps"), listOf(FloatArray(v.size) { v[it].internet ?: Float.NaN }, FloatArray(v.size) { v[it].modem ?: Float.NaN }, FloatArray(v.size) { v[it].baja * 8 / 1e6f })))
 }
 
+// ------------------------------------------------------------------ 123. Expediente
+/** Un minuto mirando a una sola app: con quién habla, en qué países, cuánto manda y si algo va sin cifrar. Se ven los destinos, no lo que dicen. */
+object Expediente {
+    class Sitio(val nombre: String, val ip: String, val pais: String?, val sube: Long, val baja: Long, val claro: Long, val rastrea: Boolean)
+    class Informe(val uid: Int, val app: String, val cuando: Long, val segundos: Int, val sitios: List<Sitio>, val sube: FloatArray, val baja: FloatArray) {
+        val subio get() = sitios.sumOf { it.sube }; val bajo get() = sitios.sumOf { it.baja }; val claro get() = sitios.sumOf { it.claro }; val rastrean get() = sitios.filter { it.rastrea }
+        val paises get() = sitios.filter { it.pais != null }.groupBy { it.pais!! }.map { (p, v) -> p to v.sumOf { it.sube + it.baja } }.sortedByDescending { it.second }
+    }
+    @Volatile private var turno = 0; val curvaSube = ArrayList<Float>(); val curvaBaja = ArrayList<Float>(); @Volatile var va = 0; private set; @Volatile var corre = false; private set
+    fun parar() { turno++; corre = false }
+    /** [fin] en el hilo principal. Con [parar] antes de tiempo no llega. */
+    fun empezar(c: Context, uid: Int, app: String, dura: Int = 60, fin: (Informe) -> Unit) {
+        val yo = ++turno; corre = true; va = 0; synchronized(curvaSube) { curvaSube.clear(); curvaBaja.clear() }; val cuando = System.currentTimeMillis()
+        thread(name = "expediente") {
+            runCatching { Paises.cargar(c) }; val antes = Motor.destinos(uid).associateBy { it.sitio + it.ip }; var s0 = antes.values.sumOf { it.subida }; var b0 = antes.values.sumOf { it.bajada }; var d = antes.values.toList()
+            while (yo == turno && va < dura) { Thread.sleep(1000); d = Motor.destinos(uid); val s = d.sumOf { it.subida }; val b = d.sumOf { it.bajada }; synchronized(curvaSube) { curvaSube += ((s - s0).coerceAtLeast(0) * .008f); curvaBaja += ((b - b0).coerceAtLeast(0) * .008f) }; s0 = s; b0 = b; va++ }
+            if (yo != turno) return@thread
+            val v = d.mapNotNull { x -> val y = antes[x.sitio + x.ip]; val s = x.subida - (y?.subida ?: 0); val b = x.bajada - (y?.bajada ?: 0); if (s + b <= 0) null else Sitio(x.sitio, x.ip, Paises.de(x.ip)?.nombre, s, b, x.claro - (y?.claro ?: 0), x.enLista) }.sortedByDescending { it.sube + it.baja }
+            val i = synchronized(curvaSube) { Informe(uid, app, cuando, va, v, curvaSube.toFloatArray(), curvaBaja.toFloatArray()) }; corre = false; Motor.enPrincipal { if (yo == turno) fin(i) }
+        }
+    }
+    fun guardar(i: Informe) = Archivos.guardar(Archivos.OTRO, "Expediente de ${i.app}", "${i.sitios.size} sitios en ${i.paises.size} países", listOf("Mandó" to com.lalocf.wifidriver.ui.tamano(i.subio), "Recibió" to com.lalocf.wifidriver.ui.tamano(i.bajo), "Sin cifrar" to com.lalocf.wifidriver.ui.tamano(i.claro), "Rastreadores y anuncios" to "${i.rastrean.size}") + i.sitios.take(40).map { it.nombre to listOfNotNull(it.pais, "↑ ${com.lalocf.wifidriver.ui.tamano(it.sube)}", "↓ ${com.lalocf.wifidriver.ui.tamano(it.baja)}", "sin cifrar".takeIf { _ -> it.claro > 0 }, "rastrea".takeIf { _ -> it.rastrea }).joinToString(" · ") }, i.cuando, i.cuando + i.segundos * 1000L, curva = Curva(1f, listOf("Subida kbps", "Bajada kbps"), listOf(i.sube, i.baja)))
+}
+
 // ------------------------------------------------------------------ 124. Captura
 /** Los paquetes de una app tuya, en un archivo que abre Wireshark en la computadora. */
 object Captura {
@@ -274,12 +298,18 @@ object Memoria {
  */
 object Cooperar {
     var encendido get() = Mem.b("cooperar", true); set(v) { Mem.pon("cooperar", v); revisar() }
+    /** Frenar lo pesado cuando se forma fila, para que los videos no se paren. */
+    var cuida get() = Mem.b("coopCuida", true); set(v) { Mem.pon("coopCuida", v); if (!v && tope > 0) { tope = 0; if (!Fila.activa) Motor.fila(0, 0) } }
+    /** Guardar cuánto dio cada lado, para repartir mejor la próxima vez. */
+    var aprende get() = Mem.b("coopAprende", true); set(v) = Mem.pon("coopAprende", v)
+    /** 0: todo lo que dé; 1: parejo; 2: sin nada de espera. */
+    var firme get() = Mem.n("coopFirme", 1); set(v) = Mem.pon("coopFirme", v)
     @Volatile private var viva: Any? = null; val corre get() = viva != null
     class Lado { @Volatile var ms: Float? = null; @Volatile var base = 0f; @Volatile var lleno = false; @Volatile var cabe = 0f; val quieto = ArrayDeque<Float>()
         /** [va]: kbps que pasan ahora. */
         fun ver(x: Float?, va: Float) {
             ms = x; if (x != null) { if (va < cabe * .3f || quieto.size < 5) { quieto.addLast(x); if (quieto.size > 40) quieto.removeFirst() }; base = quieto.sorted()[quieto.size / 4] }
-            val tarda = x ?: 900f; lleno = base > 0 && va > 600 && tarda > base * 1.8f + 45
+            val tarda = x ?: 900f; lleno = base > 0 && va > 600 && tarda > base * (when (firme) { 0 -> 2.6f; 2 -> 1.4f; else -> 1.8f }) + (when (firme) { 0 -> 110; 2 -> 22; else -> 45 })
             // Con fila formada, lo que pasa es justo lo que cabe; sin fila, cabe al menos lo que pasa
             if (lleno) cabe = if (cabe <= 0) va else cabe * .7f + va * .3f else if (va > cabe) cabe = va
         } }
@@ -294,16 +324,16 @@ object Cooperar {
     /** Milisegundos de una pregunta chiquita por el internet del teléfono. */
     private fun porTelefono(): Float? { val n = Suma.red ?: return null; return runCatching { DatagramSocket().use { s -> if (DriverService.actual?.protect(s) != true) return null; n.bindSocket(s); s.soTimeout = 900; val q = Sondas.consulta("www.google.com", (SystemClock.elapsedRealtime().toInt() and 0x7fff)); val t = System.nanoTime(); s.send(DatagramPacket(q, q.size, InetAddress.getByName("8.8.8.8"), 53)); val r = DatagramPacket(ByteArray(1500), 1500); do s.receive(r) while (r.data[0] != q[0] || r.data[1] != q[1]); (System.nanoTime() - t) / 1e6f } }.getOrNull() }
     private fun correr(yo: Any) {
-        var eco: Eco? = null; var k = 0; var mudos = 0
+        var eco: Eco? = null; var k = 0; var mudos = 0; runCatching { Suma.compararSalidas() }
         try { while (viva === yo) {
             val a = adaptador; val t = telefono; if (eco == null) eco = runCatching { Eco("8.8.8.8") }.getOrNull(); val va = Motor.estado.bajadaPs * .008f; val vt = Suma.porSegundo * .008f
             val x = runCatching { eco?.medir(900) }.getOrNull(); if (x == null && ++mudos % 6 == 0) { eco?.close(); eco = null } else if (x != null) mudos = 0
             a.ver(x, va); t.ver(porTelefono(), vt); if (viva !== yo) break
             Motor.apretados(a.lleno, t.lleno)
             // El tope solo hace falta si hay a quién cuidar: lo del otro lado en la misma línea, o lo que pide respuesta rápida por el adaptador
-            val misma = Suma.mismaSalida == true; val cuida = (a.lleno && va > 1500) || (misma && t.lleno && vt > 300 && va > 1500)
-            if (!Fila.activa) { val n = if (cuida) (minOf(if (tope > 0) tope.toFloat() else va, va * 1.05f) * .9f).toInt().coerceAtLeast(1500) else if (tope > 0) (tope * 1.06f).toInt() + 100 else 0; val m = if (n > maxOf(a.cabe * 1.4f, 4000f)) 0 else n; if (m != tope) { tope = m; Motor.fila(m, if (m == 0) 0 else Capacidad.sube) } }
-            if (++k % 40 == 0 && a.cabe > 1500 && t.cabe > 1500) Suma.medido(a.cabe / 1000f, t.cabe / 1000f)
+            val misma = Suma.mismaSalida == true; val frena = cuida && ((a.lleno && va > 1500) || (misma && t.lleno && vt > 300 && va > 1500))
+            if (!Fila.activa) { val n = if (frena) (minOf(if (tope > 0) tope.toFloat() else va, va * 1.05f) * .9f).toInt().coerceAtLeast(1500) else if (tope > 0) (tope * 1.06f).toInt() + 100 else 0; val m = if (n > maxOf(a.cabe * 1.4f, 4000f)) 0 else n; if (m != tope) { tope = m; Motor.fila(m, if (m == 0) 0 else Capacidad.sube) } }
+            if (++k % 40 == 0 && aprende && a.cabe > 1500 && t.cabe > 1500) Suma.medido(a.cabe / 1000f, t.cabe / 1000f)
             Thread.sleep(if (va + vt > 800) 700 else 2000)
         } } catch (_: InterruptedException) {} finally { eco?.close(); if (viva === yo) viva = null; soltar() }
     }
