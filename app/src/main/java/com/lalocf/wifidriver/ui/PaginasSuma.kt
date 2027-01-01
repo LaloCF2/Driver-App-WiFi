@@ -84,7 +84,7 @@ class SumaPagina(c: Context, private val casa: Anfitrion) : PaginaViva(c, "Sumar
     init {
         fijar(v, 220); modo = Segmentos(c, listOf("Adaptador", "Los dos", "Wi-Fi"), Suma.camino) { escoger(it) }
         cuerpo.addView(modo, medidas(TODO, JUSTO, arriba = dp(8))); cuerpo.addView(barra, medidas(TODO, dp(4), arriba = dp(12), izq = dp(24), der = dp(24))); cuerpo.addView(estado, medidas(TODO, JUSTO, arriba = dp(10), izq = dp(8), der = dp(8)))
-        cuerpo.addView(como, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(coopera, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(parte, medidas(TODO, JUSTO, arriba = dp(16))); val desde = cuerpo.childCount
+        cuerpo.addView(como, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(parte, medidas(TODO, JUSTO, arriba = dp(16))); cuerpo.addView(coopera, medidas(TODO, JUSTO, arriba = dp(16))); val desde = cuerpo.childCount
         b = c.boton("¿Me conviene sumar?", true) { mide() }; cuerpo.addView(b, medidas(TODO, dp(54), arriba = dp(16))); cuerpo.addView(r, medidas(TODO, JUSTO))
         seccion("Los dos aparatos"); tarjeta { addView(uno); addView(dos); addView(ve); addView(conex) }
         seccion("Quién lo usa"); tarjeta {

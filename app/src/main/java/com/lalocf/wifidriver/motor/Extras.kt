@@ -305,13 +305,14 @@ object Cooperar {
     /** 0: todo lo que dé; 1: parejo; 2: sin nada de espera. */
     var firme get() = Mem.n("coopFirme", 1); set(v) = Mem.pon("coopFirme", v)
     @Volatile private var viva: Any? = null; val corre get() = viva != null
-    class Lado { @Volatile var ms: Float? = null; @Volatile var base = 0f; @Volatile var lleno = false; @Volatile var cabe = 0f; val quieto = ArrayDeque<Float>()
+    class Lado { @Volatile var ms: Float? = null; @Volatile var base = 0f; @Volatile var lleno = false; @Volatile var cabe = 0f; val quieto = ArrayDeque<Float>(); private var v1 = 0f; private var v2 = 0f
         /** [va]: kbps que pasan ahora. */
         fun ver(x: Float?, va: Float) {
-            ms = x; if (x != null) { if (va < cabe * .3f || quieto.size < 5) { quieto.addLast(x); if (quieto.size > 40) quieto.removeFirst() }; base = quieto.sorted()[quieto.size / 4] }
+            // Un brinco de un instante no dice cuánto cabe: cuenta lo que se sostuvo tres vueltas
+            val firme = minOf(va, v1, v2); v2 = v1; v1 = va; ms = x; if (x != null) { if (va < cabe * .3f || quieto.size < 5) { quieto.addLast(x); if (quieto.size > 40) quieto.removeFirst() }; base = quieto.sorted()[quieto.size / 4] }
             val tarda = x ?: 900f; lleno = base > 0 && va > 600 && tarda > base * (when (firme) { 0 -> 2.6f; 2 -> 1.4f; else -> 1.8f }) + (when (firme) { 0 -> 110; 2 -> 22; else -> 45 })
             // Con fila formada, lo que pasa es justo lo que cabe; sin fila, cabe al menos lo que pasa
-            if (lleno) cabe = if (cabe <= 0) va else cabe * .7f + va * .3f else if (va > cabe) cabe = va
+            if (lleno) cabe = if (cabe <= 0) va else cabe * .7f + va * .3f else if (firme > cabe) cabe = firme
         } }
     @Volatile var adaptador = Lado(); private set; @Volatile var telefono = Lado(); private set
     /** Lo que se le deja al adaptador para no tapar al otro, en kbps. 0: sin tope. */

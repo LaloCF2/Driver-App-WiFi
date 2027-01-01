@@ -191,7 +191,8 @@ object Suma {
     fun segundo() {
         deAdaptador.mas(Motor.estado.bajadaPs * 8 / 1e6f)
         if (oyente == null) { porSegundo = 0; deTelefono.mas(0f); return }
-        val h = SystemClock.elapsedRealtime(); val v = Motor.cuentasSuma(); val total = v[0] + v[1]
+        val h = SystemClock.elapsedRealtime(); if (t > 0 && h - t in 0..399) return        // dos vueltas pegadas inflarían la cuenta
+        val v = Motor.cuentasSuma(); val total = v[0] + v[1]
         // Yendo directo no pasa por la app: lo cuenta Android
         val pasa = directo || reparte && prueba == null; val x: Long = if (pasa) delTelefono() else 0L; if (pasa) { porSegundo = if (rx in 1..x) (x - rx) * 1000 / (h - t).coerceAtLeast(1) else 0 } else if (t > 0 && total >= antes) porSegundo = (total - antes) * 1000 / (h - t).coerceAtLeast(1)
         rx = x; antes = total; t = h; porTelefono = v[2].toInt(); porAdaptador = v[5].toInt()
