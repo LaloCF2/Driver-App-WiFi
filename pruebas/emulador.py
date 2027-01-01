@@ -337,7 +337,7 @@ def nuevas18():
     except OSError: pass
     s("Proton y otras VPN"); foto("1040-vpn"); bajar(2); foto("1041-como"); subir(); arriba("Agregar un servidor"); time.sleep(.8); foto("1042-agregar"); sh("input keyevent BACK"); time.sleep(.5)
     for k in (1, 2):
-        s("Navegador", 2); tocar("Buscar en Google" if k == 1 or "Buscar en Google" in fresca() else "Buscar o escribir"); time.sleep(1); sh(f"input text '10.99.2.2:8098/vpn{k}.html'"); time.sleep(1); sh("input keyevent 66"); ver(f"Configuracion {k}", 20); time.sleep(1.5); arriba("Descargar", 20); bien = ver("Ya tengo tu servidor", 12); foto(f"104{2 + k}-guardada"); revisar(bien, f"reconoce la configuración {k} al descargarla")
+        s("Navegador", 2); tocar("Buscar en Google" if k == 1 or "Buscar en Google" in fresca() else "Buscar o escribir"); time.sleep(1); sh(f"input text '10.99.2.2:8098/vpn{k}.html'"); time.sleep(1); sh("input keyevent 66"); ver(f"Configuracion {k}", 20); time.sleep(2.5); sh("input tap 343 600"); bien = ver("Ya tengo tu servidor", 12); foto(f"104{2 + k}-guardada"); revisar(bien, f"reconoce la configuración {k} al descargarla")
         if not bien: sh(f"am start -n {APP}/.Principal --es vpnconf {base64.b64encode(c[k - 1].encode()).decode()} --es vpnnombre wg-XX-{k}"); time.sleep(1)
         if k == 1: arriba("Crear otro"); m = re.search(r'content-desc="(Pestañas, [^"]*)"', fresca()); tocar(m[1]) if m else None; time.sleep(1); arriba("Cerrar todas"); time.sleep(1); atras()
     arriba("Ir a prenderlo") if "Ir a prenderlo" in fresca() else s("Proton y otras VPN"); time.sleep(1); foto("1045-dos"); revisar("wg-XX-1" in fresca() and "wg-XX-2" in fresca(), "guarda los dos"); revisar(not por(1), "sin prenderla nada pasa por ella"); arriba("Prender"); time.sleep(.4); foto("1046-saludando")
@@ -353,8 +353,8 @@ def nuevas18():
     # quién bloquea los anuncios
     s("Apps que no te dejan entrar"); foto("1060-detecta"); arriba("Buscar la causa"); ver("Buscar otra vez", 40); time.sleep(1); foto("1061-causa"); revisar("bloqueo de anuncios de esta app" in fresca() or "no se bloquea" in fresca(), "dice quién bloquea los anuncios"); atras(); m = ajuste("filtroLibres"); di(f"  libres {m}")
     # en la tablet, a lo ancho: el dibujo se queda en su mitad
-    sh("wm size 2560x1600"); sh("wm density 240"); time.sleep(7); sh(f"am start -n {APP}/.Principal"); time.sleep(3); ver("Conectado a Casa Lalo", 20); foto("1070-ancha"); sh("input swipe 1900 1300 1900 600 400"); time.sleep(1); foto("1071-ancha"); m = re.search(r'text="WiFi Driver"[^>]*bounds="\[(\d+),(\d+)\]', fresca()); revisar(bool(m) and int(m[2]) < 200, "en pantalla ancha el dibujo también se queda"); s("Proton y otras VPN"); foto("1072-vpn"); atras(); s("IP y MAC de tu red"); foto("1073-red"); atras()
-    sh("wm size 2400x1080"); sh("wm density 420"); time.sleep(6); sh(f"am start -n {APP}/.Principal"); time.sleep(3); foto("1074-acostado"); sh("input swipe 1500 800 1500 400 400"); time.sleep(1); foto("1075-acostado"); sh("wm size reset"); sh("wm density reset"); time.sleep(6); sh(f"am start -n {APP}/.Principal"); time.sleep(3)
+    sh("wm size 2560x1600"); sh("wm density 240"); time.sleep(7); sh(f"am start -n {APP}/.Principal"); time.sleep(2); tocar("Conexión"); time.sleep(1.5); foto("1070-ancha"); sh("input swipe 1900 1300 1900 600 400"); time.sleep(1); foto("1071-ancha"); m = re.search(r'text="WiFi Driver"[^>]*bounds="\[(\d+),(\d+)\]', fresca()); revisar(bool(m) and int(m[2]) < 200, "en pantalla ancha el dibujo también se queda"); s("Proton y otras VPN"); foto("1072-vpn"); atras(); s("IP y MAC de tu red"); foto("1073-red"); atras()
+    sh("wm size 2400x1080"); sh("wm density 420"); time.sleep(6); sh(f"am start -n {APP}/.Principal"); time.sleep(3); tocar("Conexión"); time.sleep(1); foto("1074-acostado"); sh("input swipe 1500 800 1500 400 400"); time.sleep(1); foto("1075-acostado"); sh("wm size reset"); sh("wm density reset"); time.sleep(6); sh(f"am start -n {APP}/.Principal"); time.sleep(3)
     inicio(); revisar(ver("Conectado a Casa Lalo", 8), "y la conexión sigue"); viva()
 def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.Principal"); time.sleep(1.5)
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
@@ -718,7 +718,7 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if ULTIMO: nuevas17(); nuevas18()
+    if ULTIMO: nuevas18()
     elif NUEVO: nuevas18(); nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
     else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); nuevas17(); nuevas18(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
