@@ -243,7 +243,7 @@ def nuevas17():
     m = re.search(r'content-desc="Navegar, por el adaptador[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', p); revisar(bool(m), "la ficha dice por dónde va")
     if m: a, b, c, d = map(int, m.groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(.25); foto("902-brinca"); revisar(hasta(lambda: por_de(CH) == "wlan0"), "al tocar «Navegar» Chrome pasa al Wi-Fi"); time.sleep(1); foto("903-pasada")
     revisar(chrome("http://example.com/?r"), "y sus páginas abren"); sh(f"am start -n {APP}/.Principal"); time.sleep(1.5); tocar("Invertir"); revisar(hasta(lambda: por_de(CH).startswith("tun")), "el botón invierte los dos"); revisar(hasta(lambda: por_de("com.google.android.apps.docs").startswith("tun")), "y las descargas también cambian de lado"); time.sleep(1); foto("904-invertido")
-    revisar("Invertir internet" in sh("dumpsys notification --noredact"), "la notificación trae el botón de invertir"); bajar(); foto("905-opciones"); bajar_a("Combinaciones listas"); time.sleep(.8); foto("906-combinaciones"); arriba("Todo al Wi-Fi"); revisar(hasta(lambda: por_de(CH) == "wlan0" and por_de("com.google.android.apps.docs") == "wlan0"), "«Todo al Wi-Fi» manda todas"); time.sleep(1); subir(); foto("907-todo-wifi")
+    revisar("Invertir internet" in sh("dumpsys notification --noredact"), "la notificación trae el botón de invertir"); sh("input swipe 540 1700 540 1300 400"); time.sleep(.6); foto("905-opciones"); bajar_a("Combinaciones listas"); time.sleep(.8); foto("906-combinaciones"); arriba("Todo al Wi-Fi"); revisar(hasta(lambda: por_de(CH) == "wlan0" and por_de("com.google.android.apps.docs") == "wlan0"), "«Todo al Wi-Fi» manda todas"); time.sleep(1); subir(); foto("907-todo-wifi")
     bajar_a("App por app"); revisar(ver("Buscar una app", 10), "abre app por app"); time.sleep(3); foto("908-por-app"); sh("input text chrome"); time.sleep(1.2); m = re.search(r'content-desc="Chrome, por Wi-Fi"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', fresca())
     if m: a, b, c, d = map(int, m.groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(1); foto("909-chrome")
     revisar(hasta(lambda: por_de(CH).startswith("tun") and por_de("com.google.android.apps.docs") == "wlan0"), "y una sola app se puede cambiar"); sh("input keyevent 111"); atras(); subir()
@@ -337,7 +337,7 @@ def nuevas18():
     except OSError: pass
     s("Proton y otras VPN"); foto("1040-vpn"); bajar(2); foto("1041-como"); subir(); arriba("Agregar un servidor"); time.sleep(.8); foto("1042-agregar"); sh("input keyevent BACK"); time.sleep(.5)
     for k in (1, 2):
-        s("Navegador", 2); tocar("Buscar en Google" if k == 1 or "Buscar en Google" in fresca() else "Buscar o escribir"); time.sleep(1); sh(f"input text '10.99.2.2:8098/vpn{k}.html'"); time.sleep(1); sh("input keyevent 66"); ver(f"Configuracion {k}", 20); time.sleep(1); arriba("Descargar"); bien = ver("Ya tengo tu servidor", 12); foto(f"104{2 + k}-guardada"); revisar(bien, f"reconoce la configuración {k} al descargarla")
+        s("Navegador", 2); tocar("Buscar en Google" if k == 1 or "Buscar en Google" in fresca() else "Buscar o escribir"); time.sleep(1); sh(f"input text '10.99.2.2:8098/vpn{k}.html'"); time.sleep(1); sh("input keyevent 66"); ver(f"Configuracion {k}", 20); time.sleep(1.5); arriba("Descargar", 20); bien = ver("Ya tengo tu servidor", 12); foto(f"104{2 + k}-guardada"); revisar(bien, f"reconoce la configuración {k} al descargarla")
         if not bien: sh(f"am start -n {APP}/.Principal --es vpnconf {base64.b64encode(c[k - 1].encode()).decode()} --es vpnnombre wg-XX-{k}"); time.sleep(1)
         if k == 1: arriba("Crear otro"); m = re.search(r'content-desc="(Pestañas, [^"]*)"', fresca()); tocar(m[1]) if m else None; time.sleep(1); arriba("Cerrar todas"); time.sleep(1); atras()
     arriba("Ir a prenderlo") if "Ir a prenderlo" in fresca() else s("Proton y otras VPN"); time.sleep(1); foto("1045-dos"); revisar("wg-XX-1" in fresca() and "wg-XX-2" in fresca(), "guarda los dos"); revisar(not por(1), "sin prenderla nada pasa por ella"); arriba("Prender"); time.sleep(.4); foto("1046-saludando")
@@ -715,7 +715,7 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if ULTIMO: nuevas18()
+    if ULTIMO: nuevas17(); nuevas18()
     elif NUEVO: nuevas18(); nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
     else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); nuevas17(); nuevas18(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
