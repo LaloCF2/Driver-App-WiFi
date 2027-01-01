@@ -16,7 +16,7 @@ struct sesion { bool hay; u32 mio, suyo; u8 manda[32], recibe[32]; u64 n; int64_
 static struct wg_ops op; static struct wg_conf k; static bool on, solo; static struct sesion ses[2];       /* 0: la de ahora; 1: la anterior, solo para lo que venia en camino */
 static struct { bool va; u32 mio; u8 e[32], c[32], h[32]; int64_t t; int veces; } sal;
 static u8 publica[32], h0[32], c0[32], mac1k[32], cookiek[32], cookie[16], ultimo_mac1[16]; static int64_t cookie_t;
-static uint16_t puerto; static uint32_t casa; static uint16_t ident; static int64_t pide_t, sin_resp, mando, tardo, bajo, subio, listo_t; static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static bool hilo;
+static uint16_t puerto; static uint32_t casa; static uint16_t ident; static int64_t pide_t, oyo, sin_resp, mando, tardo, bajo, subio, listo_t; static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static bool hilo;
 static struct { u8 b[1500]; size_t n; } espera[16]; static int n_espera;           /* lo que mandan las apps mientras se saluda */
 
 static int64_t ahora(void) { struct timespec t; clock_gettime(CLOCK_BOOTTIME, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
@@ -59,8 +59,10 @@ static void saluda(int64_t t) {
     sella(b + 88, key, 0, sal.h, 32, ts, 12); blake2s2(sal.h, sal.h, 32, b + 88, 28); blake2s(b + 116, 16, mac1k, 32, b, 116); memcpy(ultimo_mac1, b + 116, 16); if (cookie_t && t - cookie_t < 115000) blake2s(b + 132, 16, cookie, 16, b, 132);
     memset(d, 0, 32); memset(key, 0, 32); sal.va = true; sal.t = t; sal.veces++; envia(m, 148, &k, y.ip, puerto, ident++);
 }
+/* Tiene llave, pero el servidor ya no contesta ni los saludos. La llave dura tres minutos: no se esperan */
+static bool perdido(int64_t t) { return sal.va && sal.veces > 3 && t - oyo > CALLADO; }
 /* con mx. Escoge la llave y el numero para un paquete; false: todavia no hay */
-static bool toma(struct sesion *s, int64_t t) { if (!ses[0].hay || t - ses[0].nace > MUERE) return false; *s = ses[0]; ses[0].n++; mando = t; if (!sin_resp) sin_resp = t; if (t - ses[0].nace > RENUEVA && !sal.va) { sal.veces = 0; pide_t = t; saluda(t); } return true; }
+static bool toma(struct sesion *s, int64_t t) { if (!ses[0].hay || t - ses[0].nace > MUERE || perdido(t)) return false; *s = ses[0]; ses[0].n++; mando = t; if (!sin_resp) sin_resp = t; if (t - ses[0].nace > RENUEVA && !sal.va) { sal.veces = 0; pide_t = t; saluda(t); } return true; }
 static void cifra(const struct sesion *s, const struct wg_conf *q, const u8 *p, size_t n, uint32_t yo, uint16_t pto, uint16_t id) {
     u8 m[28 + 16 + 2048 + 32], claro[2064]; size_t g = (n + 15) & ~(size_t)15; if (g > 2048) return;
     if (n) memcpy(claro, p, n);
@@ -73,7 +75,7 @@ bool wg_sale(const u8 *p, size_t n) {
     u8 b[1504]; pthread_mutex_lock(&mx); if (!on || cerca(p, &y) || !memcmp(p + 16, &k.server, 4)) { pthread_mutex_unlock(&mx); return false; }
     int64_t t = ahora(); struct sesion s; struct wg_conf q = k; memcpy(b, p, n); casa = y.ip; cambia_ip(b, n, 12, k.ip);
     if (!toma(&s, t)) {
-        bool rapido = pide_t && t - pide_t < 8000; if (n_espera < 16) { memcpy(espera[n_espera].b, b, n); espera[n_espera++].n = n; } bool tira = solo || rapido; pthread_mutex_unlock(&mx); return tira;        /* un momento se espera el saludo; si no llega, sale como siempre */
+        bool rapido = pide_t && t - pide_t < 8000, tira = solo || rapido; if (tira && n_espera < 16) { memcpy(espera[n_espera].b, b, n); espera[n_espera++].n = n; } pthread_mutex_unlock(&mx); return tira;        /* un momento se espera el saludo; si no llega, sale como siempre */
     }
     uint16_t id = ident++; subio += (int64_t)n; uint16_t pto = puerto; pthread_mutex_unlock(&mx); cifra(&s, &q, b, n, y.ip, pto, id); return true;
 }
@@ -82,7 +84,7 @@ static void contesta(const u8 *b, size_t n, int64_t t) {       /* con mx */
     u8 m[16], c[32], h[32], d[32], tau[32], key[32], nada[1]; blake2s(m, 16, (blake2s2(key, (const u8 *)"mac1----", 8, publica, 32), key), 32, b, 60); if (memcmp(m, b + 60, 16)) return;
     kdf(sal.c, b + 12, 32, c, NULL, NULL); blake2s2(h, sal.h, 32, b + 12, 32); x25519(d, sal.e, b + 12); kdf(c, d, 32, c, NULL, NULL); x25519(d, k.priv, b + 12); kdf(c, d, 32, c, NULL, NULL); kdf(c, k.psk, 32, c, tau, key); blake2s2(h, h, 32, tau, 32);
     if (!abre_sello(nada, key, 0, h, 32, b + 44, 16)) return;
-    ses[1] = ses[0]; struct sesion *s = &ses[0]; memset(s, 0, sizeof *s); s->hay = true; s->mio = sal.mio; s->suyo = r32(b + 4); s->nace = t; kdf(c, NULL, 0, s->manda, s->recibe, NULL); if (!listo_t) listo_t = t; tardo = t - sal.t; sin_resp = 0; sal.va = false; sal.veces = 0; memset(sal.e, 0, 32); memset(c, 0, 32); memset(d, 0, 32);
+    ses[1] = ses[0]; struct sesion *s = &ses[0]; memset(s, 0, sizeof *s); s->hay = true; s->mio = sal.mio; s->suyo = r32(b + 4); s->nace = t; kdf(c, NULL, 0, s->manda, s->recibe, NULL); if (!listo_t) listo_t = t; tardo = t - sal.t; oyo = t; sin_resp = 0; sal.va = false; sal.veces = 0; memset(sal.e, 0, 32); memset(c, 0, 32); memset(d, 0, 32);
 }
 static bool nuevo(struct sesion *s, u64 c) { if (c + VENTANA < s->tope) return false; if (c >= s->tope) { u64 a = s->tope, z = c + 1; if (z - a >= VENTANA) memset(s->vistos, 0, sizeof s->vistos); else for (u64 i = a; i < z; i++) s->vistos[i / 64 % (VENTANA / 64)] &= ~(1ULL << (i & 63)); s->tope = z; } u64 *w = &s->vistos[c / 64 % (VENTANA / 64)], b = 1ULL << (c & 63); if (*w & b) return false; *w |= b; return true; }
 bool wg_entra(const u8 *p, size_t n) {
@@ -101,7 +103,7 @@ bool wg_entra(const u8 *p, size_t n) {
     struct sesion *s = NULL; for (int i = 0; i < 2; i++) if (ses[i].hay && ses[i].mio == r32(b + 4) && t - ses[i].nace < MUERE) s = &ses[i];
     if (!s) { pthread_mutex_unlock(&mx); return true; }
     u8 key[32]; memcpy(key, s->recibe, 32); u32 cual = s->mio; pthread_mutex_unlock(&mx); u64 c = r32(b + 8) | (u64)r32(b + 12) << 32; u8 o[2048]; if (n - 32 > sizeof o || !abre_sello(o, key, c, NULL, 0, b + 16, n - 16)) return true;
-    pthread_mutex_lock(&mx); s = ses[0].mio == cual ? &ses[0] : ses[1].mio == cual ? &ses[1] : NULL; bool bien = s && s->hay && nuevo(s, c); if (bien) sin_resp = 0; uint32_t yo = casa; uint32_t suya = k.ip; size_t l = n - 32; bool dato = bien && l >= 20 && o[0] >> 4 == 4 && b16(o + 2) >= 20 && b16(o + 2) <= l && !memcmp(o + 16, &suya, 4) && yo; if (dato) bajo += (int64_t)b16(o + 2); pthread_mutex_unlock(&mx);
+    pthread_mutex_lock(&mx); s = ses[0].mio == cual ? &ses[0] : ses[1].mio == cual ? &ses[1] : NULL; bool bien = s && s->hay && nuevo(s, c); if (bien) { sin_resp = 0; oyo = ahora(); } uint32_t yo = casa; uint32_t suya = k.ip; size_t l = n - 32; bool dato = bien && l >= 20 && o[0] >> 4 == 4 && b16(o + 2) >= 20 && b16(o + 2) <= l && !memcmp(o + 16, &suya, 4) && yo; if (dato) bajo += (int64_t)b16(o + 2); pthread_mutex_unlock(&mx);
     if (dato) { l = b16(o + 2); cambia_ip(o, l, 16, yo); op.entra(o, l); }
     return true;
 }
@@ -124,4 +126,4 @@ void wg_poner(const struct wg_conf *q, bool s) {
     k = *q; wg_publica(k.priv, publica); blake2s(c0, 32, NULL, 0, (const u8 *)NOM, sizeof NOM - 1); blake2s2(h0, c0, 32, (const u8 *)ID, sizeof ID - 1); blake2s2(h0, h0, 32, k.pub, 32); blake2s2(mac1k, (const u8 *)"mac1----", 8, k.pub, 32); blake2s2(cookiek, (const u8 *)"cookie--", 8, k.pub, 32);
     uint16_t z; azar(&z, 2); puerto = (uint16_t)(20000 + z % 40000); azar(&ident, 2); int64_t t = ahora(); sin_resp = 0; mando = pide_t = t; on = true; saluda(t); pthread_mutex_unlock(&mx);
 }
-void wg_estado(int64_t v[5]) { pthread_mutex_lock(&mx); int64_t t = ahora(); bool viva = on && ses[0].hay && t - ses[0].nace < MUERE; v[0] = !on ? WG_NADA : viva ? WG_LISTO : WG_SALUDA; v[1] = viva ? (t - ses[0].nace) / 1000 : -1; v[2] = bajo; v[3] = subio; v[4] = tardo; pthread_mutex_unlock(&mx); }
+void wg_estado(int64_t v[5]) { pthread_mutex_lock(&mx); int64_t t = ahora(); bool viva = on && ses[0].hay && t - ses[0].nace < MUERE && !perdido(t); v[0] = !on ? WG_NADA : viva ? WG_LISTO : WG_SALUDA; v[1] = viva ? (t - ses[0].nace) / 1000 : -1; v[2] = bajo; v[3] = subio; v[4] = tardo; pthread_mutex_unlock(&mx); }

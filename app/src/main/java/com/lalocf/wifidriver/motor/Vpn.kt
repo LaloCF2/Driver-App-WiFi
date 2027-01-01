@@ -79,10 +79,10 @@ object Vpn {
     fun segundo() {
         if (conf == null) return
         val listo = estado().fase == 2; if (listo) { if (malos > 0 && avisada) DriverService.actual?.avisar("Regresó tu VPN", "Ya vas otra vez por ${actual?.nombre}."); malos = 0; avisada = false; probados = 0; if (salida == null && ++vuelta % 6 == 1) mirar() } else malos++
-        if (malos == 14) {
+        if (malos == 8) {
             // Con otro guardado se intenta antes de avisar
             val otros = lista.filter { it.id != escogido }; if (otros.isNotEmpty() && probados < minOf(3, otros.size)) { probados++; val era = actual?.nombre; val k = probados; escogido = otros[(k - 1) % otros.size].id; Motor.anotar("vpn: $era no contesta, se prueba ${actual?.nombre}"); aplicar(); return }
-            if (!avisada) { avisada = true; falla = if (estricta) "No contesta. Nada sale hasta que regrese." else "No contesta. Mientras, sigues sin ella."; DriverService.actual?.avisar("Tu VPN no contesta", if (estricta) "Pediste que nada salga sin ella, así que no hay internet hasta que regrese." else "Sigues con internet, pero sin pasar por ella.") }
+            if (!avisada) { avisada = true; falla = if (estricta) "Nada sale hasta que regrese." else "Mientras, sigues sin ella."; DriverService.actual?.avisar("Tu VPN no contesta", if (estricta) "Pediste que nada salga sin ella, así que no hay internet hasta que regrese." else "Sigues con internet, pero sin pasar por ella.") }
         }
         val c = cada; if (listo && c > 0 && lista.size > 1 && System.currentTimeMillis() - desde > c * 60_000L && Juego.jugando == null && com.lalocf.wifidriver.red.Descargas.activas.isEmpty() && Motor.estado.bajadaPs < 60_000) siguiente()
     }

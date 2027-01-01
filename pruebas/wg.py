@@ -55,4 +55,7 @@ if __name__ == "__main__":
     t = time.time(); big = udp("192.168.50.23", "1.1.1.1", 4000, 9, os.urandom(1392)); n = 0
     while time.time() - t < 1: L.wg_sale(big, len(big)); n += 1
     print(f"BIEN  cifra a {n * 1420 * 8 / 1e6:.0f} Mbps en esta máquina"); afuera.clear(); e = (ctypes.c_int64 * 5)(); L.wg_estado(e); assert e[0] == 2 and e[2] > 0 and e[3] > 0
-    L.wg_poner(None, ctypes.c_bool(False)); assert not L.wg_sale(a, len(a)); L.wg_poner(ctypes.byref(c), ctypes.c_bool(True)); afuera.clear(); assert L.wg_sale(a, len(a)), "en modo estricto nada sale sin cifrar"; time.sleep(5.6); assert any(fuera(x)[0][0] == 1 for x in afuera), "insiste"; print("BIEN  si nadie contesta, insiste, y en modo estricto nada sale sin cifrar"); os._exit(0)
+    L.wg_poner(None, ctypes.c_bool(False)); assert not L.wg_sale(a, len(a)); L.wg_poner(ctypes.byref(c), ctypes.c_bool(True)); afuera.clear(); assert L.wg_sale(a, len(a)), "en modo estricto nada sale sin cifrar"; time.sleep(5.6); assert any(fuera(x)[0][0] == 1 for x in afuera), "insiste"; print("BIEN  si nadie contesta, insiste, y en modo estricto nada sale sin cifrar")
+    L.wg_poner(ctypes.byref(c), ctypes.c_bool(False)); m, pto = fuera(afuera[-1]); dentro(S.saluda(m)); L.wg_estado(e); assert e[0] == 2; t = time.time(); assert L.wg_sale(a, len(a))
+    while e[0] == 2 and time.time() - t < 60: time.sleep(.5); L.wg_estado(e)
+    print(f"  el servidor se calló y se notó a los {time.time() - t:.0f} s"); assert time.time() - t < 45 and not L.wg_sale(a, len(a)); m, pto = fuera(afuera[-1]); dentro(S.saluda(m)); L.wg_estado(e); assert e[0] == 2 and L.wg_sale(a, len(a)); print("BIEN  si el servidor se cae se nota pronto, y al volver se usa otra vez"); os._exit(0)

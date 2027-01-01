@@ -46,7 +46,7 @@ import org.json.JSONArray
 import org.json.JSONTokener
 
 /** Se acuerda de los archivos que arma la página, y de su nombre, por si se descargan. */
-private const val JUNTA = "(function(){if(window.__wd)return;window.__wd={};var o=URL.createObjectURL;URL.createObjectURL=function(b){var u=o.call(URL,b);if(b instanceof Blob&&b.size<12e6)window.__wd[u]=b;return u};var p=HTMLAnchorElement.prototype,k=HTMLElement.prototype.click,d=EventTarget.prototype.dispatchEvent;p.click=function(){if(this.download)window.__wdn=this.download;return k.call(this)};p.dispatchEvent=function(e){if(this.download)window.__wdn=this.download;return d.call(this,e)};document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a)window.__wdn=a.download},true)})()"
+private const val JUNTA = "(function(){if(window.__wd)return;window.__wd={};var g=console.log.bind(console),o=URL.createObjectURL;URL.createObjectURL=function(b){var u=o.call(URL,b);if(b instanceof Blob&&b.size<12e6)window.__wd[u]=b;return u};var p=HTMLAnchorElement.prototype,k=HTMLElement.prototype.click,d=EventTarget.prototype.dispatchEvent;function r(a){if(!a.hasAttribute('download'))return;window.__wdn=a.download;if(a.href.indexOf('blob:')==0)g('wifidriver-baja '+a.href)}p.click=function(){r(this);return k.call(this)};p.dispatchEvent=function(e){if(e.type=='click')r(this);return d.call(this,e)};document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a)r(a)},true)})()"
 
 /** Manchas de luz con los colores del tema que se mueven muy despacio detrás del inicio. */
 @SuppressLint("ViewConstructor")
@@ -150,6 +150,8 @@ class NavegadorPagina(c: Context, private val casa: Anfitrion, inicial: String? 
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { Motor.anotar("navegador: se cerró el visor"); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); if (p.web === v) p.web = null; p.cargando = false; if (p === t) noAbrio(aqui, "Android cerró la página por falta de memoria."); return true }
         }
         webChromeClient = object : WebChromeClient() {
+            // Android no siempre avisa de estos archivos como descarga: lo dice la propia página
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean { val x = m.message() ?: ""; if (x.startsWith("wifidriver-baja blob:") && p === t) junta(x.substringAfter(' '), ""); return true }
             override fun onProgressChanged(v: WebView, n: Int) { if (p === t) carga.poner(n / 100f) }
             override fun onReceivedTitle(v: WebView, s: String?) { p.titulo = s ?: "" }
             override fun onReceivedIcon(v: WebView, b: Bitmap?) { if (b != null) Navega.ponerIcono(context, Navega.casa(v.url ?: return), b) }
@@ -284,8 +286,9 @@ class NavegadorPagina(c: Context, private val casa: Anfitrion, inicial: String? 
 
     // ---- bajar ----
     /** Lo que la página arma ahí mismo no tiene enlace: se le pide el contenido a ella. Así baja Proton su configuración. */
+    private var juntado = ""; private var juntadoEn = 0L
     private fun junta(u: String, tipo: String, vez: Int = 0) {
-        val w = web ?: return; val k = org.json.JSONObject.quote(u); if (vez == 0) Motor.anotar("navegador: la página armó un archivo, $tipo")
+        val w = web ?: return; if (vez == 0) { if (u == juntado && android.os.SystemClock.uptimeMillis() - juntadoEn < 4000) return; juntado = u; juntadoEn = android.os.SystemClock.uptimeMillis() }; val k = org.json.JSONObject.quote(u); if (vez == 0) Motor.anotar("navegador: la página armó un archivo, $tipo")
         if (vez == 0) w.evaluateJavascript("(function(){window.__wdr=null;var l=function(b){if(b.size>12e6){window.__wdr='!';return}var f=new FileReader();f.onload=function(){window.__wdr=f.result};f.onerror=function(){window.__wdr='!'};f.readAsDataURL(b)};try{var b=window.__wd&&window.__wd[$k];if(b)l(b);else fetch($k).then(function(r){return r.blob()}).then(l).catch(function(){window.__wdr='!'})}catch(e){window.__wdr='!'}})()", null)
         w.postDelayed({ if (w.parent == null) return@postDelayed; w.evaluateJavascript("[window.__wdr||'',window.__wdn||'']") { s ->
             val a = runCatching { org.json.JSONArray(s) }.getOrNull(); val d = a?.optString(0).orEmpty(); if (d.isEmpty() && vez < 20) { junta(u, tipo, vez + 1); return@evaluateJavascript }
