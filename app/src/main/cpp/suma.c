@@ -29,7 +29,7 @@ struct udp { bool ajeno; int fd; uint32_t yo, el; uint16_t aqui, alla; int64_t v
 static struct udp u[UDPS]; static volatile bool acelera, todo, respaldo;
 static void (*entrega)(const uint8_t *, size_t); static volatile uint32_t dns_de, dns_a;      /* aparatos del repetidor */
 static struct con k[CONEXIONES]; static int16_t cab[4096]; static volatile uint8_t hay[65536];        /* cajones por direccion y puerto de la app */ static struct suma_ops op; static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static pthread_t hilo;
-static int ep = -1, despierta = -1; static volatile bool anda; static int peso_a = 1, peso_t; static volatile int va_a, va_t; static int64_t nace_a, nace_t; static bool primera, solo_tel; static int fallas, castigo; static int64_t pausa, llego_t, cuenta[6];       /* llego_t: ultima vez que el telefono trajo algo */
+static int ep = -1, despierta = -1; static volatile bool anda; static int peso_a = 1, peso_t; static volatile int va_a, va_t; static volatile bool llena_a, llena_t; static int64_t nace_a, nace_t; static bool primera, solo_tel; static int fallas, castigo; static int64_t pausa, llego_t, cuenta[6];       /* llego_t: ultima vez que el telefono trajo algo */
 /* Las conexiones de las apps escogidas que se quedaron en el adaptador. Solo las toca el hilo que lee la VPN */
 enum { ADS = 200, VIVA = 1500 };
 static struct { uint32_t el; uint16_t aqui; int64_t visto; } ad[ADS]; static uint8_t adh[65536];
@@ -65,6 +65,7 @@ static bool toca_tel(int64_t t) {
     /* Si un lado va lleno y el otro casi libre, manda el que tiene lugar: muchas conexiones que apenas platican no lo llenan.
      * Una que acaba de nacer ahi todavia no se nota en la velocidad, asi que tras cada una se regresa un momento a contar */
     int ua = (int)((int64_t)va_a * 100 / peso_a), ut = (int)((int64_t)va_t * 100 / peso_t);
+    if (llena_a != llena_t && (llena_a ? t - nace_t : t - nace_a) > 400) { if (llena_a && b <= a + 6) return true; if (llena_t && a <= b + 6) return false; }
     if (ua > 50 && ut < ua - 35 && b <= a + 4 && t - nace_t > 700) return true;
     if (ut > 50 && ua < ut - 35 && a <= b + 4 && t - nace_a > 700) return false;
     return b * peso_a <= a * peso_t;
@@ -244,6 +245,7 @@ void suma_respaldo(bool si) { respaldo = si; }
 /* Al aparecer el segundo internet le toca la primera conexion: con pocas, si no, nunca le llegaria una */
 void suma_solo(bool si) { if (si != solo_tel) { pausa = 0; fallas = castigo = 0; } solo_tel = si; }
 void suma_carga(int a, int t) { va_a = a < 0 ? 0 : a; va_t = t < 0 ? 0 : t; }
+void suma_apretado(bool a, bool t) { llena_a = a; llena_t = t; }
 bool suma_tiene(int puerto) { return puerto > 0 && puerto < 65536 && hay[puerto]; }
 int suma_suelta(void) { int n = 0; pthread_mutex_lock(&mx); for (int i = 0; i < CONEXIONES; i++) if (k[i].est >= SALUDA && k[i].est <= ABIERTA && !k[i].via && !k[i].ajeno) { corta(&k[i]); n++; } pthread_mutex_unlock(&mx); return n; }
 void suma_pesos(int a, int t) { pthread_mutex_lock(&mx); if (!peso_t && t > 0) primera = true; peso_a = a < 1 ? 1 : a; peso_t = t < 0 ? 0 : t; pthread_mutex_unlock(&mx); }

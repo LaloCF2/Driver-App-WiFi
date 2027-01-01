@@ -20,6 +20,8 @@ void suma_pesos(int adaptador, int telefono);
 void suma_solo(bool si);
 /* A cuanto va cada lado en este momento, en las mismas unidades que los pesos */
 void suma_carga(int adaptador, int telefono);
+/* Un lado contesta mucho mas lento que de costumbre: su fila esta llena, y lo nuevo se va por el otro mientras pueda */
+void suma_apretado(bool adaptador, bool telefono);
 /* La conexion de ese puerto se atiende aqui */
 bool suma_tiene(int puerto);
 /* Cierra lo que va por el telefono, para que la app lo abra de nuevo por donde toque ahora. Devuelve cuantas */

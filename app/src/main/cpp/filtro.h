@@ -28,6 +28,7 @@ void filtro_excepciones(const char *permitidos, const char *bloqueados);
 void filtro_reglas(const int *uid, const int *modo, int n);
 /* Paquete de una app. false: no se manda. Si *rn queda mayor que 0, resp es la respuesta para la app */
 enum { FILTRO_RESP = 640 };
+/* Si devuelve true y ademas *rn es mayor que 0, hacen falta las dos cosas: entregar la respuesta y mandar el paquete */
 bool filtro_sale(const uint8_t *p, size_t n, uint8_t resp[FILTRO_RESP], size_t *rn);
 /* Paquete que llega de la red. false: se tira */
 bool filtro_entra(const uint8_t *p, size_t n);
@@ -54,10 +55,19 @@ void filtro_prestado(int puerto, int uid);
 void filtro_anota(const uint8_t *p, size_t n);
 /* Tope de todo lo pesado, para que nunca se forme fila en el router. 0: sin tope */
 void filtro_fila(int baja_kbps, int sube_kbps);
-/* Con quien habla una app: lineas nombre|subida|bajada|hace cuantos segundos|1 si esta en alguna lista, de mas a menos */
+/* Con quien habla una app: lineas nombre|subida|bajada|hace cuantos segundos|1 si esta en alguna lista|bytes sin cifrar|ip, de mas a menos */
 void filtro_destinos(int uid, char *out, size_t cap);
 void filtro_mundo(char *o, size_t cap);
 void filtro_cuentas(int64_t v[4]);              /* preguntas, bloqueadas, nombres en la lista, conexiones cortadas */
 void filtro_bloqueados(char *out, size_t cap);  /* lineas nombre|veces|hace cuantos segundos|lista, lo mas nuevo primero */
+/* Cada app puede salir por su propia VPN (wg.h). tunel: 0 la de todos, 1 a 3 otra, -1 ninguna */
+struct filtro_ruta { int uid, tunel; bool mal; };
+void filtro_desvia(const int *uid, const int *tunel, int n);
+void filtro_malos(const int *uid, int n);               /* apps con mal internet a proposito (mal.h) */
+bool filtro_ruta(const uint8_t *p, size_t n, bool entra, struct filtro_ruta *r);        /* false: no se sabe de quien es */
+/* Recuerda las direcciones de los nombres. Las que se usan seguido se contestan aunque ya vencieran, y se preguntan otra vez al mismo tiempo */
+void filtro_recuerda(bool si);
+void filtro_olvida(void);                               /* cambio la red o el DNS */
+void filtro_memoria(int64_t v[3]);                      /* preguntas, contestadas de memoria, de esas las que ya habian vencido */
 /* Arma en o la respuesta a la pregunta q. Los dn bytes del DNS ya estan en o + 48. Devuelve el tamano del paquete */
 size_t dns_vuelta(const uint8_t *q, size_t qn, uint8_t *o, size_t dn);

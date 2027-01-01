@@ -41,7 +41,7 @@ object Filtro {
     val nombresListas = listOf("Anuncio o rastreador", "Peligroso", "Apuestas", "Adulto", "Rastreo", "Bloqueado por ti")
     private fun archivo(t: Tema) = File(app.filesDir, "lista-${t.id}.txt")
     fun conTema(t: Tema) = p.getBoolean("tema_${t.id}", false) && archivo(t).exists()
-    fun hayListas() = anuncios || temas.any(::conTema)
+    fun hayListas() = anunciosYa || deLugar.second == 1 || temas.any(::conTema)
     /** [fin] recibe null si salió bien o el motivo. Llega en otro hilo. */
     fun ponerTema(t: Tema, si: Boolean, fin: (String?) -> Unit) {
         if (!si) { p.edit().putBoolean("tema_${t.id}", false).apply(); Motor.lista(t.id, ByteArray(0)); archivo(t).delete(); aplicar(); fin(null); return }
@@ -56,6 +56,15 @@ object Filtro {
     var sinAdaptador get() = p.getBoolean("sinAdaptador", false); set(v) { p.edit().putBoolean("sinAdaptador", v).apply(); FiltroService.ajustar(app) }
 
     var anuncios get() = p.getBoolean("anuncios", true); set(v) { p.edit().putBoolean("anuncios", v).apply(); aplicar() }
+    /** Lo que pide el lugar mientras se está ahí: 0 como lo tenga la persona, 1 sí, 2 no. */
+    private var deLugar = 0 to 0
+    val anunciosYa get() = when (deLugar.first) { 1 -> true; 2 -> false; else -> anuncios }
+    fun porLugar(a: Int, r: Int) {
+        if (!::p.isInitialized || deLugar == a to r) return
+        val era = deLugar.second; deLugar = a to r; aplicar(); val t = temas.first { it.id == 4 }
+        if (r == 1 && !archivo(t).exists()) ponerTema(t, true) { p.edit().putBoolean("tema_4", false).apply(); if (it == null && deLugar.second == 1) runCatching { Motor.lista(4, archivo(t).readBytes()) } }
+        else if (r != era) thread(name = "lista") { runCatching { Motor.lista(4, if (r == 1 || r == 0 && conTema(t)) archivo(t).readBytes() else ByteArray(0)) } }
+    }
     var sinQuic get() = p.getBoolean("sinQuic", false); set(v) { p.edit().putBoolean("sinQuic", v).apply(); aplicar() }
     /** No manda por el aire los avisos viejos de Windows ni las búsquedas a toda la red. */
     var sinBasura get() = p.getBoolean("sinBasura", true); set(v) { p.edit().putBoolean("sinBasura", v).apply(); aplicar() }
@@ -104,7 +113,7 @@ object Filtro {
     var libres: Set<String> get() = Mem.lista("filtroLibres"); set(v) { Mem.pon("filtroLibres", v); aplicar() }
     fun aplicar() {
         Motor.libres(libres.mapNotNull { k -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid }.getOrNull() }.toIntArray())
-        Motor.filtro(anuncios && dnsPrivado == null, true, sinQuic, sinBasura, tope, Process.myUid())
+        Motor.filtro(anunciosYa && dnsPrivado == null, true, sinQuic, sinBasura, tope, Process.myUid())
         Motor.excepciones(permitidos.joinToString("\n"), bloqueados.joinToString("\n"))
         val r = controladas().mapNotNull { (k, m) -> runCatching { app.packageManager.getApplicationInfo(k, 0).uid to m }.getOrNull() }
         Motor.reglas(r.map { it.first }.toIntArray(), r.map { it.second }.toIntArray())

@@ -29,11 +29,14 @@ if __name__ == "__main__":
     class Ip(ctypes.Structure): _fields_ = [(x, ctypes.c_uint32) for x in ("ip", "gw", "dns1", "dns2")] + [("prefix", ctypes.c_int), ("mtu", ctypes.c_int)]
     class Conf(ctypes.Structure): _fields_ = [("priv", ctypes.c_uint8 * 32), ("pub", ctypes.c_uint8 * 32), ("psk", ctypes.c_uint8 * 32), ("ip", ctypes.c_uint32), ("dns", ctypes.c_uint32), ("server", ctypes.c_uint32), ("port", ctypes.c_uint16), ("keepalive", ctypes.c_int)]
     IP = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.POINTER(Ip)); red = lambda t: struct.unpack("=I", bytes(map(int, t.split("."))))[0]
-    class Ops(ctypes.Structure): _fields_ = [("sale", PK), ("entra", PK), ("mi_ip", IP)]
+    PREP = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int)
+    class Ops(ctypes.Structure): _fields_ = [("sale", PK), ("entra", PK), ("mi_ip", IP), ("casa", IP), ("prepara", PREP)]
     afuera, apps = [], []
-    def mia(p): p[0].ip = red("192.168.50.23"); p[0].gw = red("192.168.50.1"); p[0].prefix = 24; p[0].mtu = 1500; return True
-    ops = Ops(PK(lambda p, n: afuera.append(ctypes.string_at(p, n))), PK(lambda p, n: apps.append(ctypes.string_at(p, n))), IP(mia)); assert L.wg_iniciar(ctypes.byref(ops)) == 0
-    for f in (L.wg_sale, L.wg_entra): f.restype = ctypes.c_bool; f.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    linea = [True]
+    def mia(p): p[0].ip = red("192.168.50.23"); p[0].gw = red("192.168.50.1"); p[0].prefix = 24; p[0].mtu = 1500; return linea[0]
+    def casa(p): mia(p); return True
+    ops = Ops(PK(lambda p, n: afuera.append(ctypes.string_at(p, n))), PK(lambda p, n: apps.append(ctypes.string_at(p, n))), IP(mia), IP(casa), PREP(lambda f: 0)); assert L.wg_iniciar(ctypes.byref(ops)) == 0
+    sale_n = L.wg_sale; sale_n.restype = ctypes.c_bool; sale_n.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t]; L.wg_entra.restype = ctypes.c_bool; L.wg_entra.argtypes = [ctypes.c_char_p, ctypes.c_size_t]; sale = lambda a, n: sale_n(0, a, n); poner = lambda q, solo, i=0: L.wg_poner(i, q, ctypes.c_bool(solo)); estado = lambda e, i=0: L.wg_estado(i, e)
     # las piezas, contra la biblioteca de Python
     for n in (0, 1, 15, 16, 17, 63, 64, 65, 500, 1420):
         k, d, a = os.urandom(32), os.urandom(n), os.urandom(n % 40); o = ctypes.create_string_buffer(n + 16); L.sella(o, k, ctypes.c_uint64(7 << 33 | n), a, ctypes.c_size_t(len(a)), d, ctypes.c_size_t(n)); assert o.raw == Cha(k).encrypt(nonce(7 << 33 | n), d, a), ("sello", n)
@@ -44,18 +47,29 @@ if __name__ == "__main__":
     def udp(src, dst, a, b, d): ps = bytes(map(int, src.split("."))) + bytes(map(int, dst.split("."))) + struct.pack(">BBH", 0, 17, 8 + len(d)); u = struct.pack(">HHHH", a, b, 8 + len(d), 0) + d; return ip(src, dst, 17, u[:6] + struct.pack(">H", suma(ps + u) or 0xffff) + d)
     def sano(p): h = p[:20]; assert suma(h) == 0, "suma de IP"; u = p[20:struct.unpack(">H", p[2:4])[0]]; assert suma(p[12:20] + struct.pack(">BBH", 0, p[9], len(u)) + u) == 0, "suma de arriba"; return u
     yo = Priv.generate(); psk = os.urandom(32); S = Servidor(crudo(yo.public_key()), psk); c = Conf(ip=red("10.2.0.2"), dns=red("10.2.0.1"), server=red("203.0.113.9"), port=51820, keepalive=1)
-    ctypes.memmove(c.priv, yo.private_bytes_raw(), 32); ctypes.memmove(c.pub, S.pub, 32); ctypes.memmove(c.psk, psk, 32); L.wg_poner(ctypes.byref(c), ctypes.c_bool(False))
+    ctypes.memmove(c.priv, yo.private_bytes_raw(), 32); ctypes.memmove(c.pub, S.pub, 32); ctypes.memmove(c.psk, psk, 32); poner(ctypes.byref(c), False)
     def fuera(p): assert p[9] == 17 and p[12:16] == bytes([192, 168, 50, 23]) and p[16:20] == bytes([203, 0, 113, 9]); u = sano(p); assert struct.unpack(">H", u[2:4])[0] == 51820; return u[8:], struct.unpack(">H", u[:2])[0]
-    m, pto = fuera(afuera.pop(0)); a = udp("192.168.50.23", "1.1.1.1", 4000, 53, b"primero"); assert L.wg_sale(a, len(a)), "lo que llega antes del saludo se guarda"; lan = udp("192.168.50.23", "192.168.50.1", 4000, 80, b"x"); assert not L.wg_sale(lan, len(lan)), "lo de la casa no va por la VPN"
+    m, pto = fuera(afuera.pop(0)); a = udp("192.168.50.23", "1.1.1.1", 4000, 53, b"primero"); assert sale(a, len(a)), "lo que llega antes del saludo se guarda"; lan = udp("192.168.50.23", "192.168.50.1", 4000, 80, b"x"); assert not sale(lan, len(lan)), "lo de la casa no va por la VPN"
     def dentro(b): p = udp("203.0.113.9", "192.168.50.23", 51820, pto, b); assert L.wg_entra(p, len(p))
     dentro(S.saluda(m)); assert len(afuera) == 1; _, n, p = S.abre(fuera(afuera.pop())[0]); p = p[:struct.unpack(">H", p[2:4])[0]]; assert n == 0 and p[12:16] == bytes([10, 2, 0, 2]) and sano(p)[8:] == b"primero"; print("BIEN  saluda, y lo que esperaba sale cifrado con la dirección de la VPN")
     r = udp("1.1.1.1", "10.2.0.2", 53, 4000, b"respuesta"); z = S.cierra(r); dentro(z); assert len(apps) == 1 and apps[0][16:20] == bytes([192, 168, 50, 23]) and sano(apps[0])[8:] == b"respuesta"; dentro(z); assert len(apps) == 1, "repetido"; dentro(z[:-1] + bytes([z[-1] ^ 1])); assert len(apps) == 1, "cambiado"; print("BIEN  las respuestas regresan a la app, y lo repetido o cambiado se tira")
-    d = udp("192.168.50.23", "10.2.0.1", 4001, 53, b"dns"); assert L.wg_sale(d, len(d)); assert sano(S.abre(fuera(afuera.pop())[0])[2][:31])[8:] == b"dns"
+    d = udp("192.168.50.23", "10.2.0.1", 4001, 53, b"dns"); assert sale(d, len(d)); assert sano(S.abre(fuera(afuera.pop())[0])[2][:31])[8:] == b"dns"
     v = [S.cierra(udp("1.1.1.1", "10.2.0.2", 53, 4000, bytes([i]))) for i in range(40)]; [dentro(x) for x in v[::-1]]; assert len(apps) == 41, "en desorden"; time.sleep(1.6); q = [fuera(x)[0] for x in afuera]; assert q and all(len(x) == 32 for x in q), "pulso"; afuera.clear(); print("BIEN  aguanta el desorden y se mantiene despierta")
     t = time.time(); big = udp("192.168.50.23", "1.1.1.1", 4000, 9, os.urandom(1392)); n = 0
-    while time.time() - t < 1: L.wg_sale(big, len(big)); n += 1
-    print(f"BIEN  cifra a {n * 1420 * 8 / 1e6:.0f} Mbps en esta máquina"); afuera.clear(); e = (ctypes.c_int64 * 5)(); L.wg_estado(e); assert e[0] == 2 and e[2] > 0 and e[3] > 0
-    L.wg_poner(None, ctypes.c_bool(False)); assert not L.wg_sale(a, len(a)); L.wg_poner(ctypes.byref(c), ctypes.c_bool(True)); afuera.clear(); assert L.wg_sale(a, len(a)), "en modo estricto nada sale sin cifrar"; time.sleep(5.6); assert any(fuera(x)[0][0] == 1 for x in afuera), "insiste"; print("BIEN  si nadie contesta, insiste, y en modo estricto nada sale sin cifrar")
-    L.wg_poner(ctypes.byref(c), ctypes.c_bool(False)); m, pto = fuera(afuera[-1]); dentro(S.saluda(m)); L.wg_estado(e); assert e[0] == 2; t = time.time(); assert L.wg_sale(a, len(a))
-    while e[0] == 2 and time.time() - t < 60: time.sleep(.5); L.wg_estado(e)
-    print(f"  el servidor se calló y se notó a los {time.time() - t:.0f} s"); assert time.time() - t < 45 and not L.wg_sale(a, len(a)); m, pto = fuera(afuera[-1]); dentro(S.saluda(m)); L.wg_estado(e); assert e[0] == 2 and L.wg_sale(a, len(a)); print("BIEN  si el servidor se cae se nota pronto, y al volver se usa otra vez"); os._exit(0)
+    while time.time() - t < 1: sale(big, len(big)); n += 1
+    print(f"BIEN  cifra a {n * 1420 * 8 / 1e6:.0f} Mbps en esta máquina"); afuera.clear(); e = (ctypes.c_int64 * 6)(); estado(e); assert e[0] == 2 and e[2] > 0 and e[3] > 0
+    poner(None, False); assert not sale(a, len(a)); poner(ctypes.byref(c), True); afuera.clear(); assert sale(a, len(a)), "en modo estricto nada sale sin cifrar"; time.sleep(5.6); assert any(fuera(x)[0][0] == 1 for x in afuera), "insiste"; print("BIEN  si nadie contesta, insiste, y en modo estricto nada sale sin cifrar")
+    poner(ctypes.byref(c), False); m, pto = fuera(afuera[-1]); dentro(S.saluda(m)); estado(e); assert e[0] == 2; t = time.time(); assert sale(a, len(a))
+    while e[0] == 2 and time.time() - t < 60: time.sleep(.5); estado(e)
+    print(f"  el servidor se calló y se notó a los {time.time() - t:.0f} s"); assert time.time() - t < 45 and not sale(a, len(a)); m, pto = fuera(afuera[-1]); dentro(S.saluda(m)); estado(e); assert e[0] == 2 and sale(a, len(a)); print("BIEN  si el servidor se cae se nota pronto, y al volver se usa otra vez")
+    # dos túneles a la vez: el de una app, con su propio DNS
+    yo2 = Priv.generate(); S2 = Servidor(crudo(yo2.public_key())); c2 = Conf(ip=red("10.2.0.2"), dns=red("10.2.0.1"), server=red("203.0.113.9"), port=51820, keepalive=0); ctypes.memmove(c2.priv, yo2.private_bytes_raw(), 32); ctypes.memmove(c2.pub, S2.pub, 32); afuera.clear(); poner(ctypes.byref(c2), True, 2); m, pto2 = fuera(afuera.pop()); p = udp("203.0.113.9", "192.168.50.23", 51820, pto2, S2.saluda(m)); assert L.wg_entra(p, len(p)); afuera.clear(); apps.clear()
+    d = udp("192.168.50.23", "192.168.50.1", 4555, 53, b"dns"); assert sale_n(2, d, len(d)), "la pregunta de esa app va por su tunel"; m = fuera(afuera.pop())[0]; p = S2.abre(m)[2][:31]; assert p[16:20] == bytes([10, 2, 0, 1]) and sano(p)[8:] == b"dns"
+    z = S2.cierra(udp("10.2.0.1", "10.2.0.2", 53, 4555, b"ya")); p = udp("203.0.113.9", "192.168.50.23", 51820, pto2, z); assert L.wg_entra(p, len(p)); assert apps[-1][12:16] == bytes([192, 168, 50, 1]) and sano(apps[-1])[8:] == b"ya", "y regresa del DNS al que le pregunto"; assert sale(a, len(a)); S.abre(fuera(afuera.pop())[0]); print("BIEN  dos túneles a la vez, cada uno con su DNS"); L.wg_poner(2, None, ctypes.c_bool(False))
+    # el puerto abierto: entra por el público y la app contesta sin saberlo
+    L.wg_puerta(40123, 19132); apps.clear(); dentro(S.cierra(udp("198.51.100.7", "10.2.0.2", 5000, 40123, b"hola"))); u = sano(apps[-1]); assert struct.unpack(">HH", u[:4]) == (5000, 19132) and u[8:] == b"hola" and L.wg_visitantes() == 1; x = udp("192.168.50.23", "198.51.100.7", 19132, 5000, b"pasa"); afuera.clear(); assert sale(x, len(x)); u = sano(S.abre(fuera(afuera.pop())[0])[2][:32]); assert struct.unpack(">HH", u[:4]) == (40123, 5000)
+    x = udp("192.168.50.23", "198.51.100.8", 19132, 5000, b"otro"); assert sale(x, len(x)); u = sano(S.abre(fuera(afuera.pop())[0])[2][:32]); assert struct.unpack(">HH", u[:4]) == (19132, 5000), "a quien no entro por ahi no se le cambia"; L.wg_puerta(0, 0); print("BIEN  lo que llega al puerto abierto se entrega al servidor de aquí, y su respuesta sale por el mismo")
+    # cambio sin cortes: el adaptador se va y la misma sesión sigue por el teléfono
+    import socket; w = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); w.bind(("127.0.0.1", 0)); w.settimeout(3); c.server = red("127.0.0.1"); c.port = w.getsockname()[1]; afuera.clear(); poner(ctypes.byref(c), False); m = afuera.pop(); u = sano(m); pto = struct.unpack(">H", u[:2])[0]; r_ = udp("127.0.0.1", "192.168.50.23", c.port, pto, S.saluda(u[8:])); assert L.wg_entra(r_, len(r_)); n0 = S.saludos; afuera.clear()
+    assert L.wg_camino(1) == 0; linea[0] = False; b, de = w.recvfrom(2048); assert S.abre(b)[2] == b"", "avisa a donde contestar"; assert sale(a, len(a)); b, de = w.recvfrom(2048); assert sano(S.abre(b)[2][:struct.unpack(">H", S.abre(b)[2][2:4])[0]])[8:] == b"primero" and not afuera; apps.clear(); w.sendto(S.cierra(r), de); time.sleep(.3); assert apps and sano(apps[-1])[8:] == b"respuesta" and S.saludos == n0, "misma sesion"
+    linea[0] = True; assert L.wg_camino(0) == 0; assert afuera; afuera.clear(); assert sale(a, len(a)) and len(afuera) == 1; S.abre(sano(afuera[0])[8:]); print("BIEN  pasa del adaptador al teléfono y de regreso con la misma sesión"); os._exit(0)

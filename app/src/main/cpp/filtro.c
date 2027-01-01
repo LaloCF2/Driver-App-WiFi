@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "filtro.h"
+#include "casa.h"
+#include "mal.h"
 #include "net.h"
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -146,13 +148,55 @@ static bool dns(const uint8_t *p, size_t n, const struct abierto *o, uint8_t *r,
     if (cual < 0 && !cif) return false;
     *rn = contesta(p, o, o->h + 8 + i + 4, tipo, cif, r); return true;
 }
+/* ---------- nombres que ya se saben ---------- */
+enum { RECUERDA = 512, VIEJO = 86400000 };
+static struct { uint64_t k; uint8_t d[FILTRO_RESP - 48]; uint16_t n; int64_t t; uint32_t vida, veces; } rec[RECUERDA]; static volatile bool recuerda; static int64_t r_listas, r_viejas, r_total; static struct { uint16_t p, id; } calla[256];
+/* Recorre las respuestas de d. Devuelve la vida mas corta, y con resta >= 0 les pone lo que les queda (fija > 0: eso mismo) */
+static uint32_t vidas(uint8_t *d, size_t n, int64_t resta, uint32_t fija) {
+    char x[256]; size_t i = nombre(d, n, 12, x, sizeof x); uint32_t m = 0xffffffff; if (!i) return 0;
+    i += 4; for (unsigned k = r16(d + 6) + r16(d + 8) + r16(d + 10); k && (i = nombre(d, n, i, x, sizeof x)) && i + 10 <= n; k--) {
+        uint32_t v = r32(d + i + 4); if (r16(d + i) != 41) { if (v < m) m = v; if (fija) w32(d + i + 4, fija); else if (resta >= 0) w32(d + i + 4, v > resta ? v - (uint32_t)resta : 1); } i += 10 + r16(d + i + 8);
+    }
+    return m;
+}
+static uint64_t llave(const char *s, int tipo, int tunel) { uint64_t h = clave(s, strlen(s)) ^ (uint64_t)(tipo * 131 + tunel + 1) * 0x9E3779B97F4A7C15ull; return h ? h : 1; }
+/* con lx. Una respuesta buena se guarda */
+static void guarda(const uint8_t *d, size_t n, int tunel, int64_t t) {
+    if (n < 12 || n > sizeof rec[0].d || (d[2] & 0x82) != 0x80 || d[3] & 15 || r16(d + 4) != 1 || !r16(d + 6)) return;
+    char q[256]; size_t i = nombre(d, n, 12, q, sizeof q); if (!i || i + 4 > n) return;
+    uint64_t k = llave(q, (int)r16(d + i), tunel); unsigned c = (unsigned)(k % (RECUERDA / 4)) * 4, v = c; for (unsigned j = c; j < c + 4; j++) { if (rec[j].k == k) { v = j; break; } if (rec[j].t < rec[v].t) v = j; }
+    uint32_t veces = rec[v].k == k ? rec[v].veces : 0; memcpy(rec[v].d, d, n); uint32_t m = vidas(rec[v].d, n, -1, 0); if (!m || m == 0xffffffff) { if (rec[v].k == k) rec[v].k = 0; return; }
+    rec[v].k = k; rec[v].n = (uint16_t)n; rec[v].t = t; rec[v].vida = m > 3600 ? 3600 : m; rec[v].veces = veces;
+}
+/* true: r ya trae la respuesta. *tambien: es vieja, y hay que preguntar otra vez para la proxima */
+static bool de_memoria(const uint8_t *p, size_t n, const struct abierto *o, int tunel, uint8_t *r, size_t *rn, bool *tambien) {
+    const uint8_t *d = p + o->h + 8; size_t dn = n - o->h - 8; if (dn < 17 || d[2] & 0xf8 || r16(d + 4) != 1) return false;
+    char s[256]; size_t i = nombre(d, dn, 12, s, sizeof s), cab = o->v6 ? 40 : 20; if (!i || i + 4 > dn || !s[0]) return false;
+    int64_t t = ahora(); uint64_t k = llave(s, (int)r16(d + i), tunel); unsigned c = (unsigned)(k % (RECUERDA / 4)) * 4; bool bien = false; pthread_mutex_lock(&lx); r_total++;
+    for (unsigned j = c; j < c + 4; j++) if (rec[j].k == k) {
+        int64_t e = (t - rec[j].t) / 1000; bool vieja = e >= rec[j].vida; rec[j].veces++; if (rec[j].n < i + 4 || cab + 8 + rec[j].n > FILTRO_RESP || t - rec[j].t > VIEJO || (vieja && rec[j].veces < 2)) break;
+        uint8_t *u = r + cab, *x = u + 8; size_t m = 8 + rec[j].n; vuelta(r, o, 17, m); w16(u, o->dp); w16(u + 2, o->sp); w16(u + 4, (unsigned)m); w16(u + 6, 0); memcpy(x, rec[j].d, rec[j].n); memcpy(x, d, 2); memcpy(x + 12, d + 12, i - 12); vidas(x, rec[j].n, e, vieja ? 5 : 0);
+        unsigned z = suma_l4(r, o->v6, 17, u, m); w16(u + 6, z ? z : 0xffff); *rn = cab + m; *tambien = vieja || e > rec[j].vida * 4 / 5; if (*tambien) { calla[o->sp & 255].p = (uint16_t)o->sp; calla[o->sp & 255].id = (uint16_t)r16(d); } if (vieja) r_viejas++; r_listas++; bien = true; break;
+    }
+    pthread_mutex_unlock(&lx); return bien;
+}
+/* Los nombres de la casa se contestan aqui, haya listas o no */
+static bool de_casa(const uint8_t *p, size_t n, const struct abierto *o, uint8_t *r, size_t *rn) {
+    const uint8_t *d = p + o->h + 8; size_t dn = n - o->h - 8; if (dn < 17 || d[2] & 0xf8 || r16(d + 4) != 1) return false;
+    char s[256]; size_t i = nombre(d, dn, 12, s, sizeof s); if (!i || i + 4 > dn) return false;
+    uint32_t ip = casa_busca(s); if (!ip) return false;
+    int tipo = (int)r16(d + i); *rn = contesta(p, o, o->h + 8 + i + 4, tipo == 1 ? 1 : 0, false, r); if (*rn && tipo == 1) { size_t cab = o->v6 ? 40 : 20; memcpy(r + *rn - 4, &ip, 4); w16(r + cab + 6, 0); unsigned c = suma_l4(r, o->v6, 17, r + cab, *rn - cab); w16(r + cab + 6, c ? c : 0xffff); } return true;
+}
+void filtro_recuerda(bool si) { pthread_mutex_lock(&lx); recuerda = si; if (!si) memset(rec, 0, sizeof rec); pthread_mutex_unlock(&lx); }
+void filtro_olvida(void) { pthread_mutex_lock(&lx); memset(rec, 0, sizeof rec); pthread_mutex_unlock(&lx); }
+void filtro_memoria(int64_t v[3]) { pthread_mutex_lock(&lx); v[0] = r_total; v[1] = r_listas; v[2] = r_viejas; pthread_mutex_unlock(&lx); }
 static bool filtra(void) { bool f = op.anuncios; for (int i = 1; i < LISTAS; i++) f |= listas[i].n > 0; return f; }
 
 /* ---------- conexiones y apps ---------- */
 struct cubo { double s, b; int64_t t; };        /* fichas de subida y bajada */
-struct app { int uid, modo, kbps; bool juega; int64_t sube, baja, tirados, urg_t; int urg_n, urg_ps; struct cubo q; };
+struct app { int uid, modo, kbps, tunel; bool juega, mal; int64_t sube, baja, tirados, urg_t; int urg_n, urg_ps; struct cubo q; };
 struct flujo { uint8_t ip[16]; uint16_t aqui, alla; uint8_t proto; bool corte, interna; int16_t app, dest; int64_t visto, corte_t, vent; uint32_t en_vent, bps; };
-struct destino { int uid; char s[64]; uint8_t ip[16]; int64_t sube, baja, t; };
+struct destino { int uid; char s[64]; uint8_t ip[16]; int64_t sube, baja, t, claro; };       /* claro: lo que paso sin cifrar */
 enum { CUBETAS = 512, VIAS = 4, APPS = 256, DESTINOS = 1024, PESADO = 60000 };       /* bytes por segundo */
 static struct flujo fl[CUBETAS][VIAS]; static struct app ap[APPS]; static int n_ap; static struct destino de[DESTINOS]; static int n_de;
 static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER; static int64_t cortadas;
@@ -166,11 +210,15 @@ static bool es_doble(int uid) { bool e = false; for (int i = 0; i < n_dobles; i+
 static int libres[64], n_libres;
 static bool es_libre(int uid) { for (int i = 0; i < n_libres; i++) if (libres[i] == uid) return true; return false; }
 static bool juega(int uid) { for (int i = 0; i < n_juegos; i++) if (juegos[i] == uid) return true; return false; }
+/* Por cual VPN sale cada app, y a cuales se les pone mal internet */
+static struct { int uid, tunel; } desvio[64]; static int n_desvio, malos[64], n_malos; static int32_t pregunta_de[65536];        /* puerto de una pregunta de nombres -> uid + 2 */
+static int tunel_de(int uid) { for (int i = 0; i < n_desvio; i++) if (desvio[i].uid == uid) return desvio[i].tunel; return 0; }
+static bool es_malo(int uid) { for (int i = 0; i < n_malos; i++) if (malos[i] == uid) return true; return false; }
 static int app_de(int uid) {        /* con mx. La 0 junta lo que no se sabe de quien es */
     if (!n_ap) { ap[0] = (struct app){.uid = -1}; n_ap = 1; }
     for (int i = 0; i < n_ap; i++) if (ap[i].uid == uid) return i;
     if (n_ap == APPS) return 0;
-    ap[n_ap] = (struct app){.uid = uid, .modo = uid == op.uid_propio ? MODO_NORMAL : modo_de(uid) & 15, .kbps = modo_de(uid) >> 4, .juega = juega(uid)}; return n_ap++;
+    ap[n_ap] = (struct app){.uid = uid, .modo = uid == op.uid_propio ? MODO_NORMAL : modo_de(uid) & 15, .kbps = modo_de(uid) >> 4, .juega = juega(uid), .tunel = tunel_de(uid), .mal = es_malo(uid)}; return n_ap++;
 }
 static int destino_de(int uid, const uint8_t ip[16], int64_t t) {      /* con mx */
     char s[64]; pthread_mutex_lock(&lx); unsigned c = casilla(ip); bool hay = !memcmp(visto[c].ip, ip, 16) && visto[c].s[0]; if (hay) memcpy(s, visto[c].s, 64); pthread_mutex_unlock(&lx);
@@ -188,7 +236,7 @@ static struct flujo *buscar(int proto, const uint8_t ip[16], unsigned aqui, unsi
 static void contar(struct flujo *f, size_t n, int64_t t, bool sale) {
     f->visto = t; f->en_vent += (uint32_t)n; if (t - f->vent >= 1000) { f->bps = (uint32_t)((int64_t)f->en_vent * 1000 / (t - f->vent)); f->en_vent = 0; f->vent = t; }
     struct app *a = &ap[f->app]; if (sale) a->sube += (int64_t)n; else a->baja += (int64_t)n;
-    if (f->dest >= 0) { struct destino *d = &de[f->dest]; d->t = t; if (sale) d->sube += (int64_t)n; else d->baja += (int64_t)n; }
+    if (f->dest >= 0) { struct destino *d = &de[f->dest]; d->t = t; if (n > 80 && f->proto == 6 && (f->alla == 80 || f->alla == 8080 || f->alla == 21 || f->alla == 23 || f->alla == 25 || f->alla == 110 || f->alla == 143 || f->alla == 1883)) d->claro += (int64_t)n; if (sale) d->sube += (int64_t)n; else d->baja += (int64_t)n; }
     if (f->proto == 17 && f->alla != 443 && f->aqui != 443) { a->urg_n++; if (t - a->urg_t >= 1000) { a->urg_ps = t - a->urg_t < 3000 ? (int)(a->urg_n * 1000 / (t - a->urg_t)) : 0; a->urg_n = 0; a->urg_t = t; } }
 }
 /* Deja pasar hasta kbps. Los acuses y saludos (chicos) siempre pasan */
@@ -228,8 +276,10 @@ bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn)
     struct abierto o; *rn = 0; if (!abre(p, n, &o)) return true;
     if (op.sin_basura && o.proto == 17 && (o.dp == 137 || o.dp == 138 || o.dp == 5355) && (o.v6 || p[16] >= 224 || p[19] == 255)) return false;
     if (o.proto == 17 && o.dp == 53) {
-        if (n_libres && filtra() && dueno) { int u = dueno(17, o.v6 ? 16 : 4, o.src, (int)o.sp, o.dst, 53); pthread_mutex_lock(&mx); bool l = u >= 0 && es_libre(u); pthread_mutex_unlock(&mx); if (l) return true; }
-        return !(filtra() && dns(p, n, &o, r, rn));
+        bool l = false, tambien = false; int tun = 0; if (((n_libres && filtra()) || n_desvio || n_malos || cap_de() != CAP_NADIE) && dueno) { int u = dueno(17, o.v6 ? 16 : 4, o.src, (int)o.sp, o.dst, 53); pthread_mutex_lock(&mx); l = u >= 0 && es_libre(u); tun = tunel_de(u); pregunta_de[o.sp] = u + 2; pthread_mutex_unlock(&mx); } else pregunta_de[o.sp] = 0;
+        if (de_casa(p, n, &o, r, rn)) return false;
+        if (!l && filtra() && dns(p, n, &o, r, rn)) return false;
+        return !recuerda || !de_memoria(p, n, &o, tun, r, rn, &tambien) || tambien;
     }
     int64_t t = ahora(); bool nuevo = false, tapa = op.dns_visible && filtra(), saludo = o.proto == 6 && (p[o.h + 13] & 0x12) == 2;
     pthread_mutex_lock(&mx);
@@ -258,7 +308,11 @@ bool filtro_sale(const uint8_t *p, size_t n, uint8_t r[FILTRO_RESP], size_t *rn)
 
 bool filtro_entra(const uint8_t *p, size_t n) {
     struct abierto o; if (!abre(p, n, &o)) return true;
-    if (o.proto == 17 && o.sp == 53) { aprende(p + o.h + 8, n - o.h - 8); return true; }
+    if (o.proto == 17 && o.sp == 53) {
+        const uint8_t *d = p + o.h + 8; size_t dn = n - o.h - 8; aprende(d, dn); if (!recuerda || dn < 12) return true;
+        int tun = 0; if (n_desvio && pregunta_de[o.dp]) { pthread_mutex_lock(&mx); tun = tunel_de(pregunta_de[o.dp] - 2); pthread_mutex_unlock(&mx); }
+        pthread_mutex_lock(&lx); guarda(d, dn, tun, ahora()); bool ya = calla[o.dp & 255].p == o.dp && calla[o.dp & 255].id == r16(d); if (ya) calla[o.dp & 255].p = 0; pthread_mutex_unlock(&lx); return !ya;      /* la app ya tenia su respuesta */
+    }
     int64_t t = ahora(); bool pasa = true; pthread_mutex_lock(&mx);
     struct flujo *f = buscar(o.proto, o.de, o.dp, o.sp, false, t, NULL);
     if (f) {
@@ -319,7 +373,7 @@ void filtro_destinos(int uid, char *o, size_t cap) {
     qsort(v, (size_t)k, sizeof *v, mas);
     for (int i = 0; i < k && i < 100; i++) {
         pthread_mutex_lock(&lx); bool malo = false; for (int j = 0; j < LISTAS; j++) malo |= esta(&listas[j], v[i].s); pthread_mutex_unlock(&lx);
-        int x = snprintf(o + w, cap - w, "%s|%lld|%lld|%lld|%d\n", v[i].s, (long long)v[i].sube, (long long)v[i].baja, (long long)((t - v[i].t) / 1000), malo); if (x < 0 || (size_t)x >= cap - w) { o[w] = 0; break; } w += (size_t)x;
+        int x = snprintf(o + w, cap - w, "%s|%lld|%lld|%lld|%d|%lld|%u.%u.%u.%u\n", v[i].s, (long long)v[i].sube, (long long)v[i].baja, (long long)((t - v[i].t) / 1000), malo, (long long)v[i].claro, v[i].ip[12], v[i].ip[13], v[i].ip[14], v[i].ip[15]); if (x < 0 || (size_t)x >= cap - w) { o[w] = 0; break; } w += (size_t)x;
     }
     free(v);
 }
@@ -350,6 +404,15 @@ int filtro_mudar(bool (*otro)(int), bool todas) {
 #undef SIRVE
     if (mejor) { mejor->corte = true; mejor->corte_t = t + 1500; mejor->bps = 0; k = 1; }
     pthread_mutex_unlock(&mx); return k;
+}
+void filtro_desvia(const int *uid, const int *tunel, int n) { pthread_mutex_lock(&mx); n_desvio = n > 64 ? 64 : n; for (int i = 0; i < n_desvio; i++) { desvio[i].uid = uid[i]; desvio[i].tunel = tunel[i]; } for (int i = 0; i < n_ap; i++) ap[i].tunel = tunel_de(ap[i].uid); pthread_mutex_unlock(&mx); }
+void filtro_malos(const int *uid, int n) { pthread_mutex_lock(&mx); n_malos = n > 64 ? 64 : n; if (n_malos) memcpy(malos, uid, (size_t)n_malos * sizeof *uid); for (int i = 0; i < n_ap; i++) ap[i].mal = es_malo(ap[i].uid); pthread_mutex_unlock(&mx); }
+bool filtro_ruta(const uint8_t *p, size_t n, bool entra, struct filtro_ruta *r) {
+    *r = (struct filtro_ruta){-1, 0, false}; struct abierto o; if (!abre(p, n, &o)) return false;
+    bool hay = false; pthread_mutex_lock(&mx);
+    if (o.proto == 17 && (entra ? o.sp : o.dp) == 53) { int u = pregunta_de[entra ? o.dp : o.sp]; if (u) { hay = true; r->uid = u - 2; r->tunel = tunel_de(u - 2); r->mal = es_malo(u - 2); } }
+    else { struct flujo *f = buscar(o.proto, entra ? o.de : o.a, entra ? o.dp : o.sp, entra ? o.sp : o.dp, false, 0, NULL); if (f) { struct app *a = &ap[f->app]; hay = true; *r = (struct filtro_ruta){a->uid, a->tunel, a->mal}; } }
+    pthread_mutex_unlock(&mx); return hay;
 }
 int filtro_de_quien(const uint8_t *p, size_t n) {
     struct abierto o; int r = -2; if (!abre(p, n, &o) || o.v6 || o.proto != 6 || (p[o.h + 13] & 0x12) != 2) return r;

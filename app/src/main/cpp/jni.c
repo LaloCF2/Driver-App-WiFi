@@ -1,10 +1,12 @@
 /* Puente entre la app (Motor.kt) y el driver.
  * SPDX-License-Identifier: GPL-2.0-only */
 #include "ap.h"
+#include "casa.h"
 #include "drv.h"
 #include "filtro.h"
 #include "wg.h"
 #include "log.h"
+#include "mal.h"
 #include "nat.h"
 #include "net.h"
 #include "suma.h"
@@ -29,7 +31,7 @@ static int simulated;
 #include <unistd.h>
 
 static JavaVM *vm; static jobject cb; static AAssetManager *am; static jobject am_ref;
-static jmethodID m_log, m_state, m_progress, m_scan, m_ip, m_ip6, m_owner, m_socket;
+static jmethodID m_log, m_state, m_progress, m_scan, m_ip, m_ip6, m_owner, m_socket, m_socket_vpn;
 static pthread_key_t key; static pthread_once_t once = PTHREAD_ONCE_INIT;
 static pthread_mutex_t life = PTHREAD_MUTEX_INITIALIZER, tun_mx = PTHREAD_MUTEX_INITIALIZER;
 static int tun = -1, wake = -1, phone = -1; static pthread_t tun_th; static bool viva;
@@ -62,7 +64,8 @@ static void on_log(void *x, int level, const char *s) {
 static void on_state(void *x, int st, int code, const char *d) { (void)x; JNIEnv *e = env(); if (!e) return; jstring j = str(e, d); (*e)->CallVoidMethod(e, cb, m_state, st, code, j); done(e); (*e)->DeleteLocalRef(e, j); }
 static void on_progress(void *x, int s, int t, const char *w) { (void)x; JNIEnv *e = env(); if (!e) return; jstring j = str(e, w); (*e)->CallVoidMethod(e, cb, m_progress, s, t, j); done(e); (*e)->DeleteLocalRef(e, j); }
 static void on_scan(void *x, const char *l) { (void)x; JNIEnv *e = env(); if (!e) return; jstring j = str(e, l); (*e)->CallVoidMethod(e, cb, m_scan, j); done(e); (*e)->DeleteLocalRef(e, j); }
-static void on_ip(void *x, const struct drv_ip *i) { (void)x; JNIEnv *e = env(); if (!e) return; (*e)->CallVoidMethod(e, cb, m_ip, (jint)i->ip, i->prefix, (jint)i->gw, (jint)i->dns1, (jint)i->dns2, i->mtu); done(e); }
+static void compara(const struct drv_ip *y);
+static void on_ip(void *x, const struct drv_ip *i) { (void)x; compara(i); JNIEnv *e = env(); if (!e) return; (*e)->CallVoidMethod(e, cb, m_ip, (jint)i->ip, i->prefix, (jint)i->gw, (jint)i->dns1, (jint)i->dns2, i->mtu); done(e); }
 static jbyteArray bytes(JNIEnv *e, const uint8_t *p, size_t n) { jbyteArray a = (*e)->NewByteArray(e, (jsize)n); if (a) (*e)->SetByteArrayRegion(e, a, 0, (jsize)n, (const jbyte *)p); return a; }
 static void on_ip6(void *x, const struct drv_ip6 *i) {
     (void)x; JNIEnv *e = env(); if (!e) return; jbyteArray a = bytes(e, i->addr, 16), d = bytes(e, i->dns[0], (size_t)i->n_dns * 16); (*e)->CallVoidMethod(e, cb, m_ip6, a, i->prefix, d, i->mtu); done(e); (*e)->DeleteLocalRef(e, a); (*e)->DeleteLocalRef(e, d);
@@ -73,23 +76,58 @@ static int owner(int proto, int l, const uint8_t *sip, int sp, const uint8_t *di
 }
 /* Socket para el otro internet: Android lo saca de la VPN y lo amarra a esa red */
 static int prepare(int fd) { JNIEnv *e = env(); if (!e || !cb) return -1; bool ok = (*e)->CallBooleanMethod(e, cb, m_socket, fd); if ((*e)->ExceptionCheck(e)) { done(e); ok = false; } return ok ? 0 : -1; }
-static void to_apps(const uint8_t *p, size_t n) { pthread_mutex_lock(&tun_mx); if (tun >= 0) { ssize_t r = write(tun, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
+static int prepare_vpn(int fd) { JNIEnv *e = env(); if (!e || !cb) return -1; bool ok = (*e)->CallBooleanMethod(e, cb, m_socket_vpn, fd); if ((*e)->ExceptionCheck(e)) { done(e); ok = false; } return ok ? 0 : -1; }
+static void to_apps(const uint8_t *p, size_t n) { pthread_mutex_lock(&tun_mx); int f = tun >= 0 ? tun : phone; if (f >= 0) { ssize_t r = write(f, p, n); (void)r; } pthread_mutex_unlock(&tun_mx); }
+/* La direccion que ven las apps. Casi siempre es la del adaptador, pero si este cambia de red a media llamada la de ellas se queda */
+static struct drv_ip mi_casa; static volatile bool distinta; static volatile bool rutas;
+static bool de_casa(struct drv_ip *y) { *y = mi_casa; return y->ip != 0; }
+static void compara(const struct drv_ip *y) { struct drv_ip z; if (!y && drv_mi_ip(&z)) y = &z; distinta = mi_casa.ip && y && y->ip && y->ip != mi_casa.ip; }
+static unsigned pu(const uint8_t *p, int d) { const uint8_t *q = p + (size_t)(p[0] & 15) * 4 + d; return (unsigned)q[0] << 8 | q[1]; }
+static bool con_pu(const uint8_t *p, size_t n) { return n >= 28 && p[0] >> 4 == 4 && (p[9] == 6 || p[9] == 17) && !(p[6] & 0x1f) && !p[7] && n >= (size_t)(p[0] & 15) * 4 + 8; }
+/* Lo ultimo antes de la app: se captura si lo pidieron, y si a esa app se le puso mal internet, se retrasa o se pierde */
+static void a_apps(const uint8_t *p, size_t n) {
+    if (rutas) {
+        struct filtro_ruta r; bool h = filtro_ruta(p, n, true, &r); int c = cap_de(); if (c == -1 || (h && c == r.uid)) cap_guarda(p, n);
+        if (mal_hay() && h && r.mal && con_pu(p, n) && !suma_tiene((int)pu(p, 2))) { mal_toma(p, n, true); return; }
+    }
+    to_apps(p, n);
+}
 /* Por donde salen los aparatos del repetidor. 0: el adaptador, y el telefono si aquel no tiene; 1: solo adaptador; 2: solo telefono; 3: los dos, cada sitio por el suyo */
-static volatile bool reparte; static volatile int por; static uint32_t casa_ip; static volatile uint32_t dns_ajeno;
+static volatile bool reparte; static volatile int por, casa_vpn; static uint32_t casa_ip; static volatile uint32_t dns_ajeno, dns_vpn;
 static int64_t ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
 /* El paquete vive en un bloque nuestro que ya nadie mas va a leer: se cambia ahi mismo */
-static void on_packet(void *x, const uint8_t *p, size_t n) { (void)x; if (wg_entra(p, n)) return; if (reparte && n > 27 && nat_entra((uint8_t *)(uintptr_t)p, n, ms())) { ap_entrega(p, n); return; } if (filtro_entra(p, n)) to_apps(p, n); }
-
-/* Lo que sale por el adaptador: cifrado si hay una VPN puesta */
-static void afuera(const uint8_t *p, size_t n) { if (!wg_sale(p, n)) drv_send_ip(p, n); }
-static void descifrado(const uint8_t *p, size_t n) { if (filtro_entra(p, n)) to_apps(p, n); }
-static void shared(const uint8_t *p, size_t n) { filtro_anota(p, n); to_apps(p, n); }
+static void on_packet(void *x, const uint8_t *q, size_t n) {
+    (void)x; if (wg_entra(q, n)) return;
+    uint8_t *p = (uint8_t *)(uintptr_t)q; if (reparte && n > 27 && nat_entra(p, n, ms())) { ap_entrega(p, n); return; }
+    if (distinta && n >= 20 && p[0] >> 4 == 4) { struct drv_ip y; if (drv_mi_ip(&y) && !memcmp(p + 16, &y.ip, 4)) ip_cambia(p, n, 16, mi_casa.ip); }
+    casa_entra(p, n); if (filtro_entra(p, n)) a_apps(p, n);
+}
+/* Lo que sale por el adaptador: cifrado si hay una VPN puesta. t: cual VPN; -1, ninguna */
+static void por_aqui(int t, const uint8_t *p, size_t n) {
+    if (t >= 0 && wg_sale(t, p, n)) return;
+    if (distinta && n >= 20 && n <= 2048 && p[0] >> 4 == 4 && !memcmp(p + 12, &mi_casa.ip, 4)) { struct drv_ip y; uint8_t b[2048]; if (drv_mi_ip(&y)) { memcpy(b, p, n); ip_cambia(b, n, 12, y.ip); drv_send_ip(b, n); } return; }
+    drv_send_ip(p, n);
+}
+static void afuera(const uint8_t *p, size_t n) { por_aqui(0, p, n); }
+static void descifrado(const uint8_t *p, size_t n) { if (reparte && n > 27 && nat_entra((uint8_t *)(uintptr_t)p, n, ms())) { ap_entrega(p, n); return; } if (filtro_entra(p, n)) a_apps(p, n); }
+static void shared(const uint8_t *p, size_t n) { filtro_anota(p, n); a_apps(p, n); }
+/* Un paquete con mal internet que ya cumplio su espera */
+static void tarde(const uint8_t *p, size_t n) { struct filtro_ruta r; filtro_ruta(p, n, false, &r); por_aqui(r.tunel, p, n); }
 
 /* Lee todo lo que las apps tengan listo y lo manda en lote, sin los acuses que ya no hacen falta */
 enum { LOTE = 32 };
 static volatile bool first;
 static volatile bool fast;
-static int quien(const uint8_t *p, size_t n) { return fast ? filtro_de_quien(p, n) : SUMA_NADIE; }
+static int quien(const uint8_t *p, size_t n) { return fast && cap_de() == CAP_NADIE ? filtro_de_quien(p, n) : SUMA_NADIE; }
+/* Ya paso el filtro: a donde va */
+static void despacha(uint8_t *p, size_t n) {
+    struct filtro_ruta r = {-1, 0, false}; if (rutas) { bool h = filtro_ruta(p, n, false, &r); int c = cap_de(); if (c == -1 || (h && c == r.uid)) cap_guarda(p, n); }
+    if (casa_es(p)) { if (casa_sale(p, n)) por_aqui(-1, p, n); return; }
+    bool suya = con_pu(p, n) && suma_tiene((int)pu(p, 0));
+    if (r.mal && !suya && mal_hay()) { mal_toma(p, n, false); return; }
+    if ((r.tunel || r.mal) && !suya) { por_aqui(r.tunel, p, n); return; }
+    bool t = false; if (!suma_sale(p, n, filtro_escogida(p, n), quien(p, n), &t)) { if (!suma_udp(p, n)) afuera(p, n); } else if (t) filtro_interna(p, n);
+}
 static void *tun_loop(void *x) {
     int f = (int)(intptr_t)x; static uint8_t b[LOTE][2048]; struct pkt v[LOTE]; setpriority(PRIO_PROCESS, 0, -10);
     for (;;) {
@@ -105,7 +143,8 @@ static void *tun_loop(void *x) {
             for (int turn = first ? 0 : 1; turn < 2; turn++) for (int i = 0; i < k; i++) {      /* con prioridad, los juegos salen antes del lote */
                 if (v[i].skip || (!turn && !is_urgent(v[i].p, v[i].n))) continue;
                 uint8_t resp[FILTRO_RESP]; size_t rn;
-                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) { bool t = false; if (!suma_sale(v[i].p, v[i].n, filtro_escogida(v[i].p, v[i].n), quien(v[i].p, v[i].n), &t)) { if (!suma_udp(v[i].p, v[i].n)) afuera(v[i].p, v[i].n); } else if (t) filtro_interna(v[i].p, v[i].n); } else if (rn) to_apps(resp, rn);
+                if (filtro_sale(v[i].p, v[i].n, resp, &rn)) despacha((uint8_t *)(uintptr_t)v[i].p, v[i].n);
+                if (rn) a_apps(resp, rn);
                 v[i].skip = true;
             }
             if (!k && (n == 0 || (err != EAGAIN && err != EINTR))) break;
@@ -117,13 +156,16 @@ static void to_phone(const uint8_t *p, size_t n) { if (!filtro_entra(p, n)) retu
 static void nowhere(const uint8_t *p, size_t n) { (void)p; (void)n; }
 /* El relevo sirve a tres: a la VPN del adaptador, al control de apps sin adaptador y a los aparatos del repetidor */
 static void suma_revisa(void) {     /* con life */
-    static const struct suma_ops con_tun = {shared, afuera, prepare, to_apps, filtro_prestado}, con_tel = {to_phone, nowhere, prepare, to_phone, filtro_prestado};
+    static const struct suma_ops con_tun = {shared, afuera, prepare, a_apps, filtro_prestado}, con_tel = {to_phone, nowhere, prepare, to_phone, filtro_prestado};
     suma_parar(); if (tun >= 0) { suma_todo(false); suma_iniciar(&con_tun); } else if (phone >= 0 || reparte) { suma_todo(phone >= 0); suma_iniciar(&con_tel); } else suma_todo(false);
 }
 /* Un aparato del repetidor manda algo hacia afuera. Sus preguntas de nombres pasan por la misma lista de anuncios */
 static void visita(const uint8_t *p, size_t n) {
-    size_t h = (size_t)(p[0] & 15) * 4; if (n >= h + 8 && p[9] == 17 && !p[h + 2] && p[h + 3] == 53) { uint8_t r[FILTRO_RESP]; size_t rn; if (!filtro_sale(p, n, r, &rn)) { if (rn) ap_entrega(r, rn); return; } }
+    size_t h = (size_t)(p[0] & 15) * 4; if (n >= h + 8 && p[9] == 17 && !p[h + 2] && p[h + 3] == 53) { uint8_t r[FILTRO_RESP]; size_t rn; bool si = filtro_sale(p, n, r, &rn); if (rn) ap_entrega(r, rn); if (!si) return; }
     struct drv_ip yo; int via = por; bool hay = drv_mi_ip(&yo);
+    if (casa_vpn && n <= 2048) {        /* sus aparatos tambien van por la VPN, sin instalarles nada */
+        struct drv_ip c; uint8_t b[2048]; if (de_casa(&c)) { memcpy(b, p, n); if (!nat_sale(b, n, c.ip, casa_ip, dns_vpn, 1420, ms()) || wg_sale(0, b, n)) return; } if (casa_vpn == 2) return;
+    }
     if (via == 3) { uint32_t d; memcpy(&d, p + 16, 4); via = hay && (d * 2654435761u >> 28) < 8 ? 1 : 2; } else if (via == 0) via = hay ? 1 : 2;
     if (p[9] == 17 && !memcmp(p + 16, &casa_ip, 4)) via = hay ? 1 : 2;        /* los nombres, por el que haya */
     if (via == 2) { suma_ajeno(p, n); return; }
@@ -137,7 +179,7 @@ static void set_tun(int f) {       /* con life */
     }
     if (f < 0) { suma_revisa(); return; }
     fcntl(f, F_SETFL, fcntl(f, F_GETFL) | O_NONBLOCK); wake = eventfd(0, EFD_CLOEXEC);
-    pthread_mutex_lock(&tun_mx); tun = f; pthread_mutex_unlock(&tun_mx); suma_revisa();
+    pthread_mutex_lock(&tun_mx); tun = f; pthread_mutex_unlock(&tun_mx); casa_virtual(true); suma_revisa();
     if (pthread_create(&tun_th, NULL, tun_loop, (void *)(intptr_t)f)) { close(f); tun = -1; close(wake); wake = -1; }
 }
 
@@ -150,12 +192,12 @@ static void know(JNIEnv *e, jobject self) {
     jclass k = (*e)->GetObjectClass(e, self); jobject g = (*e)->NewGlobalRef(e, self);
     m_log = (*e)->GetMethodID(e, k, "onLog", "(ILjava/lang/String;)V"); m_state = (*e)->GetMethodID(e, k, "onState", "(IILjava/lang/String;)V");
     m_progress = (*e)->GetMethodID(e, k, "onProgress", "(IILjava/lang/String;)V"); m_scan = (*e)->GetMethodID(e, k, "onScan", "(Ljava/lang/String;)V");
-    m_ip = (*e)->GetMethodID(e, k, "onIp", "(IIIIII)V"); m_owner = (*e)->GetMethodID(e, k, "onOwner", "(I[BI[BI)I"); m_ip6 = (*e)->GetMethodID(e, k, "onIp6", "([BI[BI)V"); m_socket = (*e)->GetMethodID(e, k, "onSocket", "(I)Z"); cb = g;
+    m_ip = (*e)->GetMethodID(e, k, "onIp", "(IIIIII)V"); m_owner = (*e)->GetMethodID(e, k, "onOwner", "(I[BI[BI)I"); m_ip6 = (*e)->GetMethodID(e, k, "onIp6", "([BI[BI)V"); m_socket = (*e)->GetMethodID(e, k, "onSocket", "(I)Z"); m_socket_vpn = (*e)->GetMethodID(e, k, "onSocketVpn", "(I)Z"); cb = g;
 }
 JNIEXPORT jint F(nativeStart)(JNIEnv *e, jobject self, jint fd, jint in_data, jint in_msg, jint out_data, jint out_msg, jboolean dw, jobject assets) {
     pthread_mutex_lock(&life); int r = -1;
     if (!viva) {
-        know(e, self); am_ref = (*e)->NewGlobalRef(e, assets); am = AAssetManager_fromJava(e, am_ref); if (phone < 0) filtro_iniciar(owner);
+        know(e, self); am_ref = (*e)->NewGlobalRef(e, assets); am = AAssetManager_fromJava(e, am_ref); if (phone < 0 && tun < 0) filtro_iniciar(owner);
         struct drv_ops o = {NULL, usbfs_tx, asset, on_log, on_state, on_progress, on_scan, on_ip, on_ip6, on_packet}; struct usb_eps ep = {in_data, in_msg, out_data, out_msg};
         
 #ifdef SIMULADOR
@@ -166,17 +208,22 @@ JNIEXPORT jint F(nativeStart)(JNIEnv *e, jobject self, jint fd, jint in_data, ji
     }
     pthread_mutex_unlock(&life); return r;
 }
+static bool guarda;       /* el adaptador se va, pero las apps siguen por la VPN con el internet del telefono */
 JNIEXPORT void F(nativeStop)(JNIEnv *e, jobject self, jboolean reboot) {
     (void)self; pthread_mutex_lock(&life);
     if (viva) {
-        set_tun(-1); drv_stop(reboot);
+        if (!guarda) set_tun(-1);
+        drv_stop(reboot);
 #ifdef SIMULADOR
         if (simulated) sim_stop();
 #endif
         usbfs_stop(); (*e)->DeleteGlobalRef(e, am_ref); am_ref = NULL; viva = false; }
     pthread_mutex_unlock(&life);
 }
-JNIEXPORT void F(nativeSetTun)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; pthread_mutex_lock(&life); if (viva) set_tun(fd); else if (fd >= 0) close(fd); pthread_mutex_unlock(&life); }
+JNIEXPORT void F(nativeSetTun)(JNIEnv *e, jobject self, jint fd) { (void)e; (void)self; pthread_mutex_lock(&life); if (viva || tun >= 0) set_tun(fd); else if (fd >= 0) close(fd); pthread_mutex_unlock(&life); }
+JNIEXPORT void F(nativeKeep)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; guarda = on; }
+/* La direccion con la que se armo la VPN de Android */
+JNIEXPORT void F(nativeHome)(JNIEnv *e, jobject self, jint ip, jint prefix) { (void)e; (void)self; mi_casa.ip = (uint32_t)ip; mi_casa.prefix = prefix; compara(NULL); }
 JNIEXPORT void F(nativeScan)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_scan(); }
 JNIEXPORT void F(nativeDisconnect)(JNIEnv *e, jobject self) { (void)e; (void)self; drv_disconnect(); }
 JNIEXPORT void F(nativeConnect)(JNIEnv *e, jobject self, jbyteArray ssid, jbyteArray pass, jboolean insist) {
@@ -205,12 +252,32 @@ JNIEXPORT void F(nativeNet)(JNIEnv *e, jobject self, jbyteArray mac, jbyteArray 
     (*e)->GetIntArrayRegion(e, v, 0, 6, o); r.fija = (struct drv_ip){(uint32_t)o[0], (uint32_t)o[2], (uint32_t)o[3], (uint32_t)o[4], o[1], o[5] > 0 ? o[5] : 1500}; drv_set_red(&r);
 }
 /* k: privada, publica y compartida, 96 bytes; v: ip, dns, servidor, puerto, latido. k vacia: se apaga */
-JNIEXPORT void F(nativeVpn)(JNIEnv *e, jobject self, jbyteArray k, jintArray v, jboolean strict) {
-    (void)self; static const struct wg_ops o = {drv_send_ip, descifrado, drv_mi_ip}; if ((*e)->GetArrayLength(e, k) != 96) { wg_poner(NULL, false); return; }
+JNIEXPORT void F(nativeVpn)(JNIEnv *e, jobject self, jint cual, jbyteArray k, jintArray v, jboolean strict) {
+    static const struct wg_ops o = {drv_send_ip, descifrado, drv_mi_ip, de_casa, prepare_vpn}; know(e, self); if ((*e)->GetArrayLength(e, k) != 96) { wg_poner(cual, NULL, false); return; }
     struct wg_conf c; uint8_t b[96]; jint i[5]; memset(&c, 0, sizeof c); (*e)->GetByteArrayRegion(e, k, 0, 96, (jbyte *)b); (*e)->GetIntArrayRegion(e, v, 0, 5, i); memcpy(c.priv, b, 32); memcpy(c.pub, b + 32, 32); memcpy(c.psk, b + 64, 32);
-    c.ip = (uint32_t)i[0]; c.dns = (uint32_t)i[1]; c.server = (uint32_t)i[2]; c.port = (uint16_t)i[3]; c.keepalive = i[4]; if (!wg_iniciar(&o)) wg_poner(&c, strict); memset(b, 0, sizeof b); memset(&c, 0, sizeof c);
+    c.ip = (uint32_t)i[0]; c.dns = (uint32_t)i[1]; c.server = (uint32_t)i[2]; c.port = (uint16_t)i[3]; c.keepalive = i[4]; if (!cual) dns_vpn = c.dns; if (!wg_iniciar(&o)) wg_poner(cual, &c, strict); memset(b, 0, sizeof b); memset(&c, 0, sizeof c);
 }
-JNIEXPORT jlongArray F(nativeVpnState)(JNIEnv *e, jobject self) { (void)self; int64_t v[5]; wg_estado(v); jlongArray a = (*e)->NewLongArray(e, 5); if (a) (*e)->SetLongArrayRegion(e, a, 0, 5, (const jlong *)v); return a; }
+static jlongArray largos(JNIEnv *e, const int64_t *v, int n) { jlongArray a = (*e)->NewLongArray(e, n); if (a) (*e)->SetLongArrayRegion(e, a, 0, n, (const jlong *)v); return a; }
+JNIEXPORT jlongArray F(nativeVpnState)(JNIEnv *e, jobject self, jint cual) { (void)self; int64_t v[6]; wg_estado(cual, v); return largos(e, v, 6); }
+JNIEXPORT jint F(nativeVpnPath)(JNIEnv *e, jobject self, jint via) { (void)e; (void)self; return wg_camino(via); }
+JNIEXPORT void F(nativeVpnDoor)(JNIEnv *e, jobject self, jint out, jint in) { (void)e; (void)self; wg_puerta(out, in); }
+JNIEXPORT jint F(nativeVpnGuests)(JNIEnv *e, jobject self) { (void)e; (void)self; return wg_visitantes(); }
+JNIEXPORT void F(nativeShareVpn)(JNIEnv *e, jobject self, jint how) { (void)e; (void)self; casa_vpn = how; }
+static int n_ruta, n_mal; static void revisa_rutas(void) { rutas = n_ruta || n_mal || cap_de() != CAP_NADIE; }
+JNIEXPORT void F(nativeRoutes)(JNIEnv *e, jobject self, jintArray uid, jintArray cual) { (void)self; int u[64] = {0}, t[64] = {0}, n = ints(e, uid, u), m = ints(e, cual, t); if (m < n) n = m; filtro_desvia(u, t, n); filtro_olvida(); n_ruta = n; revisa_rutas(); }
+/* v: retraso, brinco, pierde por mil, baja, sube, corta cada, corta dura. uid vacio: se quita */
+JNIEXPORT void F(nativeBad)(JNIEnv *e, jobject self, jintArray uid, jintArray v) {
+    (void)self; int u[64], c[64] = {0}, n = ints(e, uid, u); ints(e, v, c); struct mal_conf m = {c[0], c[1], c[2], c[3], c[4], c[5], c[6]}; filtro_malos(u, n); n_mal = n; mal_poner(n ? &m : NULL, tarde, to_apps); revisa_rutas();
+}
+JNIEXPORT jlongArray F(nativeBadStats)(JNIEnv *e, jobject self) { (void)self; int64_t v[3]; mal_cuentas(v); return largos(e, v, 3); }
+JNIEXPORT void F(nativeCapture)(JNIEnv *e, jobject self, jint fd, jint uid, jlong max) { (void)e; (void)self; cap_poner(fd, uid, max); revisa_rutas(); }
+JNIEXPORT jlongArray F(nativeCaptureStats)(JNIEnv *e, jobject self) { (void)self; int64_t v[3]; cap_cuentas(v); return largos(e, v, 3); }
+JNIEXPORT void F(nativeNames)(JNIEnv *e, jobject self, jbyteArray a) { (void)self; size_t n = (size_t)(*e)->GetArrayLength(e, a); char *b = malloc(n + 1); if (!b) return; (*e)->GetByteArrayRegion(e, a, 0, (jsize)n, (jbyte *)b); b[n] = 0; casa_nombres(b); free(b); filtro_olvida(); }
+JNIEXPORT void F(nativeRemember)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; filtro_recuerda(on); }
+JNIEXPORT void F(nativeForget)(JNIEnv *e, jobject self) { (void)e; (void)self; filtro_olvida(); }
+JNIEXPORT jlongArray F(nativeRememberStats)(JNIEnv *e, jobject self) { (void)self; int64_t v[3]; filtro_memoria(v); return largos(e, v, 3); }
+JNIEXPORT jintArray F(nativeSignals)(JNIEnv *e, jobject self, jint ago) { (void)self; static int v[4000]; int n = drv_senales(ago, v, 4000); jintArray a = (*e)->NewIntArray(e, n); if (a) (*e)->SetIntArrayRegion(e, a, 0, n, v); return a; }
+JNIEXPORT void F(nativeTight)(JNIEnv *e, jobject self, jboolean a, jboolean t) { (void)e; (void)self; suma_apretado(a, t); }
 JNIEXPORT void F(nativeFree)(JNIEnv *e, jobject self, jintArray uid) { (void)self; int v[64], n = ints(e, uid, v); filtro_libres(v, n); }
 JNIEXPORT void F(nativeWatch)(JNIEnv *e, jobject self, jboolean on) { (void)e; (void)self; drv_watch_link(on); }
 JNIEXPORT jstring F(nativeInfo)(JNIEnv *e, jobject self) { (void)self; char b[2048]; drv_info(b, sizeof b); return str(e, b); }
@@ -282,13 +349,19 @@ JNIEXPORT void F(nativePhone)(JNIEnv *e, jobject self, jint fd) {
     pthread_mutex_lock(&life); know(e, self);
     if (fd >= 0) {
         if (!viva) filtro_iniciar(owner);
+        casa_virtual(false);
         pthread_mutex_lock(&tun_mx); phone = fd; pthread_mutex_unlock(&tun_mx); suma_revisa();
     } else if (phone >= 0) { pthread_mutex_lock(&tun_mx); phone = -1; pthread_mutex_unlock(&tun_mx); suma_revisa(); }
     pthread_mutex_unlock(&life);
 }
-JNIEXPORT void F(nativePhoneOut)(JNIEnv *e, jobject self, jbyteArray p, jint n) {
-    (void)self; uint8_t b[2048]; if (n < 20 || n > (jint)sizeof b || phone < 0) return;
-    (*e)->GetByteArrayRegion(e, p, 0, n, (jbyte *)b); if (!suma_sale(b, (size_t)n, false, SUMA_NADIE, NULL)) suma_udp(b, (size_t)n);
+/* solo: nada mas por la VPN. true: ya se atendio */
+JNIEXPORT jboolean F(nativePhoneOut)(JNIEnv *e, jobject self, jbyteArray p, jint n, jboolean solo) {
+    (void)self; uint8_t b[2048]; if (n < 20 || n > (jint)sizeof b || phone < 0) return false;
+    (*e)->GetByteArrayRegion(e, p, 0, n, (jbyte *)b); struct filtro_ruta r = {-1, 0, false}; if (rutas) { bool h = filtro_ruta(b, (size_t)n, false, &r); int c = cap_de(); if (c == -1 || (h && c == r.uid)) cap_guarda(b, (size_t)n); }
+    if (r.tunel >= 0 && wg_sale(r.tunel, b, (size_t)n)) return true;
+    if (solo) return false;
+    if (!suma_sale(b, (size_t)n, false, SUMA_NADIE, NULL)) suma_udp(b, (size_t)n);
+    return true;
 }
 /* Respuesta de un DNS con su cabecera IP, para la app que hizo la pregunta q */
 JNIEXPORT jbyteArray F(nativeAnswer)(JNIEnv *e, jobject self, jbyteArray q, jint qn, jbyteArray d, jint dn) {

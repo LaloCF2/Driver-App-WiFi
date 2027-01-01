@@ -142,12 +142,18 @@ object Motor {
     /** [insistir]: ya se había conectado antes, así que no se rinde hasta que la persona lo cancele. */
     fun conectar(red: ByteArray, contrasena: String, insistir: Boolean = false) {
         intento = red.joinToString("") { "%02x".format(it) } to contrasena
-        estado.red = String(red, Charsets.UTF_8); Presenta.mandar(estado.red, true)
+        estado.red = String(red, Charsets.UTF_8); Puente.adios = false; Lugares.antesDeEntrar(estado.red, contrasena.isEmpty()); Presenta.mandar(estado.red, true)
         nativeConnect(red, contrasena.toByteArray(), insistir)
     }
     /** Queda anotado quién lo pidió: si la red se suelta sin querer, el Registro lo dice. */
-    fun desconectar() { anotar("desconectar, pedido por " + Throwable().stackTrace.drop(1).take(2).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }); nativeDisconnect() }
+    fun desconectar() { anotar("desconectar, pedido por " + Throwable().stackTrace.drop(1).take(2).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }); Puente.adios = true; nativeDisconnect() }
     fun tunel(fd: Int) = nativeSetTun(fd)
+    /** La dirección con la que se armó la VPN de Android: es la que ven las apps, aunque el adaptador cambie de red. */
+    fun casa(ip: Int, prefijo: Int) = nativeHome(ip, prefijo)
+    private external fun nativeHome(ip: Int, prefix: Int)
+    /** Al apagar el adaptador se queda la VPN de Android, porque las apps siguen por Proton con el internet del teléfono. */
+    fun guardarTunel(si: Boolean) = nativeKeep(si)
+    private external fun nativeKeep(on: Boolean)
     fun opciones(v: IntArray, fijo: ByteArray) = nativeOptions(v, fijo)
     /** Mientras alguien mira los datos, el chip se consulta cada 2 segundos. */
     fun mirar(si: Boolean) = nativeWatch(si)
@@ -246,8 +252,8 @@ object Motor {
     class Bloqueado(val sitio: String, val veces: Int, val hace: Long, val lista: Int)
     fun ultimosBloqueados(): List<Bloqueado> = nativeBlocked().lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size == 4 }?.let { Bloqueado(it[0], it[1].toInt(), it[2].toLong(), it[3].toInt()) } }.toList()
     /** Con quién ha hablado una app desde que se encendió el adaptador. */
-    class Destino(val sitio: String, val subida: Long, val bajada: Long, val hace: Long, val enLista: Boolean)
-    fun destinos(uid: Int): List<Destino> = nativeDests(uid).lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size == 5 }?.let { Destino(it[0], it[1].toLong(), it[2].toLong(), it[3].toLong(), it[4] == "1") } }.toList()
+    class Destino(val sitio: String, val subida: Long, val bajada: Long, val hace: Long, val enLista: Boolean, val claro: Long = 0, val ip: String = "")
+    fun destinos(uid: Int): List<Destino> = nativeDests(uid).lineSequence().mapNotNull { l -> l.split('|').takeIf { it.size == 7 }?.let { Destino(it[0], it[1].toLong(), it[2].toLong(), it[3].toLong(), it[4] == "1", it[5].toLong(), it[6]) } }.toList()
     /** Mientras se juega, todo lo que no sea de [uid] comparte [kbps]. 0: sin tope. */
     /** Con quién habla cada app en este rato: ip, app, bytes y nombre. */
     fun mundo(): String = nativeWorld()
@@ -307,10 +313,50 @@ object Motor {
     fun presentar(mac: ByteArray, id: ByteArray, nombre: ByteArray, fija: IntArray) = nativeNet(mac, id, nombre, fija)
     private external fun nativeNet(mac: ByteArray, id: ByteArray, name: ByteArray, fixed: IntArray)
     /** La VPN de la persona, adentro de la nuestra. [llaves] null: se quita. */
-    fun vpn(llaves: ByteArray?, v: IntArray?, estricta: Boolean) = nativeVpn(llaves ?: ByteArray(0), v ?: IntArray(5), estricta)
-    fun vpnEstado(): LongArray = nativeVpnState()
-    private external fun nativeVpn(keys: ByteArray, v: IntArray, strict: Boolean)
-    private external fun nativeVpnState(): LongArray
+    /** Hay varias: 0 es la de todos, de 1 a 3 las de apps escogidas y 4 la de medir. */
+    fun vpn(cual: Int, llaves: ByteArray?, v: IntArray?, estricta: Boolean) = nativeVpn(cual, llaves ?: ByteArray(0), v ?: IntArray(5), estricta)
+    fun vpnEstado(cual: Int = 0): LongArray = nativeVpnState(cual)
+    /** Lo cifrado sale por el adaptador (0) o por el internet del teléfono (1), sin que nada se corte. Falso: no se pudo. */
+    fun vpnCamino(via: Int) = nativeVpnPath(via) == 0
+    fun vpnPuerta(afuera: Int, adentro: Int) = nativeVpnDoor(afuera, adentro)
+    fun vpnVisitantes() = nativeVpnGuests()
+    /** Los aparatos del repetidor: 0 sin VPN, 1 por la VPN, 2 solo por la VPN. */
+    fun repartirVpn(como: Int) = nativeShareVpn(como)
+    @Volatile var preparaVpn: ((Int) -> Boolean)? = null
+    @Suppress("unused") private fun onSocketVpn(fd: Int): Boolean = preparaVpn?.invoke(fd) ?: false
+    private external fun nativeVpn(which: Int, keys: ByteArray, v: IntArray, strict: Boolean)
+    private external fun nativeVpnState(which: Int): LongArray
+    private external fun nativeVpnPath(via: Int): Int
+    private external fun nativeVpnDoor(out: Int, inside: Int)
+    private external fun nativeVpnGuests(): Int
+    private external fun nativeShareVpn(how: Int)
+    /** Por cuál VPN sale cada app; -1, sin ninguna. */
+    fun rutas(uid: IntArray, cual: IntArray) = nativeRoutes(uid, cual)
+    private external fun nativeRoutes(uid: IntArray, which: IntArray)
+    /** Mal internet a propósito: retraso, brinco, pérdida por mil, bajada y subida en kbps, cada cuántos segundos se corta y cuánto dura. */
+    fun malo(uid: IntArray, v: IntArray) = nativeBad(uid, v)
+    fun cuentasMalo(): LongArray = nativeBadStats()
+    private external fun nativeBad(uid: IntArray, v: IntArray)
+    private external fun nativeBadStats(): LongArray
+    /** Guarda los paquetes de una app (-1, todas) en ese archivo. Con fd -1 se cierra. */
+    fun capturar(fd: Int, uid: Int, tope: Long) = nativeCapture(fd, uid, tope)
+    fun cuentasCaptura(): LongArray = nativeCaptureStats()
+    private external fun nativeCapture(fd: Int, uid: Int, max: Long)
+    private external fun nativeCaptureStats(): LongArray
+    fun nombres(s: String) = nativeNames(s.toByteArray())
+    private external fun nativeNames(b: ByteArray)
+    fun recordar(si: Boolean) = nativeRemember(si)
+    fun olvidarNombres() = nativeForget()
+    fun cuentasNombres(): LongArray = nativeRememberStats()
+    private external fun nativeRemember(on: Boolean)
+    private external fun nativeForget()
+    private external fun nativeRememberStats(): LongArray
+    /** La señal de cada paquete de los últimos [ms]: pares de hace cuánto y dBm. */
+    fun senales(ms: Int): IntArray = nativeSignals(ms)
+    private external fun nativeSignals(ago: Int): IntArray
+    /** Cuál de los dos internet tiene la fila llena. */
+    fun apretados(adaptador: Boolean, telefono: Boolean) = nativeTight(adaptador, telefono)
+    private external fun nativeTight(adapter: Boolean, phone: Boolean)
     /** Apps a las que no se les bloquea nada. */
     fun libres(uid: IntArray) = nativeFree(uid)
     private external fun nativeFree(uid: IntArray)
@@ -325,9 +371,10 @@ object Motor {
     private external fun nativeWindow(): Int
     /** Sin adaptador: las apps con freno pasan por el descriptor [fd]. -1 lo termina. */
     fun telefono(fd: Int) = nativePhone(fd)
-    fun telefonoSale(p: ByteArray, n: Int) = nativePhoneOut(p, n)
+    /** [solo]: nada más si va por la VPN. Falso: no se atendió. */
+    fun telefonoSale(p: ByteArray, n: Int, solo: Boolean = false) = nativePhoneOut(p, n, solo)
     private external fun nativePhone(fd: Int)
-    private external fun nativePhoneOut(p: ByteArray, n: Int)
+    private external fun nativePhoneOut(p: ByteArray, n: Int, only: Boolean): Boolean
     fun revisarPaquete(p: ByteArray, n: Int): ByteArray? = nativeCheck(p, n)
     fun respuestaDns(pregunta: ByteArray, n: Int, d: ByteArray, dn: Int): ByteArray? = nativeAnswer(pregunta, n, d, dn)
     private external fun nativeDests(uid: Int): String

@@ -95,7 +95,7 @@ class DriverService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); com.lalocf.wifidriver.ui.Tema.aplicar(); Consumo.iniciar(this); Caja.iniciar(this); com.lalocf.wifidriver.red.Descargas.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this); Reparto.iniciar(this); Vpn.iniciar(this); if (Reparto.encendido) Reparto.calcular()
+        actual = this; guardado = Guardado(this); Ajustes.iniciar(this); com.lalocf.wifidriver.ui.Tema.aplicar(); Consumo.iniciar(this); Caja.iniciar(this); com.lalocf.wifidriver.red.Descargas.iniciar(this); Adaptador.iniciar(this); Conocidos.iniciar(this); Cortes.iniciar(this); Guardian.iniciar(this); Filtro.iniciar(this); Juego.iniciar(this); Reparto.iniciar(this); Vpn.iniciar(this); VpnApps.iniciar(this); Puente.iniciar(this); Lugares.iniciar(this); if (Reparto.encendido) Reparto.calcular()
         val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(desconexion, f, RECEIVER_NOT_EXPORTED) else registerReceiver(desconexion, f)
         getSystemService(NotificationManager::class.java).apply {
@@ -172,20 +172,26 @@ class DriverService : VpnService() {
     private fun ventana() { val v = Motor.ventana(); if (v != ventanaVista) { ventanaVista = v; Motor.anotar("ventana de Android: ${v / 1024} KB") }; Motor.acelerar(Mem.b("acelera", true) && v in 1 until 200_000) }
     fun alCambiarVentana() { val antes = Motor.acelerado; ventana(); if (antes != Motor.acelerado && Motor.estado.ip6 != null) rehacerTunel() }
     fun refrescarAviso() = notificar()
+    /** La dirección con la que se armó la VPN de Android. Si el adaptador vuelve con otra, esta se queda y se traduce. */
+    private var dirTubo = 0
     private fun tunel(ip: Ip?, misma: Boolean = false) {
+        if (activa != null && !misma) {
+            if (ip == null && Puente.aguanta()) { cubierto(); return }
+            if (ip != null && Puente.activo) { Motor.anotar("puente: el adaptador volvió con ${Ip.texto(ip.direccion)}"); activa = ip; Puente.volvio(); debajo(); probarInternet(); Suma.aplicar(); Fila.revisar(); Extras.alConectar(); notificar(); return }
+        }
         if (ip != null && ip.igual(activa)) { probarInternet(); return }
         activa = ip
         if (ip == null) {
             despierto?.let { if (it.isHeld) it.release() }; despierto = null
-            Motor.trabajo.execute { Motor.tunel(-1) }; Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar()
+            Motor.trabajo.execute { Motor.tunel(-1) }; Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar(); Extras.alIrse()
             mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 1500)
             return
         }
         if (!misma) Medico.nueva()
-        FiltroService.soltar(); ventana(); val seis = Motor.estado.ip6?.takeIf { Ajustes.ipv6 && Vpn.dns == null && !Medico.sin6 && !Motor.acelerado && !Relevo.encendido }
+        FiltroService.soltar(); ventana(); val seis = Motor.estado.ip6?.takeIf { Ajustes.ipv6 && Vpn.dns == null && !VpnApps.hay && !Medico.sin6 && !Motor.acelerado && !Relevo.encendido }
         val fd = runCatching {
-            Builder().setSession("WiFi Driver").setMtu((if (Ajustes.mtu > 0) minOf(Ajustes.mtu, 1500) else ip.mtu).let { m -> if (Vpn.dns != null) minOf(m - 80, 1420) else m }.let { m -> if (seis != null) minOf(m, seis.mtu).coerceAtLeast(1280) else m })
-                .addAddress(direccion(ip.direccion), ip.prefijo)
+            Builder().setSession("WiFi Driver").setMtu((if (Ajustes.mtu > 0) minOf(Ajustes.mtu, 1500) else ip.mtu).let { m -> if (Vpn.dns != null || VpnApps.hay) minOf(m - 80, 1420) else m }.let { m -> if (seis != null) minOf(m, seis.mtu).coerceAtLeast(1280) else m })
+                .addAddress(direccion(ip.direccion), ip.prefijo).also { dirTubo = ip.direccion; Motor.casa(ip.direccion, ip.prefijo) }
                 .addRoute("0.0.0.0", 0)
                 .apply {
                     if (seis != null) { addAddress(seis.direccion, seis.prefijo); addRoute("::", 0) }
@@ -217,7 +223,7 @@ class DriverService : VpnService() {
         Cortes.empezar(); mano.removeCallbacks(vigia); mano.postDelayed(vigia, 60_000)
         mano.removeCallbacks(ronda); mano.postDelayed(ronda, 40_000)
         if (seis != null) Medico.revisar6()
-        if (!misma) { Reparto.alConectar(Motor.estado.red); if (Vpn.puesta && Vpn.dns == null) mano.postDelayed({ if (activa != null) Vpn.aplicar() }, 1500) }; Suma.aplicar(); Horarios.revisar(); Fila.revisar()
+        if (!misma) { Reparto.alConectar(Motor.estado.red); Motor.olvidarNombres(); if (Vpn.dns == null) mano.postDelayed({ if (activa != null) { if (Vpn.puesta) Vpn.aplicar() else VpnApps.aplicar() } }, 1500) }; Suma.aplicar(); Horarios.revisar(); Fila.revisar(); if (!misma) Extras.alConectar()
     }
 
     /** Cambió el DNS, el MTU o las apps: se hace de nuevo la VPN y el Wi-Fi ni se entera. */
@@ -236,7 +242,7 @@ class DriverService : VpnService() {
                 Historial.bajada.mas(e.bajadaPs * 8 / 1e6f); Historial.subida.mas(e.subidaPs * 8 / 1e6f); Historial.senal.mas(if (e.senal < 0) e.senal.toFloat() else Float.NaN); Historial.enlace.mas(e.mbps.toFloat()); Records.segundo(e.bajadaPs, e.subidaPs)
             }
             mb = e.bajada; ms = e.subida; mt = t; latidos++
-            Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); Grabacion.segundo(e.bajadaPs, e.subidaPs, true); if (Grabacion.sesion?.manual == false) Avisos.descarga(Caja.ahora) else Avisos.sinDescarga(); PingParejo.revisar(); Suma.segundo(); Vpn.segundo(); if (latidos % 20 == 0) { Ordenes.revisar(this@DriverService, ::avisarVigilado); Tragona.revisar(this@DriverService, ::avisarVigilado) }
+            Capacidad.ver(e.bajadaPs, e.subidaPs); Caja.segundo(); Juego.segundo(); Grabacion.segundo(e.bajadaPs, e.subidaPs, true); if (Grabacion.sesion?.manual == false) Avisos.descarga(Caja.ahora) else Avisos.sinDescarga(); PingParejo.revisar(); Suma.segundo(); Vpn.segundo(); Extras.segundo(); if (latidos % 20 == 0) { Ordenes.revisar(this@DriverService, ::avisarVigilado); Tragona.revisar(this@DriverService, ::avisarVigilado) }
             if (latidos % 5 == 0) alCambiarVentana()
             if (latidos % 10 == 0) { Relevo.revisar(e.bajadaPs < 2000); Calor.revisar(); Horarios.revisar(); Enfoque.revisar(); Fila.revisar() }
             if (Ajustes.velocidadEnAviso && ++vuelta % 2 == 0 && getSystemService(PowerManager::class.java).isInteractive) notificar()
@@ -255,10 +261,10 @@ class DriverService : VpnService() {
     }
 
     /** Qué redes hay debajo de la VPN. Al sumar va primero el Wi-Fi, y así Android enseña su dibujo junto a la llave. */
-    fun debajo() { val ip = activa ?: return; val v = listOfNotNull(Suma.red.takeIf { Suma.camino == Suma.LOS_DOS }, redPropia(ip)); if (v.isNotEmpty()) runCatching { setUnderlyingNetworks(v.toTypedArray()) }.onFailure { Motor.anotar("redes de abajo: $it") } }
+    fun debajo() { val ip = activa ?: return; val v = listOfNotNull(if (Puente.activo) Puente.red else null, Suma.red.takeIf { Suma.camino == Suma.LOS_DOS }, redPropia(ip)); if (v.isNotEmpty()) runCatching { setUnderlyingNetworks(v.toTypedArray()) }.onFailure { Motor.anotar("redes de abajo: $it") } }
     private fun redPropia(ip: Ip): Network? {
         val cm = getSystemService(ConnectivityManager::class.java)
-        val mia = direccion(ip.direccion)
+        val mia = direccion(if (dirTubo != 0) dirTubo else ip.direccion)
         @Suppress("DEPRECATION")
         return cm.allNetworks.firstOrNull { n ->
             cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
@@ -307,7 +313,10 @@ class DriverService : VpnService() {
         try { con.claimInterface(e.interfaz, true); Motor.anotar("reinicio del adaptador: ${f(con, e)}") } finally { con.close() }
     }
 
-    private fun soltar() { activa = null; Repetidor.cayo(); despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar(); Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar(); Calor.olvidar(); mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 2500) }
+    private fun cubierto() { Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar(); Extras.alIrse(); debajo(); notificar() }
+    /** Ya no hay quien sostenga la VPN: se cierra, y si tampoco hay adaptador se acaba el servicio. */
+    fun acabarPuente() { if (Motor.estado.fase == Fase.EN_LINEA || activa == null) return; Motor.trabajo.execute { Motor.tunel(-1) }; if (equipo == null && simulador == 0 && !recuperando) { soltar(); terminar(false, false) } else tunel(null) }
+    private fun soltar(aunque: Boolean = false) { if (!aunque && activa != null && Puente.aguanta()) { Repetidor.cayo(); cubierto(); return }; if (activa != null) mano.post { Extras.alIrse() }; activa = null; Repetidor.cayo(); despierto?.let { if (it.isHeld) it.release() }; despierto = null; mano.removeCallbacks(vigia); mano.removeCallbacks(ronda); Cortes.pausar(); Suma.parar(); Fila.parar(); Relevo.apagar(); Oido.parar(); Calor.olvidar(); mano.postDelayed({ if (activa == null) FiltroService.ajustar(this) }, 2500) }
 
     /** Guardián: cada rato mira quién hay en la red y avisa si aparece un equipo que no se había visto. */
     private val ronda = object : Runnable {
@@ -402,8 +411,11 @@ class DriverService : VpnService() {
     private var terminando = false
     private fun terminar(reiniciar: Boolean, porPersona: Boolean) {
         if (terminando) return
+        // El adaptador ya no volvió, pero todo sigue por la VPN con el internet del teléfono: el servicio se queda
+        if (!porPersona && Puente.activo) { recuperando = false; espera++; val con = usb; usb = null; equipo = null; Motor.trabajo.execute { Motor.apagar(reiniciar); con?.close(); guardado.sucio = null }; Motor.estado.apply { fase = if (Usb.buscar(this@DriverService) != null) Fase.APAGADO else Fase.SIN_ADAPTADOR; codigo = 0; redes = emptyList(); this.ip = null; internet = null }; Motor.avisar(); notificar(); return }
+        if (porPersona) { Puente.adios = true; Puente.salir("la persona apagó") }
         terminando = true; recuperando = false; espera++; Repetidor.cerrar()
-        val con = usb; usb = null; soltar()
+        val con = usb; usb = null; soltar(true)
         if (reiniciar) Motor.apagadoEn = SystemClock.elapsedRealtime()
         Motor.trabajo.execute {
             Motor.apagar(reiniciar)
@@ -435,7 +447,7 @@ class DriverService : VpnService() {
 
     private fun aviso(): Notification {
         val e = Motor.estado
-        val texto = when (e.fase) {
+        val texto = if (Puente.activo) "Sigues por ${Vpn.actual?.nombre ?: "tu VPN"} con ${Puente.nombre()}" else when (e.fase) {
             Fase.EN_LINEA -> Juego.nombre(this)?.let { "Jugando $it, lo demás cede" } ?: "Conectado a ${e.red}"
             Fase.CONECTANDO, Fase.VERIFICANDO, Fase.PIDIENDO_IP -> "Conectando a ${e.red}"
             Fase.REPARTE -> "Repartiendo internet en «${Repetidor.nombreEnUso}»"

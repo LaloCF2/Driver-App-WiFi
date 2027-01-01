@@ -15,7 +15,7 @@ object PingParejo {
     @Volatile var aMano: Boolean? = null; set(v) { field = v; revisar() }
     @Volatile var activo = false; private set
     fun revisar() {
-        val si = Motor.estado.fase == Fase.EN_LINEA && (aMano ?: (modo == SIEMPRE || (modo == JUGANDO && (Juego.jugando != null || Perfil.actual == Perfil.JUGAR))))
+        val si = Motor.estado.fase == Fase.EN_LINEA && (Movimiento.corre || aMano ?: (modo == SIEMPRE || (modo == JUGANDO && (Juego.jugando != null || Perfil.actual == Perfil.JUGAR))))
         if (si != activo) { activo = si; Motor.latido(if (si) CADA else 0); Motor.anotar("ping parejo: ${if (si) "encendido" else "apagado"}") }
     }
 }

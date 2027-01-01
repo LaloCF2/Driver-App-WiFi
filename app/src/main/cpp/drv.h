@@ -82,6 +82,7 @@ void drv_usb_tick(void);                            /* unas 50 veces por segundo
 void drv_usb_gone(void);
 void drv_send_ip(const uint8_t *pkt, size_t len);   /* desde el hilo que lee la VPN */
 void drv_get_stats(struct drv_stats *s);
+int drv_senales(int64_t desde, int *v, int max);   /* la senal de cada paquete de los ultimos ms: pares hace cuanto, dBm */
 void drv_watch_link(bool on);                       /* pregunta al chip por el enlace cada 2 s, solo mientras alguien lo mira */
 void drv_info(char *out, size_t cap);               /* lineas "clave=valor" */
 /* Examen del chip: solo preguntas que leen. cuales: un bit por pregunta, en el orden de la lista. Lineas p|clave|estado|bytes|ms|hex */

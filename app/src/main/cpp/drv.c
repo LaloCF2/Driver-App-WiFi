@@ -680,9 +680,13 @@ static void note_rate(const struct rx_vector_1 *v) {
     if (r) { last_rate = r; inf.last_rx = (u32)(m | g << 8 | s << 16); }
 }
 /* La senal de un solo paquete brinca varios dB: se promedia cada cuarto de segundo y se suaviza */
+static struct { int64_t t; int v; } oido_[2048]; static volatile unsigned oido_n;       /* cada paquete por separado, para notar si algo se mueve en medio */
+int drv_senales(int64_t desde, int *v, int max) {      /* ms que hace y dBm, de viejo a nuevo */
+    unsigned n = oido_n, i = n > 2048 ? n - 2000 : 0; int k = 0; int64_t t = now_ms(); for (; i != n; i++) { int64_t a = oido_[i & 2047].t; if (t - a > desde) continue; if (k + 2 > max) break; v[k++] = (int)(t - a); v[k++] = oido_[i & 2047].v; } return k;
+}
 static void note_signal(int v) {
     static int sum, k, soft; static int64_t at; if (v >= 0 || v < -110) return;
-    int64_t t = now_ms(); if (!last_rssi || t - at > 5000) { soft = v * 16; last_rssi = v; sum = k = 0; at = t; return; }
+    int64_t t = now_ms(); oido_[oido_n & 2047].t = t; oido_[oido_n & 2047].v = v; oido_n++; if (!last_rssi || t - at > 5000) { soft = v * 16; last_rssi = v; sum = k = 0; at = t; return; }
     sum += v; k++; if (t - at < 250) return;
     soft += (sum * 16 / k - soft) * 2 / 5; last_rssi = (soft - 8) / 16; sum = k = 0; at = t;
 }
