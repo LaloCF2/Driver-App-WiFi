@@ -170,7 +170,7 @@ class Principal : Activity(), Anfitrion {
         lleva(i)
         if (BuildConfig.DEBUG) com.lalocf.wifidriver.red.Falso.modo = i?.getIntExtra("falso", 0) ?: 0
         if (BuildConfig.DEBUG) i?.getStringExtra("herramienta")?.let { t -> while (pila.isNotEmpty()) cerrar(); if (parte != 3) ir(3); (secciones[3] as? HerramientasSeccion)?.abrir(t); return true }
-        if (BuildConfig.DEBUG) i?.getStringExtra("vpnconf")?.let { x -> val f = Vpn.agregar(String(android.util.Base64.decode(x, android.util.Base64.DEFAULT)), i.getStringExtra("vpnnombre") ?: ""); Motor.anotar("vpn de prueba: ${f ?: "guardada"}"); return true }
+        if (BuildConfig.DEBUG) i?.getStringExtra("vpnconf")?.let { x -> val f = com.lalocf.wifidriver.motor.Vpn.agregar(String(android.util.Base64.decode(x, android.util.Base64.DEFAULT)), i.getStringExtra("vpnnombre") ?: ""); Motor.anotar("vpn de prueba: ${f ?: "guardada"}"); return true }
         if (BuildConfig.DEBUG && i?.hasExtra("normal") == true) { Caja.dePrueba = i.getIntExtra("normal", 0).toFloat(); if (Caja.dePrueba == 0f) Caja.corte(); return true }
         if (!BuildConfig.DEBUG || i?.hasExtra(DriverService.SIMULADOR) != true) return false
         startForegroundService(Intent(this, DriverService::class.java).putExtra(DriverService.SIMULADOR, i.getIntExtra(DriverService.SIMULADOR, 0)))
