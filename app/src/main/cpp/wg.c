@@ -23,7 +23,11 @@ static int64_t ahora(void) { struct timespec t; clock_gettime(CLOCK_BOOTTIME, &t
 static u32 r32(const u8 *p) { return p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 static void w32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static unsigned b16(const u8 *p) { return (unsigned)p[0] << 8 | p[1]; }
+#ifdef __ANDROID__
+static void azar(void *p, size_t n) { arc4random_buf(p, n); }        /* getrandom no esta antes de Android 9 */
+#else
 static void azar(void *p, size_t n) { u8 *b = p; while (n) { ssize_t r = getrandom(b, n, 0); if (r > 0) { b += r; n -= (size_t)r; } } }
+#endif
 static void kdf(const u8 c[32], const u8 *d, size_t n, u8 *a, u8 *b, u8 *x) {       /* hasta tres llaves; a puede ser c */
     u8 s[32], t[33], u[33]; hmac_blake2s(s, c, 32, d, n); u8 uno = 1; hmac_blake2s(t, s, 32, &uno, 1); memcpy(a, t, 32); if (!b) goto fin;
     t[32] = 2; hmac_blake2s(u, s, 32, t, 33); memcpy(b, u, 32); if (!x) goto fin; u[32] = 3; hmac_blake2s(x, s, 32, u, 33);
