@@ -129,11 +129,13 @@ object Alcanza {
     }
     fun mejor(c: Cosa, l: List<Lado>) = l.map { juzga(c, it) }.sortedWith(compareByDescending<Dicho> { it.grado }.thenBy { d -> d.cosa.niveles.indexOfFirst { it.first == d.nivel } }.thenBy { it.lado!!.ping.mediana ?: 999f }).first()
     @Volatile var corre = false; private set; @Volatile var dice = ""; private set; @Volatile var ultimo: Pair<Long, List<Lado>>? = null; private set
+    @Volatile private var alto = false
+    fun cancelar() { alto = true; if (Tope.corriendo) Tope.cancelar() }
     /** Null si empezó. */
     fun medir(conTelefono: Boolean, fin: (List<Lado>, String) -> Unit): String? {
-        if (corre || Tope.corriendo) return "Ya hay una medición en marcha."; if (!enLinea()) return "Conecta el adaptador a una red."; val red = if (conTelefono) Puente.red else null; corre = true; dice = "Midiendo la espera"
+        if (corre || Tope.corriendo) return "Ya hay una medición en marcha."; if (!enLinea()) return "Conecta el adaptador a una red."; val red = if (conTelefono) Puente.red else null; corre = true; dice = "Midiendo la espera"; alto = false
         thread(name = "alcanza") {
-            val p1 = Medir.ping("1.1.1.1", 20, 100); val p2 = red?.let { Medir.ping("1.1.1.1", 20, 100, it) }; dice = "Midiendo la subida"; val sube = runCatching { subida() }.onFailure { Motor.anotar("alcanza: $it") }.getOrNull(); dice = "Midiendo la bajada"
+            val p1 = Medir.ping("1.1.1.1", 20, 100); val p2 = red?.let { Medir.ping("1.1.1.1", 20, 100, it) }; dice = "Midiendo la subida"; val sube = runCatching { subida() }.onFailure { Motor.anotar("alcanza: $it") }.getOrNull(); dice = "Midiendo la bajada"; if (alto) { Motor.enPrincipal { corre = false; dice = ""; fin(emptyList(), "") }; return@thread }
             Motor.enPrincipal { val si = Tope.empezar(if (red != null) listOf(Suma.ADAPTADOR, Suma.TELEFONO) else listOf(Suma.ADAPTADOR), 5) { v, mal ->
                 val l = listOfNotNull(v.firstOrNull { it.camino == Suma.ADAPTADOR }?.let { Lado("Adaptador", it.prom, sube, p1) }, v.firstOrNull { it.camino == Suma.TELEFONO }?.let { Lado(if (Suma.conDatos) "Datos móviles" else "Wi-Fi del teléfono", it.prom, null, p2 ?: p1) }); corre = false; dice = ""; if (l.isNotEmpty()) ultimo = System.currentTimeMillis() to l; fin(l, mal) }; if (!si) { corre = false; dice = ""; fin(emptyList(), "No se pudo medir ahora.") } }
         }; return null

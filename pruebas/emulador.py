@@ -423,6 +423,83 @@ def nuevas19():
     n = cuenta(); di(f"  de la tele por la VPN, apagado: {n}"); revisar(n == 0, "apagado, el Xbox y la tele van sin VPN"); s("Proton y otras VPN"); bajar_a("También el Xbox y la tele"); time.sleep(1); foto("1198-repetidor"); n = cuenta(); di(f"  prendido: {n}"); revisar(n >= 4, "prendido, lo suyo sale por la VPN"); subir(); bajar_a("También el Xbox y la tele"); s("Repetidor", 2); subir(); arriba("Apagar mi red"); time.sleep(2); s("Proton y otras VPN"); arriba("Apagar"); time.sleep(1)
     # ---- la VPN sin el adaptador
     s("Proton y otras VPN"); arriba("Prender"); ver("Protegido por", 25); bajar_a("También sin el adaptador"); time.sleep(1); inicio(); tocar("Desconectar"); ver("Adaptador listo", 15); time.sleep(4); k = (re.search(r"MX-(\d)", sh("logcat -d -s WifiDriver | grep 'vpn: hacia' | tail -1")) or [0, 2])[1]; revisar(hasta(lambda: por(k), 40), "sin adaptador, todo el teléfono sale por la VPN"); s("Proton y otras VPN"); foto("1195-sola"); bajar_a("También sin el adaptador"); subir(); arriba("Apagar"); time.sleep(2); revisar(eco("10.0.2.2"), "y al apagarla el teléfono queda como antes"); inicio(); bajar_a("Casa Lalo"); arriba("Conectar"); revisar(ver("Conectado a Casa Lalo", 30), "y vuelve a entrar"); viva()
+def nuevas20():
+    """Lo de la 1.0.0-10: por los dos lados, presupuesto, puerta con portero, invitación, entrar a la casa, partidas, el mejor camino, alcanza, quién entra, doctor, widgets y preguntas. Con el adaptador en Casa Lalo"""
+    import socket; s = lambda t, n=1.5: (directo(t), time.sleep(n)); corre = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout; reg = lambda q: sh(f"logcat -d -s WifiDriver | grep '{q}' | tail -1").strip()
+    def hasta(q, seg=30):
+        fin = time.time() + seg
+        while time.time() < fin:
+            if q(): return True
+            time.sleep(1)
+        return False
+    def mem(x): sh(f"am start -n {APP}/.Principal --es mem '{x}'"); time.sleep(1)
+    inicio(); sh("svc wifi enable; svc data enable"); c = servidor_wg(2, {}, True); puertas(1); puertas(2); s("Proton y otras VPN")
+    for _ in range(4):
+        m = re.search(r'content-desc="(Cambiar [^"]*)"', fresca())
+        if not m: break
+        bajar_a(m[1]); time.sleep(.5); arriba("Quitarlo"); time.sleep(.5); subir()
+    for k in (1, 2): sh(f"am start -n {APP}/.Principal --es vpnconf {base64.b64encode(c[k - 1].encode()).decode()} --es vpnnombre MX-{k}"); time.sleep(.8)
+    s("Proton y otras VPN"); bajar_a("MX-1"); subir()
+    if not ver("Protegido por MX-1", 15): arriba("Prender")
+    revisar(ver("Protegido por MX-1", 25), "la VPN de prueba conecta")
+    # ---- 132: lo mismo por los dos, contra el WireGuard del núcleo de Linux
+    mem("dobleJugando=b0;dobleModo=n2"); s("Lo mismo por los dos"); foto("1200-doble"); arriba("Mandar por los dos"); revisar(ver("Van por los dos lados", 20), "empieza a mandar por los dos"); cap = subprocess.Popen("sudo timeout 9 tcpdump -lni any 'udp dst port 51821 and dst host 10.99.2.2' 2>/dev/null", shell=True, stdout=subprocess.PIPE, text=True); time.sleep(1); r = sh("ping -i 0.2 -c 30 -W 2 10.77.1.1"); q = cap.communicate()[0]; di("  " + " | ".join(r.strip().splitlines()[-2:]))
+    import collections; p = collections.Counter(re.findall(r"In +IP ([\d.]+) >|In  IP ([\d.]+) >", q)); p = collections.Counter(re.findall(r"IP ([\d.]+) > 10\.99\.2\.2\.51821", q)); di(f"  llegan al servidor desde: {dict(p.most_common(4))}"); revisar(len([1 for v in p.values() if v >= 25]) >= 2, "al servidor le llega cada paquete por dos caminos"); revisar(" 0% packet loss" in r and "DUP" not in r, "el servidor tira el repetido: nada perdido y nada doble"); foto("1201-van")
+    z = subprocess.Popen(["adb", "shell", "ping -i 0.1 -c 90 -W 2 10.77.1.1"], stdout=subprocess.PIPE, text=True); time.sleep(3); open("/tmp/sin_aire", "w").close(); time.sleep(4); foto("1202-sin-aire"); os.remove("/tmp/sin_aire"); r = z.communicate()[0]; di("  " + " | ".join(r.strip().splitlines()[-2:])); m = re.search(r"(\d+)% packet loss", r); revisar(bool(m) and int(m[1]) <= 2, "con el adaptador callado cuatro segundos no se pierde nada"); time.sleep(6)
+    # ---- 133: con datos móviles y un tope de 1 MB
+    sh("svc wifi disable"); time.sleep(6); mem("presuMb=n1"); s("Lo mismo por los dos"); ver("Van por los dos lados", 30); sh("ping -s 1300 -i 0.02 -c 300 10.77.1.1 > /dev/null"); time.sleep(2); s("Presupuesto de datos"); foto("1205-presupuesto"); sh("ping -s 1300 -i 0.02 -c 500 10.77.1.1 > /dev/null"); revisar(hasta(lambda: "se llegó a" in reg("presupuesto:"), 15), "cuenta los datos y llega al límite"); revisar(hasta(lambda: "apagado" in reg("doble:"), 10), "y deja de usarlos"); time.sleep(1); foto("1206-acabado"); arriba("Seguir por hoy"); revisar(hasta(lambda: "por los dos" in reg("doble:"), 15), "«Seguir por hoy» lo regresa"); foto("1207-sigue"); mem("presuMb=n200"); s("Lo mismo por los dos"); arriba("Mandar por los dos"); sh("svc wifi enable"); time.sleep(8)
+    # ---- 131 y 130: la puerta, el portero y la invitación
+    subprocess.run("sudo ip addr add 187.190.1.1/32 dev lo; sudo ip addr add 187.190.1.2/32 dev lo", shell=True); subprocess.Popen(["adb", "shell", "while true; do toybox nc -l -p 19132 > /dev/null; done"]); mem("puertaLocal=n19132"); s("Puerta a tu casa"); arriba("Abrir la puerta"); revisar(hasta(lambda: "40123" in fresca(), 30), "abre la puerta"); time.sleep(3)
+    def entra(de):
+        x = socket.socket(); x.settimeout(5); x.bind((de, 0))
+        try: x.connect(("10.77.1.2", 40123)); x.send(b"hola\n"); return x
+        except OSError as e: di(f"  {de}: {e}"); x.close(); return None
+    v = entra("187.190.1.1"); revisar(v is not None, "alguien de afuera entra al servidor"); revisar(hasta(lambda: "187.190.1.1" in reg("portero: entr"), 15), "el portero lo nota"); s("Portero", 3); foto("1210-portero"); p = fresca(); revisar("México" in p, "y dice de qué país llega"); arriba("México"); time.sleep(1); foto("1211-quien"); arriba("No dejarlo entrar nunca"); time.sleep(7); foto("1212-fuera"); v and v.close(); revisar(entra("187.190.1.1") is None, "sacado, ya no entra"); w = entra("187.190.1.2"); revisar(w is not None, "y los demás sí"); w and w.close(); bajar(); foto("1213-abajo"); subir(); time.sleep(1); bajar_a("Dejar entrar a 187.190.1.1"); time.sleep(1); w = entra("187.190.1.1"); revisar(w is not None, "perdonado, vuelve a entrar"); w and w.close()
+    s("Invitación a Minecraft", 2); foto("1215-invitacion"); p = fresca(); revisar("Lista para mandar" in p and "Código para entrar a Servidor de Lalo" in p, "arma la invitación"); mem("invitaMandada=s1.1.1.1:5"); s("Invitación a Minecraft", 2); foto("1216-vieja"); revisar("Cambió: manda la nueva" in fresca(), "nota que la dirección ya no es la misma")
+    h = time.localtime(); hh = int(sh("date +%H")) * 60; mem(f"porteroDe=n{(hh + 180) % 1440};porteroA=n{(hh + 300) % 1440}"); s("Portero", 2); bajar_a("Abrir solo a ciertas horas"); time.sleep(4); revisar(hasta(lambda: "Abre a las" in fresca(), 15), "fuera de hora se cierra"); subir(); foto("1217-horario"); bajar_a("Abrir solo a ciertas horas"); time.sleep(2)
+    # ---- 129: la tablet en casa y el teléfono en la calle, los dos en este mismo aparato. El camino es el de verdad: servidor de Proton, puerto prestado, y adentro
+    dejado = []
+    class Tablon(http.server.BaseHTTPRequestHandler):
+        def do_POST(self): d = self.rfile.read(int(self.headers["Content-Length"])); dejado.append((self.path, d.decode())); self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+        def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(b"".join(json.dumps({"event": "message", "message": m}).encode() + b"\n" for t, m in dejado if self.path.startswith(t)))
+        def log_message(self, *a): pass
+    threading.Thread(target=http.server.ThreadingHTTPServer(("10.77.1.1", 8095), Tablon).serve_forever, daemon=True).start()
+    def relevo():
+        e = socket.socket(); e.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); e.bind(("10.77.1.1", 41000)); e.listen(32)
+        def pasa(a, b):
+            try:
+                while (d := a.recv(65536)): b.sendall(d)
+            except OSError: pass
+            for q in (a, b):
+                try: q.shutdown(socket.SHUT_RDWR)
+                except OSError: pass
+        while True:
+            a, _ = e.accept(); b = socket.socket()
+            try: b.connect(("10.77.1.2", 40123))
+            except OSError: a.close(); continue
+            threading.Thread(target=pasa, args=(a, b), daemon=True).start(); threading.Thread(target=pasa, args=(b, a), daemon=True).start()
+    threading.Thread(target=relevo, daemon=True).start(); sh(f"am start -n {APP}/.Principal --es casaprueba '10.77.1.1:41000,http://10.77.1.1:8095'"); time.sleep(1); s("Entrar a tu casa", 2); foto("1220-casa"); bajar_a("Este aparato abre la puerta"); time.sleep(8); foto("1221-sirve"); revisar(hasta(lambda: len(dejado) > 0, 25), "deja su dirección en el tablón"); di(f"  {dejado[:1]}"); revisar(bool(dejado) and "40123" not in dejado[0][1] and "." not in dejado[0][1], "y va cifrada"); subir(); arriba("Entrar a mi casa"); revisar(ver("Estás en casa", 30), "entra desde afuera con la llave de los dos"); time.sleep(1); foto("1222-dentro"); di("  " + reg("casa:")); arriba("Tu módem"); time.sleep(5); foto("1223-modem"); g = sh("printf 'GET / HTTP/1.0\\r\\n\\r\\n' | nc -w 6 127.0.0.1 48100"); di(f"  por el túnel: {g[:80]!r}"); revisar("HTTP/1" in g and "502" not in g[:20], "y abre la página del módem de la casa"); atras()
+    malo = socket.socket(); malo.settimeout(6); malo.connect(("10.77.1.1", 41000)); malo.send(b"GET / HTTP/1.0\r\n\r\n" * 4)
+    try: d = b"".join(iter(lambda: malo.recv(4096), b""))
+    except OSError: d = b""
+    di(f"  a un extraño: {len(d)} bytes"); revisar(len(d) < 64 and b"HTTP" not in d, "a quien no tiene la llave no le contesta nada"); s("Entrar a tu casa"); bajar_a("Este aparato abre la puerta"); s("Puerta a tu casa"); arriba("Abrir la puerta"); time.sleep(1)
+    # ---- 135 y 136: una partida de mentira: paquetes chicos y seguidos, como los de un juego
+    mem("juegoShell=b1;juegoAuto=b1"); j = subprocess.Popen(["adb", "shell", "while true; do echo hola; sleep 0.04; done | toybox nc -u 10.99.2.2 9050"]); revisar(hasta(lambda: "Jugando" in (directo("Mis partidas") or time.sleep(1) or fresca()), 40), "nota que empezó la partida"); time.sleep(40); foto("1230-jugando"); open("/tmp/sin_aire", "w").close(); time.sleep(5); os.remove("/tmp/sin_aire"); time.sleep(50); j.kill(); sh("pkill -f 9050; pkill toybox"); revisar(hasta(lambda: reg("partida:"), 60), "al cerrar hace el resumen"); di("  " + reg("partida:")); s("Mis partidas", 2); foto("1231-partidas"); sh("input tap 500 480"); time.sleep(1.5); foto("1232-una"); revisar("brinco" in fresca(), "y dice en qué minuto brincó"); mem("juegoShell=b0;srvIp_com.android.chrome=s10.99.2.2")
+    s("El mejor camino", 4); foto("1235-caminos")
+    if "Chrome" not in fresca(): di("  no sale Chrome entre los juegos")
+    else:
+        bajar_a("Chrome"); revisar(hasta(lambda: "hasta " in fresca() and "Directo" in fresca(), 60), "compara directo contra cada servidor"); time.sleep(1); foto("1236-resultado"); revisar("no contestó" not in fresca(), "y los tres contestan")
+    # ---- 134
+    s("¿Alcanza para esto?"); foto("1240-alcanza"); arriba("Medir ahora"); time.sleep(6); foto("1241-midiendo"); revisar(ver("Película o serie", 90), "dice para qué alcanza"); time.sleep(1); foto("1242-alcanza"); bajar(); foto("1243-alcanza")
+    # ---- 137: un día escrito a mano
+    hoy = sh("date +%F").strip(); f = "/tmp/a.txt"; open(f, "w").write("".join(f"{r} 5a:11:22:33:44:01{' 5a:11:22:33:44:02' if r < 90 or r > 200 else ''}{' 5a:11:22:33:44:03' if 120 < r < 140 or 180 < r < 190 else ''}\n" for r in list(range(0, 160)) + list(range(175, 230)))); adb("push", f, "/data/local/tmp/a.txt"); sh(f"run-as {APP} sh -c 'mkdir -p files/asistencia; cat /data/local/tmp/a.txt > files/asistencia/{hoy}.txt'"); s("Quién entra y a qué hora", 2); bajar_a("Apuntar quién está"); time.sleep(1); foto("1250-asistencia"); revisar("12:00 am a" in fresca(), "pinta el día de cada aparato"); sh("input tap 540 660"); time.sleep(1); foto("1251-nombre"); atras(); atras()
+    # ---- 138
+    s("Repetidor", 3); bajar(); leer_clave(); subir(); tocar("Prender mi red"); revisar(ver("2 aparatos conectados", 60), "el repetidor recibe a la tele"); s("Doctor de la tele y el Xbox", 2); foto("1260-doctor"); bajar_a("tele"); time.sleep(1); foto("1261-que-es"); arriba("Una tele"); time.sleep(6); foto("1262-revisando"); revisar(hasta(lambda: "Está sano" in fresca() or "Le encontré" in fresca(), 45), "el doctor da su diagnóstico"); time.sleep(1); foto("1263-diagnostico"); s("Repetidor", 2); subir(); arriba("Apagar mi red"); time.sleep(2)
+    # ---- 139 y 140
+    s("Widgets para tu inicio", 3); foto("1270-widgets"); bajar(); foto("1271-widgets"); subir(); arriba("Ponerlo en mi inicio"); time.sleep(2); foto("1272-poner"); tocar("Add automatically", 4) or tocar("Add to home screen", 4); time.sleep(3); atras(); n = len(re.findall("WidgetVelocidad", sh("dumpsys appwidget | grep -A60 '^Widgets:'"))); di(f"  puestos: {n}"); revisar(n > 0, "el widget queda en el inicio"); sh("input keyevent HOME"); time.sleep(5); foto("1273-inicio"); sh(f"am start -n {APP}/.Principal"); time.sleep(1)
+    s("Pregúntale a la app"); foto("1280-pregunta"); q = ["¿Cómo va mi internet?", "¿Cómo estuvo mi última partida?", "¿Por dónde va Proton?", "¿Se cortó hoy?", "¿Cuánto he gastado?", "¿Qué app gasta más?", "¿A qué hora va más rápido?", "¿Quién está en mi red?", "¿Alcanza para una película?", "¿Cuánto lleva prendido el módem?", "¿Alguien entró a mi servidor?", "¿Por qué se trabó hace rato?"]
+    for i, t in enumerate(q): s("Pregúntale a la app", 1); bajar_a(t); subir(); time.sleep(1.5); ver("Revisando", 0); hasta(lambda: "Revisando…" not in fresca(), 20); p = fresca(); r = re.findall(r'text="([^"]{12,})"', p); k = [x for x in r if x not in q and x != "Pregúntale a la app" and "Contesto con" not in x]; di(f"  {t} → {k[:1]}"); i in (0, 1, 2, 7) and foto(f"1281-{i}")
+    revisar("no pude" not in reg("pregunta:"), "contesta sin tropezar"); s("Prender y apagar"); bajar(2); foto("1290-llaves"); s("Proton y otras VPN"); arriba("Apagar"); time.sleep(1); inicio(); viva()
 def compartir(u): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{u}' -n {APP}/.Principal"); time.sleep(1.5)
 def buscar(t): tocar("Herramientas"); time.sleep(.5); subir(); tocar("Buscar: ping, QR, anuncios…"); time.sleep(.8); sh(f"input text {t}"); time.sleep(1)
 def inicio():
@@ -785,9 +862,9 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if ULTIMO: nuevas19()
-    elif NUEVO: nuevas19(); nuevas18(); nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
-    else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); nuevas17(); nuevas18(); nuevas19(); cada_una("con adaptador"); copia_completa()
+    if ULTIMO: nuevas20()
+    elif NUEVO: nuevas20(); nuevas19(); nuevas18(); nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
+    else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); nuevas17(); nuevas18(); nuevas19(); nuevas20(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
     log = sh("logcat -d")
     revisar(not cierres(), "sin cierres inesperados")

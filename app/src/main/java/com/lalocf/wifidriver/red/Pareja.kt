@@ -68,7 +68,8 @@ object Pareja {
     /** Para sacar otras llaves de ella. */
     internal fun secreto() = llave()
     /** El otro está en la misma red y contesta. */
-    fun cerca() = ip.isNotEmpty() && mias().any { it.first.substringBeforeLast('.') == ip.substringBeforeLast('.') } && abre(ip, 500)
+    fun cerca(): Boolean { if (ip.isEmpty()) ip = Mem.s("parejaIp") ?: ""; return ip.isNotEmpty() && mias().any { it.first.substringBeforeLast('.') == ip.substringBeforeLast('.') } && abre(ip, 500) }
+    internal fun dePrueba() { if (!enlazada) guarda(Base64.encodeToString(ByteArray(32) { it.toByte() }, Base64.NO_WRAP), "Tablet de prueba", "") }
     fun separar() { Guardado(app).borraSecreto("pareja"); Mem.pon("parejaNombre", null as String?); Mem.pon("parejaIp", null as String?); ip = ""; revisar(); Motor.anotar("se separaron los dos aparatos") }
 
     // ---- código ----

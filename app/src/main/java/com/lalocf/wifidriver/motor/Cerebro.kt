@@ -78,7 +78,7 @@ object Juego {
     @Suppress("DEPRECATION") private fun deFabrica(i: ApplicationInfo) = i.category == ApplicationInfo.CATEGORY_GAME || i.flags and ApplicationInfo.FLAG_IS_GAME != 0
     fun es(i: ApplicationInfo) = if (i.packageName in Mem.lista("juegoSi")) true else if (i.packageName in Mem.lista("juegoNo")) false else deFabrica(i)
     fun marcar(i: ApplicationInfo, si: Boolean) { Mem.pon("juegoSi", Mem.lista("juegoSi").let { if (si) it + i.packageName else it - i.packageName }); Mem.pon("juegoNo", Mem.lista("juegoNo").let { if (si) it - i.packageName else it + i.packageName }); thread { releer() } }
-    fun releer() { uids = runCatching { Apps.instaladas(app).filter { es(it) }.associate { it.uid to it.packageName } }.getOrDefault(emptyMap()) }
+    fun releer() { uids = runCatching { Apps.instaladas(app).filter { es(it) }.associate { it.uid to it.packageName } + if (com.lalocf.wifidriver.BuildConfig.DEBUG && Mem.b("juegoShell", false)) mapOf(2000 to "com.android.chrome") else emptyMap() }.getOrDefault(emptyMap()) }
 
     private fun tope() = when (reparto) { 0 -> 600; 2 -> Capacidad.baja / 2; else -> (Capacidad.baja * .18f).toInt().coerceAtLeast(1200) }
     private fun poner(si: Boolean) { puesto = si; Motor.juego(uids.keys.toIntArray(), if (si) tope() else 0); Fila.revisar() }

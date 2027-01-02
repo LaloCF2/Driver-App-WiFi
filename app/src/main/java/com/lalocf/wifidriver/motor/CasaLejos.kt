@@ -80,7 +80,8 @@ object CasaLejos {
     private fun tema() = llave("tablon")!!.take(14).joinToString("") { "%02x".format(it) }
     private fun sella(s: String): String { val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(llave("direccion")!!, "AES")); return Base64.encodeToString(c.iv + c.doFinal(s.toByteArray()), Base64.NO_WRAP or Base64.URL_SAFE) }
     private fun abre(s: String): String? = runCatching { val b = Base64.decode(s.trim(), Base64.URL_SAFE); val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, SecretKeySpec(llave("direccion")!!, "AES"), GCMParameterSpec(128, b, 0, 12)); String(c.doFinal(b, 12, b.size - 12)) }.getOrNull()
-    internal var TABLON = "https://ntfy.sh"
+    internal var TABLON = "https://ntfy.sh"; private set
+    internal fun dePrueba(x: String) { x.split(',').let { (d, t) -> TABLON = t; sabidaEl = 0; sabida = d; sabidaEl = 0 }; revisar() }
     /** El servicio guarda el mensaje medio día: se vuelve a poner antes, y cada vez que cambia. */
     private fun publicar() {
         val d = direccion() ?: return; val t = System.currentTimeMillis(); if (!tablon || poniendo || d == puesta && t - cuando < 5 * 3_600_000L) return
@@ -104,7 +105,7 @@ object CasaLejos {
         if (!Pareja.enlazada) return "Primero enlaza tus dos aparatos en «Mi otro aparato»."
         val q = JSONObject().put("q", "lista").put("busca", busca); val probadas = HashSet<String>(); var error: Exception? = null
         fun prueba(d: String, m: String): Boolean { if (d.isEmpty() || !probadas.add(d)) return false; for (f in listOf(false, true)) { if (f && (Puente.red == null || m.startsWith("En"))) continue; try { val (s, _, r) = habla(d, f, q); s.close(); nombre = r.optString("n"); porFuera = f; donde = d; modo = m; val a = r.getJSONArray("v"); cosas = (0 until a.length()).map { a.getJSONObject(it).let { o -> Cosa(o.getString("n"), o.getString("h"), o.getInt("p"), o.optString("t")) } }.distinctBy { it.h to it.p }; Motor.anotar("casa: entré, ${cosas.size} cosas"); return true } catch (e: Exception) { error = e } }; return false }
-        if (Pareja.ip.isNotEmpty() && Pareja.cerca() && prueba("${Pareja.ip}:$PUERTO", "En la misma red")) return null
+        if (Pareja.cerca() && prueba("${Pareja.ip}:$PUERTO", "En la misma red")) return null
         if (prueba(sabida, "Desde afuera")) return null; if (tablon) delTablon()?.let { if (prueba(it, "Desde afuera")) return null }
         modo = ""; Motor.anotar("casa: no entré, $error"); return if (probadas.isEmpty()) "Todavía no sé la dirección de tu casa. Junta los dos aparatos una vez en la misma red, con el otro ya listo." else if (error is javax.crypto.AEADBadTagException || error is java.io.EOFException) "Contestó alguien que no tiene tu llave. Enlaza otra vez los dos aparatos." else "Tu casa no contesta. Revisa que el otro aparato esté prendido, con su VPN conectada."
     }
