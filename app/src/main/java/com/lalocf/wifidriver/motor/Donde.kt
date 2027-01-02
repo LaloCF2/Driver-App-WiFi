@@ -38,11 +38,13 @@ object Donde {
             override fun onAvailable(n: Network) = pronto(); override fun onLost(n: Network) = pronto()
             override fun onLinkPropertiesChanged(n: Network, l: android.net.LinkProperties) = pronto()
         }) }
+        // Al cerrarse nuestra propia VPN el Wi-Fi no cambia, pero sí cuál es la red de salida
+        runCatching { m.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() { override fun onAvailable(n: Network) = pronto(); override fun onLost(n: Network) = pronto() }) }
         // Con la app cerrada, Android la despierta al cambiar de red
         runCatching { m.registerNetworkCallback(pide, PendingIntent.getBroadcast(app, 9, Intent(app, CambioRed::class.java), PendingIntent.FLAG_UPDATE_CURRENT or if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)) }
         pronto()
     }
-    private val toca = Runnable { revisar() }
+    private val toca = Runnable { revisar() }; private var vacias = 0
     fun pronto(ms: Long = 700) { mano.removeCallbacks(toca); mano.postDelayed(toca, ms) }
 
     /** En el hilo principal. */
@@ -50,7 +52,10 @@ object Donde {
         val m = cm ?: return; val e = Motor.estado; val on = e.fase == Fase.EN_LINEA && e.red.isNotEmpty()
         @Suppress("DEPRECATION") val sola = m.allNetworks.none { n -> m.getNetworkCapabilities(n)?.let { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) } == true }
         if (on) sinNombre = false
-        val k = if (on) deRed(e.red) else deTelefono(); val otra = k != clave || on != conAdaptador; val ventana = sola != sinRedPropia
+        val k = if (on) deRed(e.red) else deTelefono()
+        // Hay red, pero Android todavía no dice por cuál se sale: pasa un instante al soltar el adaptador
+        if (k.isNotEmpty()) vacias = 0 else if (!sola && ++vacias <= 5) return pronto(800)
+        val otra = k != clave || on != conAdaptador; val ventana = sola != sinRedPropia
         clave = k; conAdaptador = on; sinRedPropia = sola
         if (ventana) DriverService.actual?.alCambiarVentana()
         if (!otra) return
