@@ -1,0 +1,829 @@
+--------- beginning of main
+01-02 13:51:50.132 I/WifiDriver( 3488): lista de anuncios: 49425 sitios en 23 ms
+01-02 13:51:52.550 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 13:53:04.098 I/WifiDriver( 3488): simulador en el puerto 9999: true
+01-02 13:53:04.102 I/WifiDriver( 3488): estado 1 codigo 0
+01-02 13:53:04.108 I/WifiDriver( 3488): estado 1 codigo 0
+01-02 13:53:04.109 I/WifiDriver( 3488): paso 1: Saludando al adaptador
+01-02 13:53:04.109 I/WifiDriver( 3488): paso 1: Saludando al adaptador
+01-02 13:53:04.224 I/WifiDriver( 3488): paso 2: Identificando el chip
+01-02 13:53:04.224 I/WifiDriver( 3488): paso 2: Identificando el chip
+01-02 13:53:04.229 I/WifiDriver( 3488): chip_id=7, chip_sub_id=1
+01-02 13:53:04.229 I/WifiDriver( 3488): chip_id=7, chip_sub_id=1
+01-02 13:53:04.231 I/WifiDriver( 3488): set_bbpll_config rd_mem_addr_cfm.memdata:0
+01-02 13:53:04.231 I/WifiDriver( 3488): set_bbpll_config rd_mem_addr_cfm.memdata:0
+01-02 13:53:04.231 I/WifiDriver( 3488): set_bbpll_config Crystal not provided by CPU
+01-02 13:53:04.231 I/WifiDriver( 3488): set_bbpll_config Crystal not provided by CPU
+01-02 13:53:04.236 I/WifiDriver( 3488): [0x40500010]=0
+01-02 13:53:04.236 I/WifiDriver( 3488): [0x40500010]=0
+01-02 13:53:04.331 I/WifiDriver( 3488): chip_id=07 sub=01 mcu=0
+01-02 13:53:04.332 I/WifiDriver( 3488): chip_id=07 sub=01 mcu=0
+01-02 13:53:04.339 I/WifiDriver( 3488): paso 3: Cargando el firmware
+01-02 13:53:04.354 I/WifiDriver( 3488): paso 3: Cargando el firmware
+01-02 13:53:04.378 I/WifiDriver( 3488): ### Upload fmacfw_patch_8800dc_u02.bin firmware, @ = 180000
+01-02 13:53:04.390 I/WifiDriver( 3488): ### Upload fmacfw_patch_8800dc_u02.bin firmware, @ = 180000
+01-02 13:53:04.396 I/WifiDriver( 3488): size=31784, dst[0]=7a00edd0
+01-02 13:53:04.420 I/WifiDriver( 3488): size=31784, dst[0]=7a00edd0
+01-02 13:53:04.574 I/WifiDriver( 3488): wifisetting_cfg_addr=111000, ldpc_cfg_addr=113000, agc_cfg_addr=114000, txgain_cfg_addr=115000
+01-02 13:53:04.575 I/WifiDriver( 3488): wifisetting_cfg_addr=111000, ldpc_cfg_addr=113000, agc_cfg_addr=114000, txgain_cfg_addr=115000
+01-02 13:53:04.667 I/WifiDriver( 3488): ### Upload fmacfw_patch_tbl_8800dc_u02.bin
+01-02 13:53:04.667 I/WifiDriver( 3488): ### Upload fmacfw_patch_tbl_8800dc_u02.bin
+01-02 13:53:04.668 I/WifiDriver( 3488): tbl size = 1016
+01-02 13:53:04.669 I/WifiDriver( 3488): tbl size = 1016
+01-02 13:53:04.669 I/WifiDriver( 3488): FMACFW_PATCH_TBL_8800DC_U02_DESCRIBE_BASE = 187f00
+01-02 13:53:04.669 I/WifiDriver( 3488): FMACFW_PATCH_TBL_8800DC_U02_DESCRIBE_BASE = 187f00
+01-02 13:53:04.684 I/WifiDriver( 3488): la Dec 05 2025 16:40:49 - gba641f4
+01-02 13:53:04.684 I/WifiDriver( 3488): la Dec 05 2025 16:40:49 - gba641f4
+01-02 13:53:04.685 I/WifiDriver( 3488): patch_tbl:  110888  181235
+01-02 13:53:04.685 I/WifiDriver( 3488): patch_tbl:  110888  181235
+01-02 13:53:04.698 I/WifiDriver( 3488): patch_tbl:  1108ec  184e09
+01-02 13:53:04.698 I/WifiDriver( 3488): patch_tbl:  1108ec  184e09
+01-02 13:53:04.721 I/WifiDriver( 3488): patch_tbl:  110874  181295
+01-02 13:53:04.722 I/WifiDriver( 3488): patch_tbl:  110874  181295
+01-02 13:53:04.735 I/WifiDriver( 3488): patch_tbl:  110658  181b25
+01-02 13:53:04.735 I/WifiDriver( 3488): patch_tbl:  110658  181b25
+01-02 13:53:04.758 I/WifiDriver( 3488): patch_tbl:  1107dc  1875a5
+01-02 13:53:04.758 I/WifiDriver( 3488): patch_tbl:  1107dc  1875a5
+01-02 13:53:04.771 I/WifiDriver( 3488): patch_tbl:  11055c  184159
+01-02 13:53:04.771 I/WifiDriver( 3488): patch_tbl:  11055c  184159
+01-02 13:53:04.776 I/WifiDriver( 3488): patch_tbl:  110758  18754d
+01-02 13:53:04.776 I/WifiDriver( 3488): patch_tbl:  110758  18754d
+01-02 13:53:04.785 I/WifiDriver( 3488): patch_tbl:  110620  1876a5
+01-02 13:53:04.785 I/WifiDriver( 3488): patch_tbl:  110620  1876a5
+01-02 13:53:04.801 I/WifiDriver( 3488): patch_tbl:  1107e0  181bb5
+01-02 13:53:04.839 I/WifiDriver( 3488): patch_tbl:  1107e0  181bb5
+01-02 13:53:04.874 I/WifiDriver( 3488): patch_tbl:  110838  181df1
+01-02 13:53:04.874 I/WifiDriver( 3488): patch_tbl:  110838  181df1
+01-02 13:53:04.883 I/WifiDriver( 3488): patch_tbl:  1104f4  182071
+01-02 13:53:04.883 I/WifiDriver( 3488): patch_tbl:  1104f4  182071
+01-02 13:53:04.885 I/WifiDriver( 3488): patch_tbl:  110490  182f25
+01-02 13:53:04.885 I/WifiDriver( 3488): patch_tbl:  110490  182f25
+01-02 13:53:04.916 I/WifiDriver( 3488): patch_tbl:  110420  18230d
+01-02 13:53:04.916 I/WifiDriver( 3488): patch_tbl:  110420  18230d
+01-02 13:53:04.947 I/WifiDriver( 3488): patch_tbl:  11048c  182429
+01-02 13:53:04.948 I/WifiDriver( 3488): patch_tbl:  11048c  182429
+01-02 13:53:04.950 I/WifiDriver( 3488): patch_tbl:  110688  1824cd
+01-02 13:53:04.950 I/WifiDriver( 3488): patch_tbl:  110688  1824cd
+01-02 13:53:04.977 I/WifiDriver( 3488): patch_tbl:  110738  182e65
+01-02 13:53:04.977 I/WifiDriver( 3488): patch_tbl:  110738  182e65
+01-02 13:53:04.993 I/WifiDriver( 3488): patch_tbl:  110740  184711
+01-02 13:53:04.994 I/WifiDriver( 3488): patch_tbl:  110740  184711
+01-02 13:53:05.030 I/WifiDriver( 3488): patch_tbl:  110528  187815
+01-02 13:53:05.030 I/WifiDriver( 3488): patch_tbl:  110528  187815
+01-02 13:53:05.063 I/WifiDriver( 3488): patch_tbl:  110554  182f79
+01-02 13:53:05.063 I/WifiDriver( 3488): patch_tbl:  110554  182f79
+01-02 13:53:05.072 I/WifiDriver( 3488): patch_tbl:  110798  183605
+01-02 13:53:05.072 I/WifiDriver( 3488): patch_tbl:  110798  183605
+01-02 13:53:05.081 I/WifiDriver( 3488): patch_tbl:  1106dc  183019
+01-02 13:53:05.082 I/WifiDriver( 3488): patch_tbl:  1106dc  183019
+01-02 13:53:05.113 I/WifiDriver( 3488): patch_tbl:  110584  1830e9
+01-02 13:53:05.116 I/WifiDriver( 3488): patch_tbl:  110584  1830e9
+01-02 13:53:05.143 I/WifiDriver( 3488): patch_tbl:  110588  1832c1
+01-02 13:53:05.143 I/WifiDriver( 3488): patch_tbl:  110588  1832c1
+01-02 13:53:05.161 I/WifiDriver( 3488): patch_tbl:  110634  1855cd
+01-02 13:53:05.162 I/WifiDriver( 3488): patch_tbl:  110634  1855cd
+01-02 13:53:05.211 I/WifiDriver( 3488): patch_tbl:  110638  1857a5
+01-02 13:53:05.211 I/WifiDriver( 3488): patch_tbl:  110638  1857a5
+01-02 13:53:05.258 I/WifiDriver( 3488): patch_tbl:  110640  1859ad
+01-02 13:53:05.259 I/WifiDriver( 3488): patch_tbl:  110640  1859ad
+01-02 13:53:05.312 I/WifiDriver( 3488): patch_tbl:  11086c  185a69
+01-02 13:53:05.313 I/WifiDriver( 3488): patch_tbl:  11086c  185a69
+01-02 13:53:05.376 I/WifiDriver( 3488): patch_tbl:  1105fc  185ac5
+01-02 13:53:05.376 I/WifiDriver( 3488): patch_tbl:  1105fc  185ac5
+01-02 13:53:05.380 I/WifiDriver( 3488): patch_tbl:  1105f0  186625
+01-02 13:53:05.380 I/WifiDriver( 3488): patch_tbl:  1105f0  186625
+01-02 13:53:05.387 I/WifiDriver( 3488): patch_tbl:  110860  18572d
+01-02 13:53:05.387 I/WifiDriver( 3488): patch_tbl:  110860  18572d
+01-02 13:53:05.450 I/WifiDriver( 3488): patch_tbl:  11081c  1851e1
+01-02 13:53:05.450 I/WifiDriver( 3488): patch_tbl:  11081c  1851e1
+01-02 13:53:05.533 I/WifiDriver( 3488): patch_tbl:  1105a4  185e8d
+01-02 13:53:05.533 I/WifiDriver( 3488): patch_tbl:  1105a4  185e8d
+01-02 13:53:05.538 I/WifiDriver( 3488): patch_tbl:  1105c8  185f5d
+01-02 13:53:05.538 I/WifiDriver( 3488): patch_tbl:  1105c8  185f5d
+01-02 13:53:05.569 I/WifiDriver( 3488): patch_tbl:  110810  185299
+01-02 13:53:05.570 I/WifiDriver( 3488): patch_tbl:  110810  185299
+01-02 13:53:05.643 I/WifiDriver( 3488): patch_tbl:  1108c4  183859
+01-02 13:53:05.643 I/WifiDriver( 3488): patch_tbl:  1108c4  183859
+01-02 13:53:05.677 I/WifiDriver( 3488): patch_tbl:  1108c8  1836f5
+01-02 13:53:05.677 I/WifiDriver( 3488): patch_tbl:  1108c8  1836f5
+01-02 13:53:05.719 I/WifiDriver( 3488): patch_tbl:  110628  1839d1
+01-02 13:53:05.747 I/WifiDriver( 3488): patch_tbl:  110628  1839d1
+01-02 13:53:05.759 I/WifiDriver( 3488): patch_tbl:  110750  186715
+01-02 13:53:05.759 I/WifiDriver( 3488): patch_tbl:  110750  186715
+01-02 13:53:05.789 I/WifiDriver( 3488): patch_tbl:  1106d8  186759
+01-02 13:53:05.789 I/WifiDriver( 3488): patch_tbl:  1106d8  186759
+01-02 13:53:05.797 I/WifiDriver( 3488): patch_tbl:  11085c  183e35
+01-02 13:53:05.797 I/WifiDriver( 3488): patch_tbl:  11085c  183e35
+01-02 13:53:05.813 I/WifiDriver( 3488): patch_tbl:  110518  186a0d
+01-02 13:53:05.813 I/WifiDriver( 3488): patch_tbl:  110518  186a0d
+01-02 13:53:05.859 I/WifiDriver( 3488): patch_tbl:  1105e0  181fa9
+01-02 13:53:05.859 I/WifiDriver( 3488): patch_tbl:  1105e0  181fa9
+01-02 13:53:05.880 I/WifiDriver( 3488): patch_tbl:  1107d8  18367d
+01-02 13:53:05.881 I/WifiDriver( 3488): patch_tbl:  1107d8  18367d
+01-02 13:53:05.903 I/WifiDriver( 3488): patch_tbl:  1103d0  186a6d
+01-02 13:53:05.904 I/WifiDriver( 3488): patch_tbl:  1103d0  186a6d
+01-02 13:53:05.918 I/WifiDriver( 3488): patch_tbl:  1106c8  187049
+01-02 13:53:05.918 I/WifiDriver( 3488): patch_tbl:  1106c8  187049
+01-02 13:53:05.989 I/WifiDriver( 3488): patch_tbl:  11056c  187015
+01-02 13:53:05.989 I/WifiDriver( 3488): patch_tbl:  11056c  187015
+01-02 13:53:06.030 I/WifiDriver( 3488): patch_tbl:  1106b4  1853f5
+01-02 13:53:06.031 I/WifiDriver( 3488): patch_tbl:  1106b4  1853f5
+01-02 13:53:06.044 I/WifiDriver( 3488): patch_tbl:  110510  187139
+01-02 13:53:06.044 I/WifiDriver( 3488): patch_tbl:  110510  187139
+01-02 13:53:06.047 I/WifiDriver( 3488): patch_tbl:  110550  1871d5
+01-02 13:53:06.048 I/WifiDriver( 3488): patch_tbl:  110550  1871d5
+01-02 13:53:06.050 I/WifiDriver( 3488): patch_tbl:  1104ec  1842c5
+01-02 13:53:06.051 I/WifiDriver( 3488): patch_tbl:  1104ec  1842c5
+01-02 13:53:06.075 I/WifiDriver( 3488): patch_tbl:  1106d4  187451
+01-02 13:53:06.075 I/WifiDriver( 3488): patch_tbl:  1106d4  187451
+01-02 13:53:06.078 I/WifiDriver( 3488): patch_tbl:  11064c  186309
+01-02 13:53:06.078 I/WifiDriver( 3488): patch_tbl:  11064c  186309
+01-02 13:53:06.081 I/WifiDriver( 3488): patch_tbl:  110494  1846dd
+01-02 13:53:06.081 I/WifiDriver( 3488): patch_tbl:  110494  1846dd
+01-02 13:53:06.084 I/WifiDriver( 3488): patch_tbl:  110734  1846f1
+01-02 13:53:06.084 I/WifiDriver( 3488): patch_tbl:  110734  1846f1
+01-02 13:53:06.086 I/WifiDriver( 3488): patch_tbl:  11047c  187499
+01-02 13:53:06.087 I/WifiDriver( 3488): patch_tbl:  11047c  187499
+01-02 13:53:06.092 I/WifiDriver( 3488): patch_tbl:  110880  187645
+01-02 13:53:06.092 I/WifiDriver( 3488): patch_tbl:  110880  187645
+01-02 13:53:06.094 I/WifiDriver( 3488): patch_tbl:  110694  184749
+01-02 13:53:06.094 I/WifiDriver( 3488): patch_tbl:  110694  184749
+01-02 13:53:06.096 I/WifiDriver( 3488): patch_tbl:  110054  181b25
+01-02 13:53:06.096 I/WifiDriver( 3488): patch_tbl:  110054  181b25
+01-02 13:53:06.099 I/WifiDriver( 3488): patch_tbl:  11005c  181b25
+01-02 13:53:06.099 I/WifiDriver( 3488): patch_tbl:  11005c  181b25
+01-02 13:53:06.103 I/WifiDriver( 3488): patch_tbl:  110048  182f25
+01-02 13:53:06.103 I/WifiDriver( 3488): patch_tbl:  110048  182f25
+01-02 13:53:06.197 I/WifiDriver( 3488): patch_tbl:  110088  185a15
+01-02 13:53:06.197 I/WifiDriver( 3488): patch_tbl:  110088  185a15
+01-02 13:53:06.234 I/WifiDriver( 3488): patch_tbl:  1100c4  1853f5
+01-02 13:53:06.234 I/WifiDriver( 3488): patch_tbl:  1100c4  1853f5
+01-02 13:53:06.319 I/WifiDriver( 3488): patch_tbl:  110ef0  185c21
+01-02 13:53:06.319 I/WifiDriver( 3488): patch_tbl:  110ef0  185c21
+01-02 13:53:06.360 I/WifiDriver( 3488): patch_tbl:  110ec0  183c05
+01-02 13:53:06.360 I/WifiDriver( 3488): patch_tbl:  110ec0  183c05
+01-02 13:53:06.381 I/WifiDriver( 3488): patch_tbl:  110da0  183c25
+01-02 13:53:06.381 I/WifiDriver( 3488): patch_tbl:  110da0  183c25
+01-02 13:53:06.414 I/WifiDriver( 3488): patch_tbl:  110dc0  183ddd
+01-02 13:53:06.414 I/WifiDriver( 3488): patch_tbl:  110dc0  183ddd
+01-02 13:53:06.423 I/WifiDriver( 3488): patch_tbl:  110e28  183d71
+01-02 13:53:06.423 I/WifiDriver( 3488): patch_tbl:  110e28  183d71
+01-02 13:53:06.429 I/WifiDriver( 3488): patch_tbl:  1100e0  183d1d
+01-02 13:53:06.429 I/WifiDriver( 3488): patch_tbl:  1100e0  183d1d
+01-02 13:53:06.449 I/WifiDriver( 3488): patch_tbl:  110d88  183e19
+01-02 13:53:06.449 I/WifiDriver( 3488): patch_tbl:  110d88  183e19
+01-02 13:53:06.466 I/WifiDriver( 3488): patch_tbl:  110d90  1867e9
+01-02 13:53:06.466 I/WifiDriver( 3488): patch_tbl:  110d90  1867e9
+01-02 13:53:06.473 I/WifiDriver( 3488): patch_tbl:  110e18  183b85
+01-02 13:53:06.473 I/WifiDriver( 3488): patch_tbl:  110e18  183b85
+01-02 13:53:06.500 I/WifiDriver( 3488): patch_tbl:  110bb4  1874d5
+01-02 13:53:06.500 I/WifiDriver( 3488): patch_tbl:  110bb4  1874d5
+01-02 13:53:06.504 I/WifiDriver( 3488): patch_tbl:  110960  1835e9
+01-02 13:53:06.504 I/WifiDriver( 3488): patch_tbl:  110960  1835e9
+01-02 13:53:06.511 I/WifiDriver( 3488): patch_tbl:  1109c0  182089
+01-02 13:53:06.511 I/WifiDriver( 3488): patch_tbl:  1109c0  182089
+01-02 13:53:06.520 I/WifiDriver( 3488): patch_tbl:  110f08  1822ed
+01-02 13:53:06.520 I/WifiDriver( 3488): patch_tbl:  110f08  1822ed
+01-02 13:53:06.562 I/WifiDriver( 3488): patch_tbl:  110b1c  183609
+01-02 13:53:06.563 I/WifiDriver( 3488): patch_tbl:  110b1c  183609
+01-02 13:53:06.613 I/WifiDriver( 3488): patch_tbl:  110b24  183609
+01-02 13:53:06.613 I/WifiDriver( 3488): patch_tbl:  110b24  183609
+01-02 13:53:06.618 I/WifiDriver( 3488): patch_tbl:  110b5c  18253d
+01-02 13:53:06.618 I/WifiDriver( 3488): patch_tbl:  110b5c  18253d
+01-02 13:53:06.719 I/WifiDriver( 3488): patch_tbl:  110b64  18253d
+01-02 13:53:06.719 I/WifiDriver( 3488): patch_tbl:  110b64  18253d
+01-02 13:53:06.739 I/WifiDriver( 3488): patch_tbl:  110b6c  18253d
+01-02 13:53:06.740 I/WifiDriver( 3488): patch_tbl:  110b6c  18253d
+01-02 13:53:06.815 I/WifiDriver( 3488): patch_tbl:  110b74  18253d
+01-02 13:53:06.815 I/WifiDriver( 3488): patch_tbl:  110b74  18253d
+01-02 13:53:06.873 I/WifiDriver( 3488): patch_tbl:  110b7c  18253d
+01-02 13:53:06.874 I/WifiDriver( 3488): patch_tbl:  110b7c  18253d
+01-02 13:53:06.948 I/WifiDriver( 3488): patch_tbl:  110b8c  18253d
+01-02 13:53:06.948 I/WifiDriver( 3488): patch_tbl:  110b8c  18253d
+01-02 13:53:06.969 I/WifiDriver( 3488): patch_tbl:  110b44  1859ad
+01-02 13:53:06.969 I/WifiDriver( 3488): patch_tbl:  110b44  1859ad
+01-02 13:53:07.067 I/WifiDriver( 3488): patch_tbl:  110ac0  184335
+01-02 13:53:07.067 I/WifiDriver( 3488): patch_tbl:  110ac0  184335
+01-02 13:53:07.083 I/WifiDriver( 3488): patch_tbl:  110aa0  183561
+01-02 13:53:07.083 I/WifiDriver( 3488): patch_tbl:  110aa0  183561
+01-02 13:53:07.087 I/WifiDriver( 3488): patch_tbl:  110aa8  1835cd
+01-02 13:53:07.087 I/WifiDriver( 3488): patch_tbl:  110aa8  1835cd
+01-02 13:53:07.120 I/WifiDriver( 3488): patch_tbl:  110a60  186f69
+01-02 13:53:07.120 I/WifiDriver( 3488): patch_tbl:  110a60  186f69
+01-02 13:53:07.141 I/WifiDriver( 3488): patch_tbl:  110e20  186fdd
+01-02 13:53:07.142 I/WifiDriver( 3488): patch_tbl:  110e20  186fdd
+01-02 13:53:07.171 I/WifiDriver( 3488): patch_tbl:  110f3c  187321
+01-02 13:53:07.171 I/WifiDriver( 3488): patch_tbl:  110f3c  187321
+01-02 13:53:07.185 I/WifiDriver( 3488): patch_tbl:  110d28  187375
+01-02 13:53:07.186 I/WifiDriver( 3488): patch_tbl:  110d28  187375
+01-02 13:53:07.237 I/WifiDriver( 3488): patch_tbl:  111418  187269
+01-02 13:53:07.237 I/WifiDriver( 3488): patch_tbl:  111418  187269
+01-02 13:53:07.292 I/WifiDriver( 3488): patch_tbl:  40030084  187f80
+01-02 13:53:07.295 I/WifiDriver( 3488): patch_tbl:  40030084  187f80
+01-02 13:53:07.350 I/WifiDriver( 3488): patch_tbl:  40030000  46e68
+01-02 13:53:07.350 I/WifiDriver( 3488): patch_tbl:  40030000  46e68
+01-02 13:53:07.408 I/WifiDriver( 3488): patch_tbl:  40030004  2778c
+01-02 13:53:07.408 I/WifiDriver( 3488): patch_tbl:  40030004  2778c
+01-02 13:53:07.461 I/WifiDriver( 3488): patch_tbl:  40030008  40908
+01-02 13:53:07.461 I/WifiDriver( 3488): patch_tbl:  40030008  40908
+01-02 13:53:07.497 I/WifiDriver( 3488): patch_tbl:  4003000c  13824
+01-02 13:53:07.497 I/WifiDriver( 3488): patch_tbl:  4003000c  13824
+01-02 13:53:07.502 I/WifiDriver( 3488): patch_tbl:  40030010  13864
+01-02 13:53:07.502 I/WifiDriver( 3488): patch_tbl:  40030010  13864
+01-02 13:53:07.524 I/WifiDriver( 3488): patch_tbl:  40030014  13868
+01-02 13:53:07.524 I/WifiDriver( 3488): patch_tbl:  40030014  13868
+01-02 13:53:07.534 I/WifiDriver( 3488): patch_tbl:  40030018  138e4
+01-02 13:53:07.534 I/WifiDriver( 3488): patch_tbl:  40030018  138e4
+01-02 13:53:07.540 I/WifiDriver( 3488): patch_tbl:  4003001c  138e8
+01-02 13:53:07.542 I/WifiDriver( 3488): patch_tbl:  4003001c  138e8
+01-02 13:53:07.599 I/WifiDriver( 3488): patch_tbl:  187f80  d0332b00
+01-02 13:53:07.599 I/WifiDriver( 3488): patch_tbl:  187f80  d0332b00
+01-02 13:53:07.639 I/WifiDriver( 3488): patch_tbl:  187f84  47706008
+01-02 13:53:07.639 I/WifiDriver( 3488): patch_tbl:  187f84  47706008
+01-02 13:53:07.642 I/WifiDriver( 3488): patch_tbl:  187f88  47702001
+01-02 13:53:07.642 I/WifiDriver( 3488): patch_tbl:  187f88  47702001
+01-02 13:53:07.645 I/WifiDriver( 3488): patch_tbl:  187f8c  bf00bf00
+01-02 13:53:07.645 I/WifiDriver( 3488): patch_tbl:  187f8c  bf00bf00
+01-02 13:53:07.670 I/WifiDriver( 3488): patch_tbl:  187f90  bf004832
+01-02 13:53:07.670 I/WifiDriver( 3488): patch_tbl:  187f90  bf004832
+01-02 13:53:07.755 I/WifiDriver( 3488): patch_tbl:  187f94  f3efbf00
+01-02 13:53:07.755 I/WifiDriver( 3488): patch_tbl:  187f94  f3efbf00
+01-02 13:53:07.785 I/WifiDriver( 3488): patch_tbl:  187f98  bf004812
+01-02 13:53:07.786 I/WifiDriver( 3488): patch_tbl:  187f98  bf004812
+01-02 13:53:07.845 I/WifiDriver( 3488): patch_tbl:  187f9c  4620bf00
+01-02 13:53:07.849 I/WifiDriver( 3488): patch_tbl:  187f9c  4620bf00
+01-02 13:53:07.901 I/WifiDriver( 3488): patch_tbl:  40030080  fb
+01-02 13:53:07.901 I/WifiDriver( 3488): patch_tbl:  40030080  fb
+01-02 13:53:07.933 I/WifiDriver( 3488): patch_tbl:  4010001c  0
+01-02 13:53:07.933 I/WifiDriver( 3488): patch_tbl:  4010001c  0
+01-02 13:53:07.937 I/WifiDriver( 3488): paso 5: Calibrando la antena
+01-02 13:53:07.937 I/WifiDriver( 3488): paso 5: Calibrando la antena
+01-02 13:53:07.997 I/WifiDriver( 3488): boot argc 0
+01-02 13:53:07.999 I/WifiDriver( 3488): boot argc 0
+01-02 13:53:08.082 I/WifiDriver( 3488): misc_ram_addr=116000
+01-02 13:53:08.084 I/WifiDriver( 3488): misc_ram_addr=116000
+01-02 13:53:08.182 I/WifiDriver( 3488): bit_mask:0,0,0,0
+01-02 13:53:08.182 I/WifiDriver( 3488): bit_mask:0,0,0,0
+01-02 13:53:08.183 I/WifiDriver( 3488): ### Upload fmacfw_calib_8800dc_u02.bin firmware, @ = 130000
+01-02 13:53:08.183 I/WifiDriver( 3488): ### Upload fmacfw_calib_8800dc_u02.bin firmware, @ = 130000
+01-02 13:53:08.184 I/WifiDriver( 3488): size=40284, dst[0]=130000
+01-02 13:53:08.184 I/WifiDriver( 3488): size=40284, dst[0]=130000
+--------- beginning of crash
+01-02 13:53:08.321 E/AndroidRuntime( 4881): FATAL EXCEPTION: UiAutomation
+01-02 13:53:08.321 E/AndroidRuntime( 4881): PID: 4881
+01-02 13:53:08.321 E/AndroidRuntime( 4881): java.lang.RuntimeException: Bad file descriptor
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.os.BinderProxy.transactNative(Native Method)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.accessibilityservice.IAccessibilityServiceConnection$Stub$Proxy.findAccessibilityNodeInfoByAccessibilityId(IAccessibilityServiceConnection.java:1161)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.view.accessibility.AccessibilityInteractionClient.findAccessibilityNodeInfoByAccessibilityId(AccessibilityInteractionClient.java:665)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.view.accessibility.AccessibilityNodeInfo.refresh(AccessibilityNodeInfo.java:1120)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.view.accessibility.AccessibilityCache$AccessibilityNodeRefresher.refreshNode(AccessibilityCache.java:888)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.view.accessibility.AccessibilityCache.onAccessibilityEvent(AccessibilityCache.java:294)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.view.accessibility.AccessibilityInteractionClient.onAccessibilityEvent(AccessibilityInteractionClient.java:1158)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.lambda$onAccessibilityEvent$2(AccessibilityService.java:2925)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.$r8$lambda$09cnCCQeC7txVafv5NeCrjYkmcY(Unknown Source:0)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper$$ExternalSyntheticLambda8.run(Unknown Source:6)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.os.Handler.handleCallback(Handler.java:958)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.os.Looper.loopOnce(Looper.java:205)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.os.Looper.loop(Looper.java:294)
+01-02 13:53:08.321 E/AndroidRuntime( 4881): 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): Error reporting crash
+01-02 13:53:08.324 E/AndroidRuntime( 4881): java.lang.RuntimeException: Bad file descriptor
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.os.BinderProxy.transactNative(Native Method)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.os.IServiceManager$Stub$Proxy.checkService(IServiceManager.java:443)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.os.ServiceManagerProxy.getService(ServiceManagerNative.java:63)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.os.ServiceManager.rawGetService(ServiceManager.java:378)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.os.ServiceManager.getService(ServiceManager.java:147)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.app.ActivityManager$3.create(ActivityManager.java:5214)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.app.ActivityManager$3.create(ActivityManager.java:5211)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.util.Singleton.get(Singleton.java:43)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at android.app.ActivityManager.getService(ActivityManager.java:5202)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at com.android.internal.os.RuntimeInit$KillApplicationHandler.uncaughtException(RuntimeInit.java:160)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1071)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1066)
+01-02 13:53:08.324 E/AndroidRuntime( 4881): 	at java.lang.Thread.dispatchUncaughtException(Thread.java:2306)
+01-02 13:53:09.058 I/WifiDriver( 3488): Start app: 00130009, 4
+01-02 13:53:09.058 I/WifiDriver( 3488): Start app: 00130009, 4
+01-02 13:53:10.111 I/WifiDriver( 3488): userconfig file path:aic_userconfig_8800dc.txt
+01-02 13:53:10.111 I/WifiDriver( 3488): userconfig file path:aic_userconfig_8800dc.txt
+01-02 13:53:10.112 I/WifiDriver( 3488): ### Load file done: aic_userconfig_8800dc.txt, size=1138
+01-02 13:53:10.112 I/WifiDriver( 3488): ### Load file done: aic_userconfig_8800dc.txt, size=1138
+01-02 13:53:10.113 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: AIC USERCONFIG 2022/0803/1707
+01-02 13:53:10.113 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: AIC USERCONFIG 2022/0803/1707
+01-02 13:53:10.114 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: txpwr_lvl
+01-02 13:53:10.114 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: txpwr_lvl
+01-02 13:53:10.114 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: txpwr_loss
+01-02 13:53:10.114 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: txpwr_loss
+01-02 13:53:10.116 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: txpwr_ofst
+01-02 13:53:10.116 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: txpwr_ofst
+01-02 13:53:10.118 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: xtal cap
+01-02 13:53:10.118 I/WifiDriver( 3488): rwnx_plat_userconfig_parsing: xtal cap
+01-02 13:53:10.119 I/WifiDriver( 3488): userconfig download complete
+01-02 13:53:10.119 I/WifiDriver( 3488): userconfig download complete
+01-02 13:53:10.120 I/WifiDriver( 3488): paso 6: Arrancando el firmware
+01-02 13:53:10.120 I/WifiDriver( 3488): paso 6: Arrancando el firmware
+01-02 13:53:10.260 I/WifiDriver( 3488): firmware sim-0001, 5 GHz: no
+01-02 13:53:10.260 I/WifiDriver( 3488): firmware sim-0001, 5 GHz: no
+01-02 13:53:10.261 I/WifiDriver( 3488): paso 7: Ajustando la radio
+01-02 13:53:10.261 I/WifiDriver( 3488): paso 7: Ajustando la radio
+01-02 13:53:10.433 I/WifiDriver( 3488): paso 8: Configurando
+01-02 13:53:10.433 I/WifiDriver( 3488): paso 8: Configurando
+01-02 13:53:10.466 I/WifiDriver( 3488): funciones del firmware 0x4e33fedf, radio 0x14000000
+01-02 13:53:10.466 I/WifiDriver( 3488): funciones del firmware 0x4e33fedf, radio 0x14000000
+01-02 13:53:10.506 I/WifiDriver( 3488): paso 9: Encendiendo la interfaz
+01-02 13:53:10.506 I/WifiDriver( 3488): paso 9: Encendiendo la interfaz
+01-02 13:53:10.622 I/WifiDriver( 3488): paso 10: Listo
+01-02 13:53:10.622 I/WifiDriver( 3488): paso 10: Listo
+01-02 13:53:10.628 I/WifiDriver( 3488): estado 2 codigo 0
+01-02 13:53:10.628 I/WifiDriver( 3488): estado 2 codigo 0
+01-02 13:53:10.753 I/WifiDriver( 3488): estado 3 codigo 0
+01-02 13:53:10.753 I/WifiDriver( 3488): estado 3 codigo 0
+01-02 13:53:10.979 I/WifiDriver( 3488): busqueda terminada: 10 redes
+01-02 13:53:10.979 I/WifiDriver( 3488): busqueda terminada: 10 redes
+01-02 13:53:11.536 I/WifiDriver( 3488): busqueda terminada: 10 redes
+01-02 13:53:11.536 I/WifiDriver( 3488): busqueda terminada: 10 redes
+01-02 13:53:12.018 I/WifiDriver( 3488): estado 2 codigo 0
+01-02 13:53:12.018 I/WifiDriver( 3488): estado 2 codigo 0
+01-02 13:53:35.614 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 13:53:35.614 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 13:53:35.615 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 13:53:35.615 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 13:53:35.687 I/WifiDriver( 3488): respuesta del punto de acceso: 0, canal 2437 MHz, ancho 20 MHz, WiFi 6
+01-02 13:53:35.687 I/WifiDriver( 3488): respuesta del punto de acceso: 0, canal 2437 MHz, ancho 20 MHz, WiFi 6
+01-02 13:53:35.724 I/WifiDriver( 3488): estado 5 codigo 0
+01-02 13:53:35.724 I/WifiDriver( 3488): estado 5 codigo 0
+01-02 13:53:35.725 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 13:53:35.725 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 13:53:35.978 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 13:53:35.979 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 13:53:36.109 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 13:53:36.109 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 13:53:36.172 I/WifiDriver( 3488): desconectado, motivo 15
+01-02 13:53:36.175 I/WifiDriver( 3488): desconectado, motivo 15
+01-02 13:53:36.176 I/WifiDriver( 3488): estado 2 codigo 8 15
+01-02 13:53:36.176 I/WifiDriver( 3488): estado 2 codigo 8 15
+01-02 13:53:47.252 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 13:53:47.252 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 13:53:47.256 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 13:53:47.256 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 13:53:47.448 I/WifiDriver( 3488): respuesta del punto de acceso: 0, canal 2437 MHz, ancho 20 MHz, WiFi 6
+01-02 13:53:47.449 I/WifiDriver( 3488): respuesta del punto de acceso: 0, canal 2437 MHz, ancho 20 MHz, WiFi 6
+01-02 13:53:47.450 I/WifiDriver( 3488): estado 5 codigo 0
+01-02 13:53:47.450 I/WifiDriver( 3488): estado 5 codigo 0
+01-02 13:53:47.450 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 13:53:47.450 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 13:53:47.987 I/WifiDriver( 3488): EAPOL de 155 bytes -> 2
+01-02 13:53:47.987 I/WifiDriver( 3488): EAPOL de 155 bytes -> 2
+01-02 13:53:47.997 I/WifiDriver( 3488): estado 6 codigo 0
+01-02 13:53:47.997 I/WifiDriver( 3488): estado 6 codigo 0
+01-02 13:53:48.953 I/WifiDriver( 3488): IPv6 listo, 1 DNS, MTU 1480
+01-02 13:53:48.954 I/WifiDriver( 3488): IPv6 listo, 1 DNS, MTU 1480
+01-02 13:53:49.090 I/WifiDriver( 3488): estado 7 codigo 0
+01-02 13:53:49.090 I/WifiDriver( 3488): estado 7 codigo 0
+01-02 13:53:49.273 I/WifiDriver( 3488): ventana de Android: 1024 KB
+01-02 13:53:50.354 I/WifiDriver( 3488): internet en uso: Casa Lalo, con el adaptador
+01-02 13:53:55.564 I/WifiDriver( 3488): prueba de internet 1: 204 en 5244 ms
+01-02 13:53:55.669 I/WifiDriver( 3488): aparato de Casa Lalo: no se reconoció (no dijo qué es)
+01-02 13:53:58.790 I/WifiDriver( 3488): sabeTemperatura: sí
+01-02 13:54:00.568 I/WifiDriver( 3488): diario: Tu router reparte IPv6 pero no sale a internet: sigo solo con IPv4.
+01-02 13:54:02.260 I/WifiDriver( 3488): prueba de internet 1: 204 en 704 ms
+01-02 13:54:08.031 I/WifiDriver( 3488): grabación: empieza sola, Downloads
+01-02 13:54:14.411 I/WifiDriver( 3488): lista de anuncios renovada: 85914 sitios
+01-02 13:54:30.307 I/WifiDriver( 3488): vpn: se guardó MX-1, Sin filtros
+01-02 13:54:30.308 I/WifiDriver( 3488): vpn de prueba: guardada
+01-02 13:54:30.636 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 56 MB abajo, 0 MB arriba
+01-02 13:54:31.139 I/WifiDriver( 3488): vpn: se guardó MX-2, Con todo
+01-02 13:54:31.140 I/WifiDriver( 3488): vpn de prueba: guardada
+01-02 13:54:31.965 I/WifiDriver( 3488): vpn: se guardó MX-3, Contra virus
+01-02 13:54:31.966 I/WifiDriver( 3488): vpn de prueba: guardada
+01-02 13:54:33.864 I/WifiDriver( 3488): grabación: termina «Downloads», 11 s, 52.2 MB
+01-02 13:54:33.866 I/WifiDriver( 3488): diario: Grabé una descarga de Downloads: 35.2 MB en 11 s.
+01-02 13:54:42.152 I/WifiDriver( 3488): vpn: MX-3 12 ms, MX-1 20 ms, MX-2 59 ms
+01-02 13:54:42.191 I/WifiDriver( 3488): vpn: el más rápido es MX-3
+01-02 13:54:42.278 I/WifiDriver( 3488): vpn: hacia MX-3
+01-02 13:54:46.311 I/WifiDriver( 3488): prueba de internet 1: 204 en 2946 ms
+01-02 13:55:12.438 I/WifiDriver( 3488): enlace: -47 dBm, WiFi 6, 40 MHz, 286 Mbps, 56 MB abajo, 0 MB arriba
+01-02 13:55:22.642 I/WifiDriver( 3488): lugar: Casa de un conocido, El más rápido de «Con todo»
+01-02 13:55:22.842 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 13:55:28.946 I/WifiDriver( 3488): prueba de internet 1: 204 en 5099 ms
+01-02 13:55:31.372 I/WifiDriver( 3488): lugar: Mi casa, El más rápido
+01-02 13:55:31.453 I/WifiDriver( 3488): vpn: hacia MX-3
+01-02 13:55:32.865 I/WifiDriver( 3488): prueba de internet 1: 204 en 374 ms
+01-02 13:56:01.562 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 56 MB abajo, 0 MB arriba
+01-02 13:56:18.392 I/WifiDriver( 3488): lugar: Casa de un conocido, Cambia cada 30 min de «Contra virus»
+01-02 13:56:18.526 I/WifiDriver( 3488): vpn: hacia MX-3
+01-02 13:56:32.106 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 13:56:32.106 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 13:56:32.477 I/WifiDriver( 3488): copia de las investigaciones en Descargas
+01-02 13:56:43.707 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 13:56:45.011 I/WifiDriver( 3488): prueba de internet 1: 204 en 310 ms
+01-02 13:57:02.737 I/WifiDriver( 3488): puerta: UDP 40123, TCP 40123
+01-02 13:57:13.742 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 56 MB abajo, 0 MB arriba
+01-02 13:57:15.658 I/WifiDriver( 3488): portero: entró 10.77.2.1
+01-02 13:57:37.219 I/WifiDriver( 3488): puente: el adaptador no contesta, pruebo por el Wi-Fi del teléfono
+01-02 13:57:40.442 I/WifiDriver( 3488): diario: El adaptador se quedó sin internet y seguiste por el Wi-Fi del teléfono sin que se cortara nada.
+01-02 13:57:51.865 I/WifiDriver( 3488): puente: regresa al adaptador, ya contesta
+01-02 13:58:14.840 I/WifiDriver( 3488): prueba de internet 1: 204 en 157 ms
+01-02 13:58:31.040 I/WifiDriver( 3488): prueba de internet 1: 204 en 139 ms
+01-02 13:58:39.403 I/WifiDriver( 3488): vpn: apagada
+01-02 13:58:40.658 I/WifiDriver( 3488): prueba de internet 1: 204 en 250 ms
+01-02 13:59:09.456 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 56 MB abajo, 0 MB arriba
+01-02 13:59:37.199 I/WifiDriver( 3488): captura: todo
+01-02 13:59:41.173 I/WifiDriver( 3488): captura: 55 paquetes
+01-02 14:01:23.309 I/WifiDriver( 3488): mal internet: 400, 100, 10, 250, 120, 0, 0 en 1 apps
+01-02 14:01:43.240 I/WifiDriver( 3488): mal internet: se quitó, la persona
+01-02 14:02:03.841 I/WifiDriver( 3488): ping parejo: encendido
+01-02 14:02:09.568 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 60 MB abajo, 0 MB arriba
+01-02 14:02:26.578 I/WifiDriver( 3488): movimiento: con todo quieto brinca 0.41 dB
+01-02 14:02:47.669 I/WifiDriver( 3488): movimiento: brinca 1.9, lo normal es 0.4
+01-02 14:03:09.958 I/WifiDriver( 3488): ping parejo: apagado
+01-02 14:03:24.368 I/WifiDriver( 3488): camino: los dos
+01-02 14:03:24.433 I/WifiDriver( 3488): suma: hay otra red, 100
+01-02 14:03:40.062 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 14:03:40.064 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 14:04:16.686 I/WifiDriver( 3488): tope: fila 6, 115, 5, 107 AIRE
+01-02 14:04:16.735 I/WifiDriver( 3488): cooperan: solos 76.0 y 54.5, juntos 40.4 y 37.0, no
+01-02 14:04:29.397 I/WifiDriver( 3488): reparto: 2 apps por el teléfono
+01-02 14:04:30.732 I/WifiDriver( 3488): prueba de internet 1: 204 en 293 ms
+01-02 14:04:33.014 I/WifiDriver( 3488): reparto: 0 apps por el teléfono
+01-02 14:04:34.284 I/WifiDriver( 3488): prueba de internet 1: 204 en 182 ms
+01-02 14:04:35.192 I/WifiDriver( 3488): camino: adaptador
+01-02 14:04:46.062 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:04:47.462 I/WifiDriver( 3488): prueba de internet 1: 204 en 346 ms
+01-02 14:05:06.680 I/WifiDriver( 3488): recibe y reparte a la vez en 2437 MHz
+01-02 14:05:06.680 I/WifiDriver( 3488): recibe y reparte a la vez en 2437 MHz
+01-02 14:05:07.038 I/WifiDriver( 3488): diario: El adaptador empezó a repartir internet en «Red de Lalo».
+01-02 14:05:07.223 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:07.224 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:08.172 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:08.172 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:09.249 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:09.249 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:10.329 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:10.329 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:11.372 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:11.372 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:05:16.172 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 177 MB abajo, 1 MB arriba
+01-02 14:05:19.570 I/WifiDriver( 3488): repetidor: entro un aparato
+01-02 14:05:19.571 I/WifiDriver( 3488): repetidor: entro un aparato
+01-02 14:05:19.843 I/WifiDriver( 3488): repetidor: entro un aparato
+01-02 14:05:19.844 I/WifiDriver( 3488): repetidor: entro un aparato
+01-02 14:05:51.915 E/AndroidRuntime(11916): FATAL EXCEPTION: UiAutomation
+01-02 14:05:51.915 E/AndroidRuntime(11916): PID: 11916
+01-02 14:05:51.915 E/AndroidRuntime(11916): java.lang.RuntimeException: Bad file descriptor
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.BinderProxy.transactNative(Native Method)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.accessibilityservice.IAccessibilityServiceConnection$Stub$Proxy.findAccessibilityNodeInfoByAccessibilityId(IAccessibilityServiceConnection.java:1161)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.view.accessibility.AccessibilityInteractionClient.findAccessibilityNodeInfoByAccessibilityId(AccessibilityInteractionClient.java:665)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.view.accessibility.AccessibilityNodeInfo.refresh(AccessibilityNodeInfo.java:1120)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.view.accessibility.AccessibilityCache$AccessibilityNodeRefresher.refreshNode(AccessibilityCache.java:888)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.view.accessibility.AccessibilityCache.onAccessibilityEvent(AccessibilityCache.java:294)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.view.accessibility.AccessibilityInteractionClient.onAccessibilityEvent(AccessibilityInteractionClient.java:1158)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.lambda$onAccessibilityEvent$2(AccessibilityService.java:2925)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.$r8$lambda$09cnCCQeC7txVafv5NeCrjYkmcY(Unknown Source:0)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper$$ExternalSyntheticLambda8.run(Unknown Source:6)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.Handler.handleCallback(Handler.java:958)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.Looper.loopOnce(Looper.java:205)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.Looper.loop(Looper.java:294)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-02 14:05:51.915 E/AndroidRuntime(11916): Error reporting crash
+01-02 14:05:51.915 E/AndroidRuntime(11916): java.lang.RuntimeException: Bad file descriptor
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.BinderProxy.transactNative(Native Method)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.IServiceManager$Stub$Proxy.checkService(IServiceManager.java:443)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.ServiceManagerProxy.getService(ServiceManagerNative.java:63)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.ServiceManager.rawGetService(ServiceManager.java:378)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.os.ServiceManager.getService(ServiceManager.java:147)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.app.ActivityManager$3.create(ActivityManager.java:5214)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.app.ActivityManager$3.create(ActivityManager.java:5211)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.util.Singleton.get(Singleton.java:43)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at android.app.ActivityManager.getService(ActivityManager.java:5202)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at com.android.internal.os.RuntimeInit$KillApplicationHandler.uncaughtException(RuntimeInit.java:160)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1071)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1066)
+01-02 14:05:51.915 E/AndroidRuntime(11916): 	at java.lang.Thread.dispatchUncaughtException(Thread.java:2306)
+01-02 14:06:54.887 I/WifiDriver( 3488): dejo de repartir; la conexion sigue
+01-02 14:06:54.887 I/WifiDriver( 3488): dejo de repartir; la conexion sigue
+01-02 14:07:05.378 I/WifiDriver( 3488): vpn: apagada
+01-02 14:07:06.605 I/WifiDriver( 3488): prueba de internet 1: 204 en 188 ms
+01-02 14:07:11.690 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:07:12.941 I/WifiDriver( 3488): prueba de internet 1: 204 en 245 ms
+01-02 14:07:41.800 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 177 MB abajo, 1 MB arriba
+01-02 14:08:11.307 I/WifiDriver( 3488): desconectar, pedido por Principal.accion$lambda$100 < Principal.$r8$lambda$fTB_sphNDsX6QFuCXpaVvsOsCbU
+01-02 14:08:11.312 I/WifiDriver( 3488): estado 2 codigo 12
+01-02 14:08:11.312 I/WifiDriver( 3488): estado 2 codigo 12
+01-02 14:08:11.317 I/WifiDriver( 3488): desconectado, motivo 3
+01-02 14:08:11.317 I/WifiDriver( 3488): desconectado, motivo 3
+01-02 14:08:12.307 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:08:12.326 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:08:12.357 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:08:17.113 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:08:17.887 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:08:17.905 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:08:17.926 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:08:22.827 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:08:23.839 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:08:23.871 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:08:23.996 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:08:29.114 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:08:30.211 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:08:30.319 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:08:30.424 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:08:35.400 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:08:36.520 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:08:36.601 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:08:36.662 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:08:41.641 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:08:42.780 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:08:42.840 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:08:42.894 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:08:47.882 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:08:49.001 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:08:49.076 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:08:49.219 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:08:54.116 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:08:55.167 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:08:55.205 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:08:55.270 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:09:00.303 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:09:01.492 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:09:01.523 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:09:01.700 I/WifiDriver( 3488): vpn: hacia MX-2
+01-02 14:09:13.274 I/WifiDriver( 3488): vpn: apagada
+01-02 14:09:31.953 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 14:09:31.953 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 14:09:31.954 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 14:09:31.954 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 14:09:32.188 I/WifiDriver( 3488): respuesta del punto de acceso: 0, canal 2437 MHz, ancho 20 MHz, WiFi 6
+01-02 14:09:32.188 I/WifiDriver( 3488): respuesta del punto de acceso: 0, canal 2437 MHz, ancho 20 MHz, WiFi 6
+01-02 14:09:32.216 I/WifiDriver( 3488): estado 5 codigo 0
+01-02 14:09:32.216 I/WifiDriver( 3488): estado 5 codigo 0
+01-02 14:09:32.218 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 14:09:32.218 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 14:09:32.295 I/WifiDriver( 3488): EAPOL de 155 bytes -> 2
+01-02 14:09:32.295 I/WifiDriver( 3488): EAPOL de 155 bytes -> 2
+01-02 14:09:32.305 I/WifiDriver( 3488): estado 6 codigo 0
+01-02 14:09:32.305 I/WifiDriver( 3488): estado 6 codigo 0
+01-02 14:09:33.391 I/WifiDriver( 3488): IPv6 listo, 1 DNS, MTU 1480
+01-02 14:09:33.391 I/WifiDriver( 3488): IPv6 listo, 1 DNS, MTU 1480
+01-02 14:09:33.464 I/WifiDriver( 3488): estado 7 codigo 0
+01-02 14:09:33.464 I/WifiDriver( 3488): estado 7 codigo 0
+01-02 14:09:34.333 I/WifiDriver( 3488): internet en uso: Casa Lalo, con el adaptador
+01-02 14:09:34.705 I/WifiDriver( 3488): prueba de internet 1: 204 en 197 ms
+01-02 14:09:39.524 I/WifiDriver( 3488): aparato de Casa Lalo: no se reconoció (no dijo qué es)
+01-02 14:10:03.547 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 281 MB abajo, 2 MB arriba
+01-02 14:10:56.810 I/WifiDriver( 3488): suma: hay otra red, 100
+01-02 14:11:40.037 I/WifiDriver( 3488): suma: por el otro lado pasaron 181965 KB en 38 conexiones
+01-02 14:11:49.951 I/WifiDriver( 3488): tope: fila 7, 184, 5, 90 AIRE
+01-02 14:12:18.236 I/WifiDriver( 3488): camino: los dos
+01-02 14:12:18.301 I/WifiDriver( 3488): suma: hay otra red, 100
+01-02 14:12:31.596 I/WifiDriver( 3488): camino: Wi-Fi del teléfono
+01-02 14:12:31.599 I/WifiDriver( 3488): camino: las apps van directo por el teléfono
+01-02 14:12:33.279 I/WifiDriver( 3488): prueba de internet 1: 204 en 583 ms
+01-02 14:12:43.159 I/WifiDriver( 3488): camino: adaptador
+01-02 14:12:44.296 I/WifiDriver( 3488): prueba de internet 1: 204 en 143 ms
+01-02 14:13:13.200 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 945 MB abajo, 9 MB arriba
+01-02 14:15:49.762 I/WifiDriver( 3488): diario: El enlace con el módem se puso malo: solo llegan 51 de cada 100 envíos a la primera.
+01-02 14:15:49.769 I/WifiDriver( 3488): aviso: El enlace se puso malo
+01-02 14:16:11.067 I/WifiDriver( 3488): sabeOcupado: sí
+01-02 14:16:13.228 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 950 MB abajo, 13 MB arriba
+01-02 14:16:35.752 I/WifiDriver( 3488): camino: los dos
+01-02 14:16:35.789 I/WifiDriver( 3488): suma: hay otra red, 100
+01-02 14:17:10.263 I/WifiDriver( 3488): camino: Wi-Fi del teléfono
+01-02 14:17:10.266 I/WifiDriver( 3488): camino: las apps van directo por el teléfono
+01-02 14:17:10.929 I/WifiDriver( 3488): camino: adaptador no contesta, Connection reset
+01-02 14:17:11.570 I/WifiDriver( 3488): prueba de internet 1: 204 en 290 ms
+01-02 14:17:40.308 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 951 MB abajo, 14 MB arriba
+01-02 14:17:50.028 I/WifiDriver( 3488): camino: teléfono no contesta, failed to connect to connectivitycheck.gstatic.com/142.251.150.120 (port 443) from /10.0.2.16 (port 46682) after 4000ms: isConnected failed: ECONNREFUSED (Connection refused)
+01-02 14:17:51.530 I/WifiDriver( 3488): camino: teléfono no contesta, failed to connect to connectivitycheck.gstatic.com/142.251.150.120 (port 443) from /10.0.2.16 (port 46698) after 4000ms: isConnected failed: ECONNREFUSED (Connection refused)
+01-02 14:18:00.148 I/WifiDriver( 3488): camino: teléfono no contesta, failed to connect to connectivitycheck.gstatic.com/142.251.150.120 (port 443) from /10.0.2.16 (port 38510) after 4000ms: isConnected failed: ECONNREFUSED (Connection refused)
+01-02 14:18:01.650 I/WifiDriver( 3488): camino: teléfono no contesta, failed to connect to connectivitycheck.gstatic.com/142.251.150.120 (port 443) from /10.0.2.16 (port 38512) after 4000ms: isConnected failed: ECONNREFUSED (Connection refused)
+01-02 14:18:01.655 I/WifiDriver( 3488): camino: el adaptador cubre al teléfono
+01-02 14:18:02.947 I/WifiDriver( 3488): prueba de internet 1: 204 en 243 ms
+01-02 14:18:03.875 I/WifiDriver( 3488): ventana de Android: 6144 KB
+01-02 14:18:05.718 I/WifiDriver( 3488): camino: las apps van directo por el teléfono
+01-02 14:18:05.719 I/WifiDriver( 3488): ventana de Android: 1024 KB
+01-02 14:18:07.075 I/WifiDriver( 3488): prueba de internet 1: 204 en 271 ms
+01-02 14:18:07.431 I/WifiDriver( 3488): suma: se fue la otra red
+01-02 14:18:07.459 I/WifiDriver( 3488): camino: el adaptador cubre al teléfono
+01-02 14:18:08.747 I/WifiDriver( 3488): prueba de internet 1: 204 en 250 ms
+01-02 14:18:12.060 I/WifiDriver( 3488): suma: hay otra red, 122
+01-02 14:18:12.863 I/WifiDriver( 3488): camino: las apps van directo por el teléfono
+01-02 14:18:14.103 I/WifiDriver( 3488): prueba de internet 1: 204 en 259 ms
+01-02 14:18:15.437 I/WifiDriver( 3488): camino: adaptador
+01-02 14:18:16.721 I/WifiDriver( 3488): prueba de internet 1: 204 en 228 ms
+01-02 14:18:38.375 I/WifiDriver( 3488): suma: hay otra red, 122
+01-02 14:18:45.549 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 993 MB abajo, 15 MB arriba
+01-02 14:19:07.968 I/WifiDriver( 3488): tope: fila  null
+01-02 14:19:07.969 I/WifiDriver( 3488): suma: por el otro lado pasaron 167121 KB en 15 conexiones
+01-02 14:20:27.319 I/WifiDriver( 3488): vpn: se guardó MX-1, Sin filtros
+01-02 14:20:27.320 I/WifiDriver( 3488): vpn de prueba: guardada
+01-02 14:20:28.147 I/WifiDriver( 3488): vpn: se guardó MX-2, Sin filtros
+01-02 14:20:28.147 I/WifiDriver( 3488): vpn de prueba: guardada
+01-02 14:20:33.488 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:20:34.691 I/WifiDriver( 3488): prueba de internet 1: 204 en 213 ms
+01-02 14:20:49.925 I/WifiDriver( 3488): doble: por los dos lados
+01-02 14:20:51.251 I/WifiDriver( 3488): puente: mandando doble, el adaptador dejó de llegar
+01-02 14:20:51.281 I/WifiDriver( 3488): doble: apagado
+01-02 14:20:54.300 I/WifiDriver( 3488): diario: El adaptador se quedó sin internet y seguiste por el Wi-Fi del teléfono sin que se cortara nada.
+01-02 14:20:57.312 I/WifiDriver( 3488): puente: regresa al adaptador, ya contesta
+01-02 14:20:57.316 I/WifiDriver( 3488): doble: por los dos lados
+01-02 14:21:03.591 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 1206 MB abajo, 17 MB arriba
+01-02 14:21:16.237 I/WifiDriver( 3488): puente: mandando doble, el adaptador dejó de llegar
+01-02 14:21:16.241 I/WifiDriver( 3488): doble: apagado
+01-02 14:21:19.264 I/WifiDriver( 3488): diario: El adaptador se quedó sin internet y seguiste por el Wi-Fi del teléfono sin que se cortara nada.
+01-02 14:21:24.280 I/WifiDriver( 3488): puente: regresa al adaptador, ya contesta
+01-02 14:21:24.283 I/WifiDriver( 3488): doble: por los dos lados
+01-02 14:21:27.397 I/WifiDriver( 3488): doble: por los dos lados
+01-02 14:21:29.491 I/WifiDriver( 3488): ventana de Android: 6144 KB
+01-02 14:21:34.093 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 14:21:34.093 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 14:21:56.029 I/WifiDriver( 3488): presupuesto: se llegó a 1 MB
+01-02 14:21:57.065 I/WifiDriver( 3488): doble: apagado
+01-02 14:22:09.144 I/WifiDriver( 3488): doble: por los dos lados
+01-02 14:22:10.151 I/WifiDriver( 3488): puente: mandando doble, el adaptador dejó de llegar
+01-02 14:22:10.153 I/WifiDriver( 3488): doble: apagado
+01-02 14:22:13.165 I/WifiDriver( 3488): diario: El adaptador se quedó sin internet y seguiste por tus datos sin que se cortara nada.
+01-02 14:22:16.179 I/WifiDriver( 3488): puente: regresa al adaptador, ya contesta
+01-02 14:22:16.182 I/WifiDriver( 3488): doble: por los dos lados
+01-02 14:22:25.999 I/WifiDriver( 3488): doble: apagado
+01-02 14:22:31.701 I/WifiDriver( 3488): ventana de Android: 1024 KB
+01-02 14:22:40.369 I/WifiDriver( 3488): puerta: UDP 40123, TCP 40123
+01-02 14:22:49.828 I/WifiDriver( 3488): portero: entró 187.190.1.1
+01-02 14:23:03.679 I/WifiDriver( 3488): portero: fuera 187.190.1.1, 0 min
+01-02 14:23:20.547 I/WifiDriver( 3488): portero: entró 187.190.1.2
+01-02 14:23:25.511 I/WifiDriver( 3488): puerta: UDP 40123, TCP 40123
+01-02 14:23:35.748 I/WifiDriver( 3488): portero: entró 187.190.1.1
+01-02 14:24:03.049 I/WifiDriver( 3488): puerta: UDP 40123, TCP 40123
+01-02 14:24:03.619 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 1206 MB abajo, 18 MB arriba
+01-02 14:24:05.753 I/WifiDriver( 3488): enlazado con Tablet de prueba
+01-02 14:24:06.426 I/WifiDriver( 3488): portero: entró 187.190.1.2
+01-02 14:24:06.429 I/WifiDriver( 3488): portero: entró 187.190.1.1
+01-02 14:24:12.025 I/WifiDriver( 3488): casa: esperando al otro aparato
+01-02 14:24:12.182 I/WifiDriver( 3488): casa: dejé la dirección nueva, cifrada
+01-02 14:24:25.699 I/WifiDriver( 3488): casa: entré, 2 cosas
+01-02 14:24:26.852 I/WifiDriver( 3488): portero: entró 10.77.1.1
+01-02 14:24:48.171 I/WifiDriver( 3488): puerta: UDP 40123, TCP 40123
+01-02 14:24:54.193 I/WifiDriver( 3488): diario: Empezaste a jugar Sistema de Android: lo demás cede.
+01-02 14:24:54.198 I/WifiDriver( 3488): ping parejo: encendido
+01-02 14:25:40.318 I/WifiDriver( 3488): puente: el adaptador no contesta, pruebo por el Wi-Fi del teléfono
+01-02 14:25:43.330 I/WifiDriver( 3488): diario: El adaptador se quedó sin internet y seguiste por el Wi-Fi del teléfono sin que se cortara nada.
+01-02 14:25:49.349 I/WifiDriver( 3488): puente: regresa al adaptador, ya contesta
+01-02 14:26:48.499 I/WifiDriver( 3488): diario: Terminaste de jugar, fueron 1 min.
+01-02 14:26:48.503 I/WifiDriver( 3488): ping parejo: apagado
+01-02 14:26:49.212 I/WifiDriver( 3488): partida: Sistema de Android, 97 s, 0.648435 ms, nota 5
+01-02 14:27:03.626 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 1207 MB abajo, 18 MB arriba
+01-02 14:27:33.982 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 14:27:33.982 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 14:27:43.902 I/WifiDriver( 3488): suma: hay otra red, 125
+01-02 14:27:50.951 I/WifiDriver( 3488): suma: por el otro lado pasaron 44111 KB en 15 conexiones
+01-02 14:28:21.519 I/WifiDriver( 3488): recibe y reparte a la vez en 2437 MHz
+01-02 14:28:21.519 I/WifiDriver( 3488): recibe y reparte a la vez en 2437 MHz
+01-02 14:28:21.950 I/WifiDriver( 3488): diario: El adaptador empezó a repartir internet en «Red de Lalo».
+01-02 14:28:21.958 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:21.958 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:23.039 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:23.039 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:24.028 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:24.029 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:25.105 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:25.105 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:26.182 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:26.182 I/WifiDriver( 3488): repetidor: contrasena equivocada
+01-02 14:28:34.356 I/WifiDriver( 3488): repetidor: entro un aparato
+01-02 14:28:34.357 I/WifiDriver( 3488): repetidor: entro un aparato
+01-02 14:28:34.668 I/WifiDriver( 3488): repetidor: entro un aparato
+01-02 14:28:34.668 I/WifiDriver( 3488): repetidor: entro un aparato
+01-02 14:28:57.113 E/AndroidRuntime(21502): FATAL EXCEPTION: UiAutomation
+01-02 14:28:57.113 E/AndroidRuntime(21502): PID: 21502
+01-02 14:28:57.113 E/AndroidRuntime(21502): java.lang.RuntimeException: Bad file descriptor
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.BinderProxy.transactNative(Native Method)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.accessibilityservice.IAccessibilityServiceConnection$Stub$Proxy.findAccessibilityNodeInfoByAccessibilityId(IAccessibilityServiceConnection.java:1161)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.view.accessibility.AccessibilityInteractionClient.findAccessibilityNodeInfoByAccessibilityId(AccessibilityInteractionClient.java:665)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.view.accessibility.AccessibilityNodeInfo.refresh(AccessibilityNodeInfo.java:1120)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.view.accessibility.AccessibilityCache$AccessibilityNodeRefresher.refreshNode(AccessibilityCache.java:888)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.view.accessibility.AccessibilityCache.onAccessibilityEvent(AccessibilityCache.java:294)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.view.accessibility.AccessibilityInteractionClient.onAccessibilityEvent(AccessibilityInteractionClient.java:1158)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.lambda$onAccessibilityEvent$2(AccessibilityService.java:2925)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.$r8$lambda$09cnCCQeC7txVafv5NeCrjYkmcY(Unknown Source:0)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper$$ExternalSyntheticLambda8.run(Unknown Source:6)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.Handler.handleCallback(Handler.java:958)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.Handler.dispatchMessage(Handler.java:99)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.Looper.loopOnce(Looper.java:205)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.Looper.loop(Looper.java:294)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.HandlerThread.run(HandlerThread.java:67)
+01-02 14:28:57.113 E/AndroidRuntime(21502): Error reporting crash
+01-02 14:28:57.113 E/AndroidRuntime(21502): java.lang.RuntimeException: Bad file descriptor
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.BinderProxy.transactNative(Native Method)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.IServiceManager$Stub$Proxy.checkService(IServiceManager.java:443)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.ServiceManagerProxy.getService(ServiceManagerNative.java:63)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.ServiceManager.rawGetService(ServiceManager.java:378)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.os.ServiceManager.getService(ServiceManager.java:147)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.app.ActivityManager$3.create(ActivityManager.java:5214)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.app.ActivityManager$3.create(ActivityManager.java:5211)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.util.Singleton.get(Singleton.java:43)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at android.app.ActivityManager.getService(ActivityManager.java:5202)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at com.android.internal.os.RuntimeInit$KillApplicationHandler.uncaughtException(RuntimeInit.java:160)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1071)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1066)
+01-02 14:28:57.113 E/AndroidRuntime(21502): 	at java.lang.Thread.dispatchUncaughtException(Thread.java:2306)
+01-02 14:29:17.675 I/WifiDriver( 3488): dejo de repartir; la conexion sigue
+01-02 14:29:17.675 I/WifiDriver( 3488): dejo de repartir; la conexion sigue
+01-02 14:30:03.699 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 1256 MB abajo, 21 MB arriba
+01-02 14:31:34.116 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 14:31:34.117 I/WifiDriver( 3488): el router anuncia 40 MHz, sabe 40
+01-02 14:33:03.722 I/WifiDriver( 3488): enlace: -48 dBm, WiFi 6, 40 MHz, 286 Mbps, 1256 MB abajo, 21 MB arriba
+01-02 14:33:50.519 I/WifiDriver( 3488): desconectar, pedido por Principal.accion$lambda$100 < Principal.$r8$lambda$fTB_sphNDsX6QFuCXpaVvsOsCbU
+01-02 14:33:50.578 I/WifiDriver( 3488): estado 2 codigo 12
+01-02 14:33:50.590 I/WifiDriver( 3488): estado 2 codigo 12
+01-02 14:33:50.625 I/WifiDriver( 3488): desconectado, motivo 3
+01-02 14:33:50.625 I/WifiDriver( 3488): desconectado, motivo 3
+01-02 14:33:51.557 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:33:51.582 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:33:51.634 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:33:56.367 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:33:57.138 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:33:57.154 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:33:57.170 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:01.980 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:02.763 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:02.778 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:02.791 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:07.920 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:09.105 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:09.122 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:09.130 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:11.226 I/WifiDriver( 3488): casa: esperando al otro aparato
+01-02 14:34:11.249 I/WifiDriver( 3488): puerta: UDP 40123, TCP 40123
+01-02 14:34:13.934 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:14.716 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:14.736 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:14.746 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:19.785 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:20.592 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:20.610 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:20.625 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:21.277 I/WifiDriver( 3488): casa: entré, 2 cosas
+01-02 14:34:25.410 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:26.209 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:26.220 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:26.239 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:27.223 I/WifiDriver( 3488): portero: entró 10.77.1.1
+01-02 14:34:31.097 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:31.123 I/WifiDriver( 3488): casa: java.net.SocketException: Software caused connection abort
+01-02 14:34:32.163 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:32.223 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:32.324 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:37.466 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:38.259 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:38.272 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:38.281 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:43.352 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:44.300 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:44.366 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:44.417 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:49.454 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:50.491 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:50.583 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:50.679 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:34:55.632 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:34:56.861 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:34:56.937 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:34:57.034 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:35:02.154 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:35:03.195 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:35:03.267 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:35:03.311 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:35:08.281 I/WifiDriver( 3488): internet en uso: Sin internet
+01-02 14:35:09.320 I/WifiDriver( 3488): internet en uso: AndroidWifi
+01-02 14:35:09.367 I/WifiDriver( 3488): tu VPN sin el adaptador: encendida
+01-02 14:35:09.438 I/WifiDriver( 3488): vpn: hacia MX-1
+01-02 14:35:19.919 I/WifiDriver( 3488): vpn: apagada
+01-02 14:35:37.611 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 14:35:37.611 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 14:35:37.612 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 14:35:37.612 I/WifiDriver( 3488): estado 4 codigo 0
+01-02 14:35:37.765 I/WifiDriver( 3488): respuesta del punto de acceso: 0, canal 2437 MHz, ancho 20 MHz, WiFi 6
+01-02 14:35:37.765 I/WifiDriver( 3488): respuesta del punto de acceso: 0, canal 2437 MHz, ancho 20 MHz, WiFi 6
+01-02 14:35:37.766 I/WifiDriver( 3488): estado 5 codigo 0
+01-02 14:35:37.766 I/WifiDriver( 3488): estado 5 codigo 0
+01-02 14:35:37.767 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 14:35:37.767 I/WifiDriver( 3488): EAPOL de 99 bytes -> 1
+01-02 14:35:37.892 I/WifiDriver( 3488): EAPOL de 155 bytes -> 2
+01-02 14:35:37.893 I/WifiDriver( 3488): EAPOL de 155 bytes -> 2
+01-02 14:35:38.030 I/WifiDriver( 3488): estado 6 codigo 0
+01-02 14:35:38.030 I/WifiDriver( 3488): estado 6 codigo 0
+01-02 14:35:39.004 I/WifiDriver( 3488): IPv6 listo, 1 DNS, MTU 1480
+01-02 14:35:39.004 I/WifiDriver( 3488): IPv6 listo, 1 DNS, MTU 1480
+01-02 14:35:39.164 I/WifiDriver( 3488): estado 7 codigo 0
+01-02 14:35:39.164 I/WifiDriver( 3488): estado 7 codigo 0
+01-02 14:35:40.052 I/WifiDriver( 3488): internet en uso: Casa Lalo, con el adaptador
+01-02 14:35:40.503 I/WifiDriver( 3488): prueba de internet 1: 204 en 273 ms
+01-02 14:35:43.635 I/WifiDriver( 3488): estado 0 codigo 4
+01-02 14:35:43.635 I/WifiDriver( 3488): estado 0 codigo 4
+01-02 14:35:44.544 I/WifiDriver( 3488): internet en uso: AndroidWifi

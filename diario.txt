@@ -1,0 +1,196 @@
+Performing Streamed Install
+Success
+BIEN  sin adaptador, muestra la red del teléfono o pide el adaptador
+BIEN  abre el diagnóstico de la conexión
+BIEN  muestra el dibujo en 3D
+BIEN  carga el firmware y lista las redes
+BIEN  avisa que la contraseña está mal
+BIEN  se conecta
+  servidor 1: 0 Cannot find device "wgp1"
+  servidor 2: 0 Cannot find device "wgp2"
+  servidor 3: 0 Cannot find device "wgp3"
+BIEN  lee del archivo de qué tipo es cada servidor
+BIEN  y cuál puede abrir puertos
+BIEN  mide los tres
+BIEN  y se queda con el más rápido
+  marcada: 0
+BIEN  la red se marca como mi casa
+BIEN  el plan se dice en palabras
+BIEN  al cambiar de lugar cambia de servidor
+  servidor 2: +640 bytes
+BIEN  pasa por el segundo
+BIEN  la VPN presta un puerto
+  pidió [(1, 8080), (2, 8080)]
+BIEN  pide UDP y TCP
+  de afuera: 'hola de adentro\n'
+BIEN  y desde afuera se llega al servidor del teléfono
+BIEN  se cierra
+BIEN  sin internet en el adaptador sigue por el teléfono
+  120 packets transmitted, 100 received, 16% packet loss, time 24248ms | rtt min/avg/max/mdev = 1.647/19.909/97.316/17.641 ms
+BIEN  y casi no se pierde nada en el cambio
+BIEN  y regresa al adaptador
+01-02 13:57:37.219  3488  3488 I WifiDriver: puente: el adaptador no contesta, pruebo por el Wi-Fi del teléfono
+01-02 13:57:51.865  3488  3488 I WifiDriver: puente: regresa al adaptador, ya contesta
+
+BIEN  abre otro túnel para esa app
+  Chrome por el primero: +8048
+BIEN  Chrome sale por el suyo
+  servidor 2: +2112 bytes
+BIEN  y lo demás, por el principal
+  PING modem.casa (198.18.53.1) 56(84) bytes of data.
+BIEN  modem.casa contesta
+  PING nube.casa (127.0.0.1) 56(84) bytes of data.
+BIEN  nube.casa tiene dirección
+  de memoria: 7 %
+BIEN  contesta nombres de memoria
+BIEN  regresa al peor segundo y ahí se queda
+BIEN  y se guarda
+  captura todo 2027-01-02 13-59-37.pcap: 7813 bytes
+BIEN  el archivo es un pcap con los paquetes
+BIEN  al minuto entrega el expediente
+BIEN  se pone
+  Chrome tardó 9.4 s
+  text="1 de 255"
+BIEN  pasa por el internet malo
+BIEN  y lo demás va normal
+BIEN  aprende el cuarto
+BIEN  quieto, no inventa
+BIEN  y sigue sin inventar
+BIEN  cuando la señal se agita, lo siente
+BIEN  y luego se calma
+BIEN  suma
+BIEN  dice si los dos aguantan a la vez
+  01-02 14:04:16.735  3488  3488 I WifiDriver: cooperan: solos 76.0 y 54.5, juntos 40.4 y 37.0, no
+BIEN  y solo dice que sí si cada uno sostiene lo suyo
+BIEN  el repetidor recibe aparatos con la VPN puesta
+  de la tele por la VPN, apagado: 0
+BIEN  apagado, el Xbox y la tele van sin VPN
+  prendido: 11
+BIEN  prendido, lo suyo sale por la VPN
+  servidor 2: +512 bytes
+BIEN  sin adaptador, todo el teléfono sale por la VPN
+BIEN  y al apagarla el teléfono queda como antes
+BIEN  y vuelve a entrar
+BIEN  mide el tope de verdad
+  {"id":1798884625366,"t":"velocidad","n":"Tope en Casa Lalo","d":1798884591441,"h":1798884625366,"r":"Casa Lalo","s":"109 Mbps, hasta 123","x":[["Promedio","109 Mbps"],["Lo más alto","123 Mbps"],["Conexiones","12"],["Adaptador","Casa Lalo, canal 6, -48 dBm, enlace de 286 Mbps"],["Por","Adaptador"],["Gastó","400.1 MB"]],"solo":false,"curva":true}
+BIEN  y lo guarda con su promedio y lo más alto
+BIEN  compara uno, otro y los dos juntos
+BIEN  y si las dos redes son el mismo internet, lo dice
+BIEN  con una barra por camino
+  {"id":1798884256735,"t":"velocidad","n":"¿Conviene sumar? en Casa Lalo","d":1798884221420,"h":1798884256735,"r":"Casa Lalo","s":"Adaptador 76.0  Wi-Fi 54.5  Los 74.7 Mbps","x":[["Adaptador: Promedio","76.0 Mbps"],["Adaptador: Lo más alto","91.8 Mbps"],["Adaptador: Conexiones","12"],["Wi-Fi del teléfono: Promedio","54.5 Mbps"],["Wi-Fi del teléfono: Lo más alto","65.7 Mbps"],["Wi-Fi del teléfono: Conexiones","12"],["Los dos juntos: Promedio","74.7 Mbps"],["Los dos juntos: Lo más alto","98.9 Mbps"],["Los dos juntos: Conexiones","16"],["Los dos juntos: Puso el adaptador","40.4 Mbps"],["Los dos juntos: Puso el teléfono","37.0 Mbps"],["Adaptador","Casa Lalo, canal 6, -48 dBm, enlace de 286 Mbps"],["Wi-Fi del teléfono","AndroidWifi, canal 6, 2.4 GHz, -50 dBm, enlace de 1 Mbps"],["Salen a internet","Con la misma dirección"],["Dónde se atora","Lo comprobé: con los dos a todo, tu módem tarda 115 ms en contestar (en calma, 6). La fila se hace en el Wi-Fi, no en tu internet: aquí sí ayuda cambiar de canal, usar 5 GHz en el teléfono o acercarse."],["Por","Adaptador, Wi-Fi del teléfono, Los dos juntos"],["Gastó","194.5 MB"]],"solo":false,"curva":true}
+  01-02 14:04:16.686  3488 11043 I WifiDriver: tope: fila 6, 115, 5, 107 AIRE
+01-02 14:11:49.951  3488 13663 I WifiDriver: tope: fila 7, 184, 5, 90 AIRE
+
+BIEN  y queda guardado
+BIEN  se quedan los dos
+BIEN  y se puede escoger solo uno
+BIEN  la conexión sigue igual
+  se leyó 35564
+  [{&quot;n&quot;:&quot;En la mesa&quot;,&quot;r&quot;:96,&quot;l&quot;:93,&quot;b&quot;:286,&quot;s&quot;:-48,&quot;t&quot;:1798884802437}]
+BIEN  guarda cuánto rinde en ese lugar
+BIEN  avisa si el enlace se pone malo aunque la señal sea buena
+  1798884640417,93,0,276,-48,Casa Lalo / 1798884829743,52,286,276,-48,Casa Lalo / 1798884889752,53,286,276,-48,Casa Lalo / 1798884949762,51,286,276,-48,Casa Lalo / 
+BIEN  dice cómo está el adaptador
+  antes: sale por tun0, abajo WIFI|VPN
+BIEN  de fábrica todo va por el adaptador
+BIEN  cambia a los dos sin salir de la app
+  los dos: sale por tun0, abajo WIFI|VPN
+BIEN  y Android ve el Wi-Fi junto a la llave
+BIEN  enseña la dirección de cada aparato
+BIEN  en Wi-Fi las apps van directo, sin pasar por el adaptador
+BIEN  y el adaptador se queda de respaldo
+BIEN  el inicio lo dice
+BIEN  y las páginas abren
+  
+BIEN  si el Wi-Fi se queda sin internet, lo cubre el adaptador
+BIEN  y al regresar, vuelve al Wi-Fi
+BIEN  si el Wi-Fi se apaga, también
+BIEN  y regresa solo
+BIEN  y de vuelta al adaptador
+BIEN  el tope de los dos dice cuánto puso cada uno
+BIEN  y se puede compartir
+  {"id":1798884625366,"t":"velocidad","n":"Tope en Casa Lalo","d":1798884591441,"h":1798884625366,"r":"Casa Lalo","s":"109 Mbps, hasta 123","x":[["Promedio","109 Mbps"],["Lo más alto","123 Mbps"],["Conexiones","12"],["Adaptador","Casa Lalo, canal 6, -48 dBm, enlace de 286 Mbps"],["Por","Adaptador"],["Gastó","400.1 MB"]],"solo":false,"curva":true}
+BIEN  la conexión no se cayó
+  servidor 1: 0 
+  servidor 2: 0 
+BIEN  la VPN de prueba conecta
+BIEN  empieza a mandar por los dos
+  30 packets transmitted, 30 received, 0% packet loss, time 5950ms | rtt min/avg/max/mdev = 1.480/13.566/46.235/12.456 ms
+  llegan al servidor desde: {'127.0.0.1.34236': 41, '10.99.2.2.55203': 39}
+BIEN  al servidor le llega cada paquete por dos caminos
+BIEN  el servidor tira el repetido: nada perdido y nada doble
+  50 packets transmitted, 50 received, 0% packet loss, time 9939ms | rtt min/avg/max/mdev = 0.977/11.012/47.680/12.232 ms
+BIEN  con el adaptador callado cuatro segundos no se pierde nada
+BIEN  cuenta los datos y llega al límite
+BIEN  y deja de usarlos
+BIEN  «Seguir por hoy» lo regresa
+BIEN  abre la puerta
+BIEN  alguien de afuera entra al servidor
+BIEN  el portero lo nota
+BIEN  y dice de qué país llega
+  187.190.1.1: timed out
+BIEN  sacado, ya no entra
+BIEN  y los demás sí
+BIEN  perdonado, vuelve a entrar
+BIEN  arma la invitación
+BIEN  nota que la dirección ya no es la misma
+BIEN  fuera de hora se cierra
+BIEN  deja su dirección en el tablón
+  [('/wfd76255dc95fba6c928abd2f9b5ae9', 'y5sYdNYUQACYv2R_2iHfITA5yqV8io8bLT2elaEcnNXZzScBAuAS3JzzDzAcbkLGe-pFETQn32xCjbidJNM=')]
+BIEN  y va cifrada
+BIEN  entra desde afuera con la llave de los dos
+  01-02 14:24:25.699  3488 17933 I WifiDriver: casa: entré, 2 cosas
+  por el túnel: "-serif;padding:24px'><h2>Modem de la casa</h2><p>Hola desde 192.168.50.1</p></body></html>"
+BIEN  y abre la página del módem de la casa
+  a un extraño: 16 bytes
+BIEN  a quien no tiene la llave no le contesta nada
+BIEN  nota que empezó la partida
+BIEN  al cerrar hace el resumen
+  01-02 14:26:49.212  3488 18281 I WifiDriver: partida: Sistema de Android, 97 s, 0.648435 ms, nota 5
+BIEN  y dice en qué minuto brincó
+BIEN  compara directo contra cada servidor
+BIEN  y los tres contestan
+BIEN  dice para qué alcanza
+BIEN  pinta el día de cada aparato
+BIEN  el repetidor recibe a la tele
+BIEN  el doctor da su diagnóstico
+  puestos: 1
+BIEN  el widget queda en el inicio
+  ¿Cómo va mi internet? → ['Va bien: 35 ms de espera y buena conexión.']
+BIEN  contesta «¿Cómo va mi internet?»
+  ¿Cómo estuvo mi última partida? → ['Tu última partida fue de Sistema de Android, 2:24 pm: 5 de 10. Hubo 2 brincos; el peor fue de 999 ms. Venía de tu línea o del servidor, no de tu Wi-Fi.']
+BIEN  contesta «¿Cómo estuvo mi última partida?»
+  ¿Por dónde va Proton? → ['Vas por MX-1, en Estados Unidos.']
+BIEN  contesta «¿Por dónde va Proton?»
+  ¿Se cortó hoy? → ['No vi cortes hoy, mientras el adaptador estuvo conectado.']
+BIEN  contesta «¿Se cortó hoy?»
+  ¿Cuánto he gastado? → ['Hoy pasaron 1.28 GB por el adaptador.']
+BIEN  contesta «¿Cuánto he gastado?»
+  ¿Qué app gasta más? → ['Desde que te conectaste, la que más lleva es WiFi Driver, con 1.71 GB.']
+BIEN  contesta «¿Qué app gasta más?»
+  ¿A qué hora va más rápido? → ['Todavía junto muy pocas horas para saberlo. Pregúntame en un par de días.']
+BIEN  contesta «¿A qué hora va más rápido?»
+  ¿Quién está en mi red? → ['Hoy he visto 3 aparatos en tu red.']
+BIEN  contesta «¿Quién está en mi red?»
+  ¿Alcanza para una película? → ['La última vez que medí, 2:27 pm:']
+BIEN  contesta «¿Alcanza para una película?»
+  ¿Cuánto lleva prendido el módem? → ['Su Wi-Fi lleva 7 h 51 min encendido.']
+BIEN  contesta «¿Cuánto lleva prendido el módem?»
+  ¿Alguien entró a mi servidor? → ['Ahora no hay nadie. El último entró 2:24 pm.']
+BIEN  contesta «¿Alguien entró a mi servidor?»
+  ¿Por qué se trabó hace rato? → ['Lo peor fue a las 2:28 pm. El módem tardó en contestar: fue el Wi-Fi, por señal o por vecinos en tu canal (-48 dBm).']
+BIEN  contesta «¿Por qué se trabó hace rato?»
+BIEN  contesta sin tropezar
+BIEN  tocar el aviso del portero abre su página
+BIEN  sin adaptador, la puerta también se abre
+BIEN  y se entra a la casa
+  01-02 14:34:21.277  3488 23781 I WifiDriver: casa: entré, 2 cosas
+  ['El que usa la casa · 10.0.2.2" resource-id="" cl']
+  'connect: Connection refused\nnc: connect: Connection refused\n'
+BIEN  hasta la página de su módem
+BIEN  y el adaptador vuelve a entrar
+  cierre: 01-02 13:53:08.321  4881  4902 E AndroidRuntime: FATAL EXCEPTION: UiAutomation 01-02 13:53:08.321  4881  4902 E AndroidRuntime: PID: 4881 01-02 13:53:08.321  4881  4902 E AndroidRuntime: java.lang.RuntimeException: Bad file descriptor
+  cierre: 01-02 14:05:51.915 11916 11929 E AndroidRuntime: FATAL EXCEPTION: UiAutomation 01-02 14:05:51.915 11916 11929 E AndroidRuntime: PID: 11916 01-02 14:05:51.915 11916 11929 E AndroidRuntime: java.lang.RuntimeException: Bad file descriptor
+  cierre: 01-02 14:28:57.113 21502 21515 E AndroidRuntime: FATAL EXCEPTION: UiAutomation 01-02 14:28:57.113 21502 21515 E AndroidRuntime: PID: 21502 01-02 14:28:57.113 21502 21515 E AndroidRuntime: java.lang.RuntimeException: Bad file descriptor
+BIEN  sin cierres inesperados
+TODO BIEN

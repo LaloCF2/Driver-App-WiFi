@@ -1,0 +1,104 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="diario">[{&quot;t&quot;:1798885701954,&quot;k&quot;:&quot;v&quot;,&quot;s&quot;:&quot;El adaptador empezó a repartir internet en «Red de Lalo».&quot;},{&quot;t&quot;:1798885608500,&quot;k&quot;:&quot;j&quot;,&quot;s&quot;:&quot;Terminaste de jugar, fueron 1 min.&quot;},{&quot;t&quot;:1798885543331,&quot;k&quot;:&quot;a&quot;,&quot;s&quot;:&quot;El adaptador se quedó sin internet y seguiste por el Wi-Fi del teléfono sin que se cortara nada.&quot;},{&quot;t&quot;:1798885494194,&quot;k&quot;:&quot;j&quot;,&quot;s&quot;:&quot;Empezaste a jugar Sistema de Android: lo demás cede.&quot;},{&quot;t&quot;:1798885333166,&quot;k&quot;:&quot;a&quot;,&quot;s&quot;:&quot;El adaptador se quedó sin internet y seguiste por tus datos sin que se cortara nada.&quot;},{&quot;t&quot;:1798885254301,&quot;k&quot;:&quot;a&quot;,&quot;s&quot;:&quot;El adaptador se quedó sin internet y seguiste por el Wi-Fi del teléfono sin que se cortara nada.&quot;},{&quot;t&quot;:1798884949764,&quot;k&quot;:&quot;v&quot;,&quot;s&quot;:&quot;El enlace con el módem se puso malo: solo llegan 51 de cada 100 envíos a la primera.&quot;},{&quot;t&quot;:1798884307040,&quot;k&quot;:&quot;v&quot;,&quot;s&quot;:&quot;El adaptador empezó a repartir internet en «Red de Lalo».&quot;},{&quot;t&quot;:1798883860443,&quot;k&quot;:&quot;a&quot;,&quot;s&quot;:&quot;El adaptador se quedó sin internet y seguiste por el Wi-Fi del teléfono sin que se cortara nada.&quot;},{&quot;t&quot;:1798883673866,&quot;k&quot;:&quot;v&quot;,&quot;s&quot;:&quot;Grabé una descarga de Downloads: 35.2 MB en 11 s.&quot;},{&quot;t&quot;:1798883640586,&quot;k&quot;:&quot;a&quot;,&quot;s&quot;:&quot;Tu router reparte IPv6 pero no sale a internet: sigo solo con IPv4.&quot;}]</string>
+    <int name="canal_AndroidWifi" value="6" />
+    <boolean name="oirPing" value="false" />
+    <string name="huella 10.0.2.2 10.0.2.3">AndroidWifi</string>
+    <int name="enlaceUsual_Casa Lalo" value="286" />
+    <boolean name="dobleJugando" value="false" />
+    <string name="rec_sube">1.095312|1798884610309|Casa Lalo</string>
+    <boolean name="vpnPuesta" value="false" />
+    <set name="porteroFuera" />
+    <boolean name="vpnSola" value="false" />
+    <set name="repGastado" />
+    <int name="lugarDicho" value="1" />
+    <string name="srvIp_com.android.chrome">10.99.2.2</string>
+    <string name="gastoApp_20820">{&quot;com.android.providers.downloads.ui&quot;:35328533,&quot;com.google.android.googlequicksearchbox&quot;:17629767,&quot;com.android.chrome&quot;:3571905,&quot;com.google.android.gms&quot;:1715330,&quot;com.google.android.webview&quot;:283455,&quot;com.google.android.apps.messaging&quot;:86573,&quot;com.google.android.apps.youtube.music&quot;:11107}</string>
+    <boolean name="vpnTipos" value="true" />
+    <int name="vpnMs_1798883670302" value="20" />
+    <string name="router_Casa Lalo">{&quot;puerta&quot;:&quot;0a:0b:0c:0d:0e:0f&quot;,&quot;dns&quot;:&quot;192.168.50.1, 1.1.1.1&quot;,&quot;seg&quot;:&quot;WPA2&quot;}</string>
+    <string name="topes_Casa Lalo">[37.46460723876953,117.11468505859375,46.38773727416992]</string>
+    <boolean name="juegoAuto" value="true" />
+    <set name="horasDias">
+        <string>2027-01-02</string>
+    </set>
+    <string name="partidasDe">[{&quot;t&quot;:1798885494200,&quot;p&quot;:&quot;com.android.chrome&quot;,&quot;j&quot;:&quot;Sistema de Android&quot;,&quot;s&quot;:97,&quot;m&quot;:0.6484349966049194,&quot;v&quot;:0.4483356773853302,&quot;x&quot;:6.1855669021606445,&quot;n&quot;:5,&quot;q&quot;:&quot;Casa Lalo, con MX-1&quot;,&quot;b&quot;:[{&quot;s&quot;:0,&quot;d&quot;:1,&quot;p&quot;:999,&quot;c&quot;:&quot;Venía de tu línea o del servidor, no de tu Wi-Fi.&quot;},{&quot;s&quot;:39,&quot;d&quot;:5,&quot;p&quot;:999,&quot;c&quot;:&quot;Tu internet se cortó un momento.&quot;}],&quot;c&quot;:&quot;- 8 8 10 8 7 8 8 8 8 8 8 7 8 8 8 7 13 8 10 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - - 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 1 1 1 1 1 1 1 0 1 1 1 1 1 1 1 1 1 0 1 1 1 1 1 0 1 1 1 1 1&quot;}]</string>
+    <int name="presuDia_20270102" value="1057" />
+    <set name="nombresDe">
+        <string>nube.casa|127.0.0.1||8080</string>
+    </set>
+    <string name="puntosDesde_Casa Lalo">si</string>
+    <boolean name="sumaSolo" value="false" />
+    <string name="parejaIp"></string>
+    <string name="lugares_Casa Lalo">[{&quot;n&quot;:&quot;En la mesa&quot;,&quot;r&quot;:96,&quot;l&quot;:93,&quot;b&quot;:286,&quot;s&quot;:-48,&quot;t&quot;:1798884802437}]</string>
+    <int name="lugar_wifi:Casa Lalo" value="1" />
+    <string name="porteroPasos">[{&quot;t&quot;:1798885471190,&quot;i&quot;:&quot;10.77.1.1&quot;,&quot;p&quot;:&quot;No se sabe&quot;,&quot;s&quot;:22,&quot;b&quot;:7413},{&quot;t&quot;:1798885418993,&quot;i&quot;:&quot;187.190.1.1&quot;,&quot;p&quot;:&quot;México&quot;,&quot;s&quot;:17,&quot;b&quot;:638},{&quot;t&quot;:1798885401993,&quot;i&quot;:&quot;187.190.1.2&quot;,&quot;p&quot;:&quot;México&quot;,&quot;s&quot;:34,&quot;b&quot;:638},{&quot;t&quot;:1798885372237,&quot;i&quot;:&quot;187.190.1.1&quot;,&quot;p&quot;:&quot;México&quot;,&quot;s&quot;:13,&quot;b&quot;:390},{&quot;t&quot;:1798883838719,&quot;i&quot;:&quot;10.77.2.1&quot;,&quot;p&quot;:&quot;No se sabe&quot;,&quot;s&quot;:2,&quot;b&quot;:448}]</string>
+    <string name="mejor_com.android.chrome">{&quot;t&quot;:1798885630898,&quot;h&quot;:&quot;su servidor&quot;,&quot;v&quot;:[{&quot;i&quot;:-1,&quot;n&quot;:&quot;Directo, sin VPN&quot;,&quot;m&quot;:4.550000190734863,&quot;v&quot;:6.2272725105285645,&quot;p&quot;:0},{&quot;i&quot;:1798885227313,&quot;n&quot;:&quot;MX-1&quot;,&quot;m&quot;:10.25,&quot;v&quot;:8,&quot;p&quot;:0},{&quot;i&quot;:1798885228141,&quot;n&quot;:&quot;MX-2&quot;,&quot;m&quot;:8.949999809265137,&quot;v&quot;:17.190908432006836,&quot;p&quot;:0}]}</string>
+    <string name="rec_dia">1278.1996|1798886013715|Casa Lalo</string>
+    <string name="tope_2_Casa Lalo">86.64676,1798885670955</string>
+    <string name="parejaNombre">Tablet de prueba</string>
+    <boolean name="movimiento" value="false" />
+    <boolean name="sabeOcupado" value="true" />
+    <int name="vpnMs_1798883671959" value="12" />
+    <int name="canal_Casa Lalo" value="6" />
+    <string name="lugarPlan_1">{&quot;m&quot;:4,&quot;s&quot;:0,&quot;t&quot;:1,&quot;c&quot;:30,&quot;e&quot;:false,&quot;a&quot;:0,&quot;r&quot;:0,&quot;x&quot;:false}</string>
+    <boolean name="juegoShell" value="false" />
+    <boolean name="lugares" value="false" />
+    <string name="invitaMandada">1.1.1.1:5</string>
+    <int name="presuMb" value="200" />
+    <boolean name="reparto" value="false" />
+    <set name="puntos_Casa Lalo">
+        <string>aa:bb:cc:00:00:01</string>
+    </set>
+    <boolean name="suma" value="false" />
+    <string name="presuPerdon">20270102</string>
+    <boolean name="casaSirve" value="false" />
+    <int name="dobleModo" value="2" />
+    <boolean name="doble" value="false" />
+    <string name="malV">400,100,10,250,120,0,0</string>
+    <boolean name="quieto" value="false" />
+    <string name="horas">[[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[1,68.03439331054688,0,0,0],[6,8.966459274291992,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]]</string>
+    <int name="puente_20270102" value="5" />
+    <string name="casaDir">10.77.1.1:41000</string>
+    <int name="porteroA" value="1140" />
+    <string name="memoriaDe">dl.google.com,vscode.download.prss.microsoft.com,laxspeed.sharktech.net,speed.cloudflare.com,lasspeed.sharktech.net,denspeed.sharktech.net,la.speedtest.clouvider.net,update.code.visualstudio.com,www.google.com,speedtest.kamilszczepanski.com,st-be-rm2.infra.garr.it,speedtest1.sox.rs,librespeed.a573.net,speedtest.cesnet.cz,chispeed.sharktech.net,atl.speedtest.clouvider.net,amsspeed.sharktech.net,librespeed.turris.cz,fra.speedtest.clouvider.net,ams.speedtest.clouvider.net,nyc.speedtest.clouvider.net,lon.speedtest.clouvider.net,argalasti.skoultsos.eu,librespeed-dtw.rackgenius.com,mispeed.rackgenius.com,update.googleapis.com,www.cloudflare.com,mtalk.google.com,safebrowsing.googleapis.com,accounts.google.com,rcs-acs-tmo-us.jibe.google.com,www.gstatic.com,youtubei.googleapis.com,optimizationguide-pa.googleapis.com,example.com</string>
+    <string name="sumaPeso_Casa Lalo_AndroidWifi">97944,54474</string>
+    <string name="repDia">20270102</string>
+    <boolean name="asistencia" value="true" />
+    <string name="tope_0_Casa Lalo">123.46509,1798884625365</string>
+    <boolean name="rebobina" value="true" />
+    <string name="navPestanas">[[&quot;http:\/\/127.0.0.1:48100\/&quot;,&quot;127.0.0.1:48100&quot;],[&quot;http:\/\/127.0.0.1:48100\/&quot;,&quot;Webpage not available&quot;]]</string>
+    <string name="vpnCual">1798885227313</string>
+    <boolean name="vpnRepetidor" value="false" />
+    <boolean name="puerta" value="false" />
+    <string name="rec_senal">-47.0|1798885701429|Casa Lalo</string>
+    <set name="vpnAppsDe" />
+    <string name="srv_com.android.chrome">10.99.2.2</string>
+    <string name="vpnMedido">wifi:Casa Lalo|1798883682151</string>
+    <string name="archivosCopiaT">1798883792477</string>
+    <string name="casaDirEl">0</string>
+    <int name="vpnMs_1798883671132" value="59" />
+    <string name="puntosRegreso">[{&quot;t&quot;:1798885003557,&quot;n&quot;:&quot;Cuando todo iba bien&quot;,&quot;a&quot;:true,&quot;d&quot;:{&quot;ajustes&quot;:{&quot;vista3d&quot;:[&quot;b&quot;,false]},&quot;cerebro&quot;:{&quot;oirPing&quot;:[&quot;b&quot;,false],&quot;vpnSola&quot;:[&quot;b&quot;,false],&quot;nombresDe&quot;:[&quot;c&quot;,[&quot;nube.casa|127.0.0.1||8080&quot;]],&quot;sumaSolo&quot;:[&quot;b&quot;,false],&quot;lugarPlan_1&quot;:[&quot;s&quot;,&quot;{\&quot;m\&quot;:4,\&quot;s\&quot;:0,\&quot;t\&quot;:1,\&quot;c\&quot;:30,\&quot;e\&quot;:false,\&quot;a\&quot;:0,\&quot;r\&quot;:0,\&quot;x\&quot;:false}&quot;],&quot;lugares&quot;:[&quot;b&quot;,false],&quot;reparto&quot;:[&quot;b&quot;,false],&quot;suma&quot;:[&quot;b&quot;,true],&quot;malV&quot;:[&quot;s&quot;,&quot;400,100,10,250,120,0,0&quot;],&quot;rebobina&quot;:[&quot;b&quot;,true],&quot;vpnRepetidor&quot;:[&quot;b&quot;,false],&quot;puertaLocal&quot;:[&quot;n&quot;,8080],&quot;vpnApps&quot;:[&quot;b&quot;,false],&quot;malApps&quot;:[&quot;c&quot;,[&quot;com.android.chrome&quot;]]},&quot;filtro&quot;:{}}}]</string>
+    <set name="sin6">
+        <string>2027-01-02 Casa Lalo</string>
+    </set>
+    <int name="puertaLocal" value="19132" />
+    <boolean name="vpnApps" value="false" />
+    <string name="navHistorial">[[&quot;http:\/\/127.0.0.1:48100\/&quot;,&quot;127.0.0.1:48100&quot;]]</string>
+    <string name="navUltima">http://127.0.0.1:48100/</string>
+    <boolean name="sabeTemperatura" value="true" />
+    <string name="tope_1_Casa Lalo">192.36072,1798885147973</string>
+    <int name="porteroDe" value="1020" />
+    <set name="malApps">
+        <string>com.android.chrome</string>
+    </set>
+    <string name="sumaPeso_Casa Lalo_wifi">51379,73957</string>
+    <string name="vpnLista">[{&quot;i&quot;:1798885227313,&quot;n&quot;:&quot;MX-1&quot;,&quot;d&quot;:&quot;10.99.2.2:51821&quot;,&quot;t&quot;:0,&quot;p&quot;:false},{&quot;i&quot;:1798885228141,&quot;n&quot;:&quot;MX-2&quot;,&quot;d&quot;:&quot;10.99.2.2:51822&quot;,&quot;t&quot;:0,&quot;p&quot;:false}]</string>
+    <string name="rec_baja">110.16038|1798884607282|Casa Lalo</string>
+    <boolean name="porteroHoras" value="false" />
+    <string name="rec_racha">1412.0|1798886031403|Casa Lalo</string>
+    <set name="repVistos">
+        <string>5a:11:22:33:44:01</string>
+        <string>5a:11:22:33:44:02</string>
+    </set>
+</map>

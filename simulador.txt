@@ -1,0 +1,17 @@
+listo
+direccion 23 para android-usb-wifi
+direccion 23 para android-usb-wifi
+repetidor: b'Red de Lalo' 2437 junto
+visita: DNS True
+visita: pagina de 931 bytes b'HTTP/1.1 200 OK'
+visitas listas
+repetidor apagado
+direccion 23 para android-usb-wifi
+direccion 23 para android-usb-wifi
+repetidor: b'Red de Lalo' 2437 junto
+visita: DNS True
+visita: pagina de 931 bytes b'HTTP/1.1 200 OK'
+visitas listas
+repetidor apagado
+direccion 23 para android-usb-wifi
+direccion 23 para android-usb-wifi
