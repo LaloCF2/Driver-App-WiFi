@@ -68,7 +68,7 @@ object CasaLejos {
     private val CONOCIDOS = linkedMapOf(80 to "Página", 8080 to "Página", 443 to "Página segura", 8096 to "Jellyfin", 5000 to "Synology", 32400 to "Plex", 8123 to "Home Assistant", 8000 to "Página")
     private fun lista(busca: Boolean) = JSONArray().apply {
         fun uno(n: String, h: String, p: Int, q: String) { put(JSONObject().put("n", n).put("h", h).put("p", p).put("t", q)) }
-        val g = Motor.estado.ip?.let { Ip.texto(it.puerta) } ?: Pareja.mias().firstOrNull { !it.first.startsWith("10.77.") }?.first?.let { it.substringBeforeLast('.') + ".1" }; if (g != null) uno("Tu módem", g, 80, "El que usa la casa")
+        val g = Motor.estado.ip?.let { Ip.texto(it.puerta) } ?: Puente.red?.takeIf { !Puente.conDatos }?.let { com.lalocf.wifidriver.red.Enlaces.leer(Extras.app, it).puerta }; if (g != null) uno("Tu módem", g, 80, "El que usa la casa")
         Nombres.lista.forEach { uno(it.nombre, it.ip, if (it.puerto > 0) it.puerto else 80, "Con nombre") }
         if (busca && g != null) { val fin = java.util.concurrent.CountDownLatch(1); var v: List<com.lalocf.wifidriver.red.Equipo> = emptyList(); Equipos.buscar(Extras.app, g) { q, ya -> v = q.toList(); if (ya) fin.countDown() }; fin.await(25, java.util.concurrent.TimeUnit.SECONDS); v.forEach { e -> e.puertos.filter { it in CONOCIDOS && e.ip != g }.take(3).forEach { p -> uno(Conocidos.etiqueta(e.mac) ?: e.nombre ?: e.tipo ?: e.ip, e.ip, p, CONOCIDOS[p]!!) } } }
     }
