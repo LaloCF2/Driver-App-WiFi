@@ -34,7 +34,7 @@ class FiltroService : VpnService() {
     @Volatile private var apps: Set<String> = emptySet()
     /** Todo el teléfono sale por la VPN de la persona, sin adaptador. */
     @Volatile private var vpn = false
-    private val segundero = object : Runnable { override fun run() { if (!vpn || tubo == null) return; Vpn.segundo(); mano.postDelayed(this, 1000) } }
+    private val segundero = object : Runnable { override fun run() { if (!vpn || tubo == null) return; Vpn.segundo(); Extras.tambien(); mano.postDelayed(this, 1000) } }
     private val todo get() = vpn || apps.isNotEmpty()
     private val mano = Handler(Looper.getMainLooper()); private val ex = Executors.newFixedThreadPool(8) { Thread(it, "dns").apply { isDaemon = true } }
     private val latido = object : Runnable { override fun run() { Filtro.latido(); Horarios.revisar(); Enfoque.revisar(); mano.postDelayed(this, 10_000) } }

@@ -31,11 +31,14 @@ private fun enLinea() = Motor.estado.fase == Fase.EN_LINEA
 object Extras {
     lateinit var app: Context; private set
     fun iniciar(c: Context) { if (::app.isInitialized) return; app = c.applicationContext; Nombres.mandar(); Memoria.revisar() }
-    fun revisar() { if (!::app.isInitialized) return; Movimiento.revisar(); Rebobina.revisar(); OirPing.revisar(); Cooperar.revisar(); Puerta.revisar() }
+    fun revisar() { if (!::app.isInitialized) return; Puerta.revisar(); if (!enLinea()) { Partidas.revisar(); Doble.revisar() }; Movimiento.revisar(); Rebobina.revisar(); OirPing.revisar(); Cooperar.revisar() }
     fun alConectar() { revisar(); Nombres.alConectar(); Memoria.alConectar() }
     fun alIrse() { revisar(); MalInternet.quitar("se desconectó el adaptador"); Captura.parar() }
     private var n = 0
-    fun segundo() { MalInternet.segundo(); Captura.segundo(); if (++n % 5 == 0) revisar(); if (n % 600 == 300) Memoria.aprender() }
+    fun segundo() { com.lalocf.wifidriver.ui.Widgets.segundo(); MalInternet.segundo(); Captura.segundo(); Doble.revisar(); Partidas.revisar(); tambien(); if (++n % 5 == 0) revisar(); if (n % 600 == 300) Memoria.aprender(); if (n % 1800 == 900) MejorCamino.semanal() }
+    /** Lo que también corre con la VPN puesta sin adaptador. */
+    private var m = 0
+    fun tambien() { Presupuesto.segundo(); if (++m % 5 == 0) { Puerta.revisar(); Portero.segundo(); CasaLejos.revisar() } }
 }
 
 // ------------------------------------------------------------------ 117. Puerta a tu casa
@@ -57,10 +60,14 @@ object Puerta {
     fun direccion() = Vpn.salida?.takeIf { publico > 0 }?.let { it to publico }
     val dentro get() = if (publico > 0) Motor.vpnVisitantes() else 0
     fun revisar() {
-        val si = encendida && Vpn.hayTubo && Vpn.puesta; if (si && viva == null) { val yo = Any(); viva = yo; thread(name = "puerta") { correr(yo) } } else if (!si && viva != null) { viva = null; cerrar() }
-        if (encendida && !si) dice = if (!Vpn.puesta) "Prende tu VPN: ella es la que presta el puerto." else "Conecta el adaptador a una red."
+        val quiere = (encendida && Portero.esHora()) || CasaLejos.sirve; val si = quiere && Vpn.hayTubo && Vpn.puesta; val p = (if (encendida && Portero.esHora()) local else 0) * 65536L + if (CasaLejos.sirve) 1 else 0; if (p != puertos) { puertos = p; if (publico > 0) abrir() }; if (si && viva == null) { val yo = Any(); viva = yo; thread(name = "puerta") { correr(yo) } } else if (!si && viva != null) { viva = null; cerrar() }
+        if (quiere && !si) dice = if (!Vpn.puesta) "Prende tu VPN: ella es la que presta el puerto." else "Conecta el adaptador a una red."
+        if (encendida && !Portero.esHora()) dice = "El portero la abre a las ${Portero.hora(Portero.de)}."
     }
-    private fun cerrar() { publico = 0; Motor.vpnPuerta(0, 0); Motor.avisar() }
+    private var puertos = 0L
+    /** Lo de jugar va por UDP; si además se entra a la casa, eso usa TCP en el mismo número. */
+    private fun abrir() { val si = encendida && Portero.esHora(); Motor.vpnPuerta(publico, if (si) local else 0, if (CasaLejos.sirve) CasaLejos.PUERTO else if (si) local else 0) }
+    private fun cerrar() { publico = 0; Motor.vpnPuerta(0, 0, 0); Motor.avisar() }
     /** Regresa el puerto de afuera, o el motivo en negativo. */
     private fun pedir(s: DatagramSocket, a: InetAddress, tcp: Boolean, pide: Int): Int {
         val q = byteArrayOf(0, if (tcp) 2 else 1, 0, 0, (local shr 8).toByte(), local.toByte(), (pide shr 8).toByte(), pide.toByte(), 0, 0, 0, 60); val r = DatagramPacket(ByteArray(64), 64)
@@ -75,11 +82,11 @@ object Puerta {
     private fun correr(yo: Any) {
         var era = 0
         while (viva === yo) {
-            val v = vuelta; val p = Vpn.puerta; if (p == null || Vpn.estado().fase != 2) { dice = "Esperando a que conteste tu VPN…"; if (publico != 0) { publico = 0; Motor.vpnPuerta(0, 0) }; Thread.sleep(1500); continue }
+            val v = vuelta; val p = Vpn.puerta; if (p == null || Vpn.estado().fase != 2) { dice = "Esperando a que conteste tu VPN…"; if (publico != 0) { publico = 0; Motor.vpnPuerta(0, 0, 0) }; Thread.sleep(1500); continue }
             val r = runCatching { DatagramSocket().use { s -> val a = InetAddress.getByName(p); val u = pedir(s, a, false, publico); val t = pedir(s, a, true, if (u > 0) u else publico); Motor.anotar("puerta: UDP $u, TCP $t"); if (u > 0) u else t } }.getOrDefault(-100)
             if (viva !== yo) break
-            if (r > 0) { dice = ""; if (r != publico) { publico = r; Motor.vpnPuerta(r, local); if (era != 0 && era != r) DriverService.actual?.avisar("Cambió tu puerto", "Ahora es $r. Mándaselo a tus amigos."); era = r }; Motor.avisar() }
-            else { dice = if (r == -100) "Este servidor no presta puertos. En Proton, crea el archivo con «NAT-PMP» encendido y un servidor con flechas (P2P)." else "El servidor dijo que no (código ${-r}). Prueba con otro."; if (publico != 0) { publico = 0; Motor.vpnPuerta(0, 0) }; Motor.avisar() }
+            if (r > 0) { dice = ""; if (r != publico) { publico = r; abrir(); if (era != 0 && era != r && encendida) Portero.decir("Cambió tu puerto", "Ahora es $r. Toca para mandarles la invitación nueva.", "Invitación a Minecraft"); era = r }; Motor.avisar() }
+            else { dice = if (r == -100) "Este servidor no presta puertos. En Proton, crea el archivo con «NAT-PMP» encendido y un servidor con flechas (P2P)." else "El servidor dijo que no (código ${-r}). Prueba con otro."; if (publico != 0) { publico = 0; Motor.vpnPuerta(0, 0, 0) }; Motor.avisar() }
             var n = if (r > 0) 90 else 40; while (viva === yo && v == vuelta && n-- > 0) Thread.sleep(500)
         }
     }

@@ -27,7 +27,14 @@ int wg_camino(int via);
 int wg_va_por(void);
 int wg_aire(void);                                      /* ya hay internet por el adaptador? ms desde que contesto, o -1 */
 /* El puerto que abrio la VPN hacia afuera: lo que llegue ahi se le entrega al puerto local. 0: ninguno */
-void wg_puerta(int publico, int local);
+void wg_puerta(int publico, int udp, int tcp);         /* cada protocolo llega a su puerto local. 0: ese no entra */
+void wg_fuera(const uint32_t *ip, int n);               /* los que no pueden entrar. A los que esten, los saca */
+size_t wg_visitas(char *b, size_t n);                   /* primera linea: cuantas veces tocaron los de afuera. Luego ip|protocolo|puerto|seg desde que llego|seg desde lo ultimo|entro|salio */
+/* Lo mismo por los dos lados. 0: no; 1: juegos y llamadas; 2: todo. Regresa -1 si no hay internet del telefono */
+int wg_doble(int modo);
+bool wg_eco(int cual, uint32_t a, int k);               /* un ping por ese tunel; -1: directo por el adaptador. k: 0 a 31 */
+int wg_eco_ms10(int k);                                 /* lo que tardo en decimas de ms, o -1 */
+void wg_cuentas(int64_t v[5]);                          /* bytes por el telefono, llegaron por el adaptador, por el telefono, cuantos se mandaron doble, modo */
 int wg_visitantes(void);                                /* cuantos hablaron por ese puerto en el ultimo minuto */
 enum { WG_NADA = 0, WG_SALUDA, WG_LISTO };
 void wg_estado(int cual, int64_t v[6]);                 /* estado, segundos desde el ultimo saludo, bajada, subida, ms que tardo el saludo, ms que lleva sin contestar */

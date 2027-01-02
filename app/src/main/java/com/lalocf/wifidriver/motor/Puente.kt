@@ -41,7 +41,7 @@ object Puente {
     /** Cuántas veces salvó la conexión hoy. */
     var veces get() = Mem.n("puente_${Dia.hoy()}", 0); private set(v) = Mem.pon("puente_${Dia.hoy()}", v)
 
-    fun puede() = encendido && !adios && Vpn.puesta && Vpn.estado().fase == 2 && red != null && Repetidor.pedido.not() && !Afinador.corriendo
+    fun puede() = encendido && !adios && Vpn.puesta && Vpn.estado().fase == 2 && red != null && (!conDatos || Presupuesto.puede) && Repetidor.pedido.not() && !Afinador.corriendo
     /** Se fue el adaptador. True: la VPN de Android se queda abierta y todo sigue por el teléfono. */
     fun aguanta(): Boolean {
         if (activo) return true
@@ -60,9 +60,13 @@ object Puente {
     fun segundo() {
         if (FiltroService.conVpn) return
         val h = SystemClock.elapsedRealtime(); val linea = Motor.estado.fase == Fase.EN_LINEA; val e = Vpn.estado()
+        if (activo && conDatos && !Presupuesto.puede) { salir("se acabaron los datos de hoy"); return }
         if (activo) { if (e.fase != 2 && h - desde > 45_000) salir("la VPN dejó de contestar"); return }
         if (!linea || e.fase == 0) return
+        if (!conDatos || Presupuesto.puede) Unit else if (porTelefono) { volver("se acabaron los datos de hoy"); return }
         if (!porTelefono) {
+            // Mandando doble, lo que contesta por el teléfono taparía que el adaptador ya no llega: se le pregunta aparte
+            if (Doble.puesto && ++turno % 2 == 0) { val a = Motor.vpnAire(); if (a > 4_000 && e.fase == 2 && h > noAntes && puede() && Motor.vpnCamino(TELEFONO)) { porTelefono = true; contado = false; hacen = 3; desde = h; bien = 0; Motor.anotar("puente: mandando doble, el adaptador dejó de llegar"); Motor.avisar(); return } }
             // Tres segundos preguntando sin que llegue nada: el adaptador sigue conectado, pero no le contestan
             if (e.fase == 2 && e.callado > 3_000 && h > noAntes && puede()) { if (!Motor.vpnCamino(TELEFONO)) return; porTelefono = true; contado = false; hacen = if (h - desde < 60_000) minOf(hacen * 2, 40) else 3; desde = h; bien = 0; Motor.anotar("puente: el adaptador no contesta, pruebo por ${nombre()}"); Motor.avisar() }
             return

@@ -204,6 +204,39 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".ui.WidgetVelocidad"
+            android:exported="false"
+            android:label="Velocidad">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_velocidad" />
+        </receiver>
+        <receiver
+            android:name=".ui.WidgetBotones"
+            android:exported="false"
+            android:label="Botones">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_botones" />
+        </receiver>
+        <receiver
+            android:name=".ui.WidgetAnillo"
+            android:exported="false"
+            android:label="Anillo">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_anillo" />
+        </receiver>
         <service
             android:name=".motor.BotonAdaptador"
             android:exported="true"

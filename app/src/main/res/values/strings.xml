@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">WiFi Driver</string>
+    <string name="w_velocidad">Velocidad en vivo, ping y Proton</string>
+    <string name="w_botones">Adaptador, Proton, anuncios y sumar, a un toque</string>
+    <string name="w_anillo">Un anillo con tu velocidad</string>
 </resources>

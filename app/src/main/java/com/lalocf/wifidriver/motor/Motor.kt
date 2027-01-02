@@ -318,7 +318,24 @@ object Motor {
     fun vpnEstado(cual: Int = 0): LongArray = nativeVpnState(cual)
     /** Lo cifrado sale por el adaptador (0) o por el internet del teléfono (1), sin que nada se corte. Falso: no se pudo. */
     fun vpnCamino(via: Int) = nativeVpnPath(via) == 0
-    fun vpnPuerta(afuera: Int, adentro: Int) = nativeVpnDoor(afuera, adentro)
+    fun vpnPuerta(afuera: Int, udp: Int, tcp: Int) = nativeVpnDoor(afuera, udp, tcp)
+    /** Direcciones que no pueden entrar por la puerta. */
+    fun vpnFuera(ips: IntArray) = nativeVpnBlock(ips)
+    /** Primera línea: cuántas veces tocaron los de afuera. Luego ip|protocolo|puerto|desde hace|quieto|entró|salió. */
+    fun vpnVisitas(): String = nativeVpnVisits()
+    /** Lo mismo por los dos lados. 0 no, 1 juegos y llamadas, 2 todo. */
+    fun vpnDoble(modo: Int) = nativeVpnTwice(modo) == 0
+    /** Bytes por el teléfono, llegaron por el adaptador, por el teléfono, cuántos se mandaron doble, modo. */
+    fun vpnCuentas(): LongArray = nativeVpnCounts()
+    /** Un ping por ese túnel, o directo con -1. Milisegundos o null. Fuera del hilo principal. */
+    fun vpnEco(cual: Int, ip: Int, espera: Int = 900): Float? { val k = synchronized(this) { turnoEco = (turnoEco + 1) and 31; turnoEco }; if (!nativeVpnEcho(cual, ip, k)) return null; var n = 0; while (n++ < espera / 5) { Thread.sleep(5); val m = nativeVpnEchoMs(k); if (m >= 0) return m / 10f }; return null }
+    private var turnoEco = 0
+    private external fun nativeVpnBlock(ips: IntArray)
+    private external fun nativeVpnVisits(): String
+    private external fun nativeVpnTwice(how: Int): Int
+    private external fun nativeVpnCounts(): LongArray
+    private external fun nativeVpnEcho(which: Int, ip: Int, k: Int): Boolean
+    private external fun nativeVpnEchoMs(k: Int): Int
     fun vpnVisitantes() = nativeVpnGuests()
     /** Los aparatos del repetidor: 0 sin VPN, 1 por la VPN, 2 solo por la VPN. */
     fun repartirVpn(como: Int) = nativeShareVpn(como)
@@ -330,7 +347,7 @@ object Motor {
     /** Pregunta por el adaptador, por fuera de la VPN, si ya hay internet. Milisegundos desde que contestó, o -1. */
     fun vpnAire(): Int = nativeVpnAir()
     private external fun nativeVpnAir(): Int
-    private external fun nativeVpnDoor(out: Int, inside: Int)
+    private external fun nativeVpnDoor(out: Int, udp: Int, tcp: Int)
     private external fun nativeVpnGuests(): Int
     private external fun nativeShareVpn(how: Int)
     /** Por cuál VPN sale cada app; -1, sin ninguna. */

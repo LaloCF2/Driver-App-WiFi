@@ -141,6 +141,12 @@ object Vpn {
         } finally { Motor.vpn(4, null, null, false); midiendo = false; avance = 1f; mide = ""; Mem.pon("vpnMedido", "${Donde.clave}|${System.currentTimeMillis()}"); Motor.avisar() }
         return cuales.filter { it.ms > 0 }.sortedBy { it.ms }.also { v -> Motor.anotar("vpn: ${v.joinToString { "${it.nombre} ${it.ms} ms" }}") }
     }
+    /** Hace algo por ese servidor sin cambiar el de todos: [f] recibe qué túnel es. Null si no contestó. Fuera del hilo principal. */
+    fun <T> conTunel(s: Servidor, f: (Int) -> T): T? {
+        if (midiendo || !hayTubo) return null
+        if (puesta && conf != null && s.id == escogido || VpnApps.usa(s.id)) { val k = VpnApps.tunelDe(s.id); return if (estado(k).fase == 2) f(k) else null }
+        midiendo = true; mide = s.nombre; try { val (c, d) = runCatching { conf(s.id) }.getOrNull() ?: return null; poner(4, c, d, true); val t = SystemClock.elapsedRealtime(); while (estado(4).fase != 2) { if (SystemClock.elapsedRealtime() - t > 4000) return null; Thread.sleep(20) }; return f(4) } finally { Motor.vpn(4, null, null, false); midiendo = false; mide = ""; Motor.avisar() }
+    }
     private val FUENTES = listOf("Cloudflare" to "https://speed.cloudflare.com/__down?bytes=10000000", "Google" to "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb")
     /** Se queda con el más rápido de los que sirven. */
     fun alMasRapido(v: List<Servidor> = candidatos(), fin: (Servidor?) -> Unit = {}) { thread(name = "vpnRapido") { val m = medir(v).firstOrNull(); Motor.enPrincipal { if (m != null && (m.id != escogido || !puesta)) { Motor.anotar("vpn: el más rápido es ${m.nombre}"); encender(m.id) }; fin(m) } } }

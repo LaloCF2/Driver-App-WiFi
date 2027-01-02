@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dos dibujos que se turnan: el cambio se ve suave en vez de a brincos -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_todo" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ViewFlipper android:id="@+id/w_turno" android:layout_width="match_parent" android:layout_height="match_parent" android:inAnimation="@anim/aparece" android:outAnimation="@anim/se_va">
+        <ImageView android:id="@+id/w_uno" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/app_name" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/w_dos" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/app_name" android:scaleType="fitCenter" />
+    </ViewFlipper>
+</FrameLayout>

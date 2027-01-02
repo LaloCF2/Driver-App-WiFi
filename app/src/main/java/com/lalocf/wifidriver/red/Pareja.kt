@@ -46,6 +46,7 @@ class Tubo(private val s: Socket, private val llave: ByteArray, private val serv
     private var va = 0L; private var viene = 0L
     private fun numero(n: Long) = java.nio.ByteBuffer.allocate(9).put(7).putLong(n).array()
     fun mandaBytes(b: ByteArray, n: Int) { val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(llave, "AES")); updateAAD(atado(true)); updateAAD(numero(va++)) }; val x = c.doFinal(b, 0, n); o.writeInt(c.iv.size + x.size); o.write(c.iv); o.write(x); if (n == 0) o.flush() }
+    fun empuja() = o.flush()
     fun recibeBytes(): ByteArray { val k = e.readInt(); if (k !in 28..TOPE) throw java.io.IOException("tamaño"); val b = ByteArray(k).also { e.readFully(it) }; val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(llave, "AES"), GCMParameterSpec(128, b, 0, 12)); updateAAD(atado(false)); updateAAD(numero(viene++)) }; return c.doFinal(b, 12, k - 12) }
     override fun close() { runCatching { s.close() } }
     companion object { const val TOPE = 6_000_000; val AZAR = SecureRandom() }
@@ -64,6 +65,10 @@ object Pareja {
     fun yo(): String = android.provider.Settings.Global.getString(app.contentResolver, "device_name")?.takeIf { it.isNotBlank() } ?: Build.MODEL
     private fun llave(): ByteArray? = Guardado(app).secreto("pareja")?.let { Base64.decode(it, Base64.NO_WRAP) }
     val enlazada get() = nombre != null
+    /** Para sacar otras llaves de ella. */
+    internal fun secreto() = llave()
+    /** El otro está en la misma red y contesta. */
+    fun cerca() = ip.isNotEmpty() && mias().any { it.first.substringBeforeLast('.') == ip.substringBeforeLast('.') } && abre(ip, 500)
     fun separar() { Guardado(app).borraSecreto("pareja"); Mem.pon("parejaNombre", null as String?); Mem.pon("parejaIp", null as String?); ip = ""; revisar(); Motor.anotar("se separaron los dos aparatos") }
 
     // ---- código ----
@@ -125,7 +130,7 @@ object Pareja {
     fun estado(): JSONObject { val e = Motor.estado; val on = e.fase == Fase.EN_LINEA; val x = if (on) null else runCatching { Enlaces.leer(app) }.getOrNull(); return JSONObject().put("n", yo()).put("v", com.lalocf.wifidriver.BuildConfig.VERSION_NAME).put("fase", e.fase.name).put("red", if (on || e.fase == Fase.REPARTE) (if (on) e.red else Repetidor.nombre) else x?.nombre ?: Donde.nombre()).put("por", if (on) "Adaptador" else Donde.nombre().let { if (Donde.clave.startsWith("wifi:")) "Su Wi-Fi" else it }).put("baja", if (on) e.bajadaPs else 0).put("sube", if (on) e.subidaPs else 0).put("senal", if (on) e.senal else x?.senal ?: 0)
         .put("perfil", Perfil.actual).put("anuncios", Filtro.anuncios).put("juego", Juego.nombre(app) ?: "").put("net", e.internet ?: "").put("pila", app.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).put("cargando", app.getSystemService(BatteryManager::class.java).isCharging).put("grados", if (on) Calor.grados else 0) }
     private fun atiende(q: JSONObject): JSONObject = when (q.optString("q")) {
-        "hola" -> JSONObject().put("n", yo()); "estado" -> estado(); "radar" -> Dos.contesta(app)
+        "casa" -> JSONObject().put("ok", true).put("dir", CasaLejos.direccion() ?: ""); "hola" -> JSONObject().put("n", yo()); "estado" -> estado(); "radar" -> Dos.contesta(app)
         "junta" -> { val mio = lleva(); val r = trae(q.getJSONObject("d")); JSONObject().put("d", mio).put("r", r) }
         "examenes" -> { val mio = Archivos.llevaExamenes(); val n = Archivos.traeExamenes(q.getJSONObject("d")); JSONObject().put("d", mio).put("n", n) }
         "medir" -> JSONObject().put("mbps", (Medir.bajadaCorta(8_000_000) ?: -1f).toDouble()).put("ping", (Medir.ping("1.1.1.1", 8, 120).mediana ?: -1f).toDouble())
@@ -140,11 +145,11 @@ object Pareja {
     // ---- sincronizar ----
     private val IGUALES = listOf("perfilRed", "horarios"); private val PREFIJOS = listOf("modelo_", "gusto_", "nom_", "puntos_")
     /** Todo lo que vale la pena tener igual en los dos. */
-    fun lleva(): JSONObject { val g = Guardado(app); val o = JSONObject()
+    fun lleva(): JSONObject { val g = Guardado(app); val o = JSONObject(); CasaLejos.direccion()?.let { o.put("casa", it) }
         o.put("claves", JSONArray().apply { g.todas().forEach { (r, c) -> put(JSONObject().put("r", r).put("c", c).put("t", g.cuando(r))) } }).put("conocidos", Conocidos.lleva()).put("ordenes", Mem.s("ordenes") ?: "[]")
         o.put("examenes", Archivos.llevaExamenes()); o.put("ajustes", JSONObject().apply { IGUALES.forEach { k -> Mem.s(k)?.let { put(k, it) } }; Mem.p.all.forEach { (k, v) -> if (PREFIJOS.any { k.startsWith(it) } && v is String) put(k, v) } }).put("mapas", JSONArray().apply { com.lalocf.wifidriver.ui.Mapas.todos(app).forEach { put(JSONObject(it.texto())) } }); return o }
     /** Agrega lo que aquí falta; lo que ya está aquí no se toca, salvo una contraseña más nueva. Devuelve qué llegó. */
-    fun trae(o: JSONObject): String { val g = Guardado(app); var claves = 0; var mapas = 0; var reglas = 0
+    fun trae(o: JSONObject): String { o.optString("casa").let { if (it.isNotEmpty()) CasaLejos.aprender(it) }; val g = Guardado(app); var claves = 0; var mapas = 0; var reglas = 0
         o.optJSONArray("claves")?.let { a -> for (i in 0 until a.length()) { val x = a.getJSONObject(i); val r = x.getString("r"); val c = x.getString("c"); val t = x.optLong("t"); val aqui = g.sacar(r); if (r.length % 2 == 0 && r.all { it in "0123456789abcdef" } && aqui != c && (if (aqui == null) t >= g.borrada(r) else t > g.cuando(r))) { g.poner(r, c, t); claves++ } } }
         val nombres = o.optJSONObject("conocidos")?.let { Conocidos.trae(it) } ?: 0
         o.optString("ordenes").takeIf { it.length > 2 }?.let { s -> runCatching { val mias = JSONArray(Mem.s("ordenes") ?: "[]"); val ids = (0 until mias.length()).map { mias.getJSONObject(it).getLong("i") }.toSet(); val a = JSONArray(s); for (i in 0 until a.length()) a.getJSONObject(i).let { if (it.getLong("i") !in ids) { mias.put(it); reglas++ } }; if (reglas > 0) Mem.pon("ordenes", mias.toString()) } }

@@ -249,6 +249,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
         cuerpo.isFocusableInTouchMode = true        // si no, el buscador agarra el foco y sale el teclado solo
         cuerpo.addView(hallado, medidas(TODO, JUSTO, arriba = dp(14))); cuerpo.addView(mano, medidas(TODO, JUSTO, arriba = dp(16), abajo = dp(14))); cuerpo.addView(dos, medidas(TODO, JUSTO))
         grupo(R.drawable.ic_pulso, "Mi conexión", "Cómo anda y qué le pasa",
+            solo(u(R.drawable.ic_pregunta, "Pregúntale a la app", "Escribe tu duda y te contesta con lo que ya midió", "pregunta duda ayuda chat responder porque") { PreguntaPagina(c, casa) { abrir(it) } }),
             varias(R.drawable.ic_lupa, "¿Qué le pasa a mi internet?", "Por qué va lento, qué falla y qué lo cambió",
                 "Por qué va lento" to u(R.drawable.ic_lupa, "¿Por qué va lento?", "Revisa todo el camino y te dice quién tiene la culpa", "lento tarda culpable velocidad causa") { LentoPagina(c, casa) },
                 "Revisar" to u(R.drawable.ic_pulso, "Revisar mi conexión", "Un chequeo que te dice qué falla y lo arregla", "diagnostico problema no sirve internet") { DiagnosticoPagina(c, casa) },
@@ -290,7 +291,11 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
                 "20 o 40" to u(R.drawable.ic_canales, "20 o 40 MHz", "Por qué va en ese ancho y cómo subirlo", "canal ancho banda") { AnchoPagina(c, casa) }),
             varias(R.drawable.ic_suma, "Más velocidad de verdad", "Sumar dos redes, y lo más que da tu internet",
                 "Sumar" to u(R.drawable.ic_suma, "Sumar dos internet", "Que se sumen, o que cada uno haga lo suyo", "juntar dos wifi datos doble doblar pelicula repartir trabajos invertir videos descargas") { SumaPagina(c, casa) },
-                "Tu tope" to u(R.drawable.ic_cohete, "Tu tope de verdad", "Lo más que da tu internet, como lo mide una consola", "maximo velocidad consola xbox pico") { TopePagina(c, casa) }),
+                "Tu tope" to u(R.drawable.ic_cohete, "Tu tope de verdad", "Lo más que da tu internet, como lo mide una consola", "maximo velocidad consola xbox pico") { TopePagina(c, casa) },
+                "¿Alcanza?" to u(R.drawable.ic_video, "¿Alcanza para esto?", "Película, juego o videollamada: qué puedes hacer ahora", "pelicula 4k videollamada directo suficiente") { AlcanzaPagina(c, casa) }),
+            varias(R.drawable.ic_reparte, "Por los dos lados", "Cada paquete por dos caminos, y cuánto puede gastar",
+                "Por los dos" to u(R.drawable.ic_reparte, "Lo mismo por los dos", "Cada paquete por el adaptador y el teléfono; gana el primero", "duplicar doble lag paquetes perdidos juego") { DoblePagina(c, casa) },
+                "Presupuesto" to u(R.drawable.ic_moneda, "Presupuesto de datos", "Cuánto pueden gastar de tus datos las ayudas", "limite megas datos moviles gasto tope") { PresupuestoPagina(c, casa) }),
             varias(R.drawable.ic_bajar, "Descargas", "Bajar archivos y saber cuánto van a tardar",
                 "Bajar" to u(R.drawable.ic_bajar, "Descargas", "Con varias conexiones, pausa y a buena hora", "bajar archivo enlace gestor noche") { DescargasPagina(c, casa) },
                 "Cuánto tarda" to u(R.drawable.ic_reloj, "¿Cuánto va a tardar?", "Pon lo que pesa y te dice el tiempo de verdad", "tiempo descarga calcular megas gigas") { TardaPagina(c, casa) }),
@@ -298,7 +303,10 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             varias(R.drawable.ic_juego, "Juegos", "Menos lag, por dónde jugar y qué servidor conviene",
                 "Al jugar" to u(R.drawable.ic_juego, "Modo juego", "Lo demás cede solo mientras juegas", "lag gamer fila") { JuegoPagina(c, casa) },
                 "Por dónde" to u(R.drawable.ic_ruta, "¿Por dónde juego mejor?", "Compara adaptador, Wi-Fi y datos", "lag comparar") { CompararPagina(c, casa) },
-                "Servidores" to u(R.drawable.ic_mundo, "Ping para juegos", "Qué zona del mundo te queda más rápida", "region servidor lag") { JuegosPagina(c, casa) }))
+                "Servidores" to u(R.drawable.ic_mundo, "Ping para juegos", "Qué zona del mundo te queda más rápida", "region servidor lag") { JuegosPagina(c, casa) }),
+            varias(R.drawable.ic_nota, "Tus partidas", "Cómo salió cada una, y por dónde conviene ir",
+                "Partidas" to u(R.drawable.ic_nota, "Mis partidas", "Ping, brincos, en qué minuto y por qué", "resumen juego lag nota brincos") { PartidasPagina(c, casa) },
+                "El camino" to u(R.drawable.ic_ruta, "El mejor camino", "Directo o por un servidor de Proton: el que tarde menos", "servidor juego vpn ruta ping") { CaminosPagina(c, casa) }))
         grupo(R.drawable.ic_modem, "Mi módem y mi red", "El dibujo de tu red, velocidad, paquete y cómo se ve",
             varias(R.drawable.ic_ruta, "Las redes de tu casa", "El dibujo, cuál es la mejor y si se estorban",
                 "El dibujo" to u(R.drawable.ic_ruta, "Tu red dibujada", "Por dónde pasa tu internet y en qué tramo se atora", "mapa topologia repetidor cable router camino animado") { TuRedPagina(c, casa) },
@@ -313,6 +321,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
                 "A tu gusto" to u(R.drawable.ic_paleta, "Tu módem a tu gusto", "Color, luces y cuántas antenas", "personalizar pintar dibujo") { GustoPagina(c, Motor.estado.red.ifEmpty { Donde.nombre() }, casa) }))
         grupo(R.drawable.ic_reparte, "Conectar y compartir", "Repetidor, códigos QR y tu otro aparato",
             solo(u(R.drawable.ic_reparte, "Repetidor", "El adaptador crea tu propia red", "compartir hotspot zona wifi extender ampliar visitas") { RepetidorPagina(c, casa) }),
+            solo(u(R.drawable.ic_doctor, "Doctor de la tele y el Xbox", "Revisa al que esté en tu Repetidor y dice qué le falla", "consola xbox tele lento traba revisar play") { DoctorPagina(c, casa) }),
             solo(u(R.drawable.ic_senal, "¿Qué internet uso?", "Adaptador, datos móviles, Bluetooth y respaldo", "respaldo relevo movil 4g bluetooth cambiar") { FuentePagina(c, casa) }),
             varias(R.drawable.ic_qr, "Códigos QR", "Entrar a una red o compartir la tuya",
                 "Leer uno" to u(R.drawable.ic_camara, "Entrar con QR", "Apunta la cámara y el adaptador se conecta", "escanear codigo contrasena leer") { LectorQrPagina(c, casa) },
@@ -330,13 +339,18 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
                 "Públicas" to u(R.drawable.ic_puerta, "Entrar a una red pública", "Plazas, hoteles y cafés que piden aceptar", "portal cautivo iniciar sesion hotel plaza") { PortalPagina(c, casa) }))
         grupo(R.drawable.ic_escudo, "Seguridad", "Proton, colados, red falsa y anuncios",
             solo(u(R.drawable.ic_llave, "Proton y otras VPN", "WiFi Driver se conecta con tu cuenta, sin otra app", "proton vpn wireguard servidor pais cambiar ip segura rapido repetidor cortes") { VpnPagina(c, casa) }),
-            varias(R.drawable.ic_mapa, "Proton a tu manera", "Según el lugar, por app, y una puerta a tu casa",
+            varias(R.drawable.ic_mapa, "Proton a tu manera", "Según el lugar, o un servidor para cada app",
                 "Por lugar" to u(R.drawable.ic_mapa, "Proton por lugar", "Uno en tu casa y otro en la calle, solo", "vpn plaza casa conocido publica ubicacion automatico rastreo anuncios") { LugaresPagina(c, casa) },
-                "Por app" to u(R.drawable.ic_mundo, "Cada app en su país", "Unas por un servidor y otras por otro", "vpn banco pais tunel dividido") { VpnAppsPagina(c, casa) },
-                "La puerta" to u(R.drawable.ic_puerta, "Puerta a tu casa", "Que tus amigos entren a tu servidor de Minecraft", "abrir puerto nat pmp minecraft amigos proton") { PuertaPagina(c, casa) }),
+                "Por app" to u(R.drawable.ic_mundo, "Cada app en su país", "Unas por un servidor y otras por otro", "vpn banco pais tunel dividido") { VpnAppsPagina(c, casa) }),
+            varias(R.drawable.ic_puerta, "Abrir tu casa", "A tus amigos, o a ti cuando andas en la calle",
+                "La puerta" to u(R.drawable.ic_puerta, "Puerta a tu casa", "Que tus amigos entren a tu servidor de Minecraft", "abrir puerto nat pmp minecraft amigos proton") { PuertaPagina(c, casa) },
+                "Invitar" to u(R.drawable.ic_qr, "Invitación a Minecraft", "Un código que agrega tu servidor solo", "amigos servidor qr enlace bedrock") { InvitaPagina(c, casa) },
+                "Portero" to u(R.drawable.ic_persona, "Portero", "Quién entra, desde dónde, y a qué horas abre", "sacar bloquear amigos servidor horario") { PorteroPagina(c, casa) },
+                "Desde la calle" to u(R.drawable.ic_casa, "Entrar a tu casa", "Tu nube y tu módem cuando no estás", "nimbo nube remoto lejos calle archivos tablet") { CasaLejosPagina(c, casa) }),
             solo(u(R.drawable.ic_puerta, "Apps que no te dejan entrar", "Dicen que bloqueas anuncios o que usas una VPN", "bloqueador detecta adblock vpn quitar") { DetectaPagina(c, casa) }),
             varias(R.drawable.ic_equipos, "Equipos", "Quién está en tu red, y encender tu PC",
                 "En tu red" to u(R.drawable.ic_equipos, "Equipos en tu red", "Quién está conectado: nombre, tipo y qué ofrece", "intruso dispositivos conectados vigilar") { EquiposPagina(c, casa) },
+                "A qué hora" to u(R.drawable.ic_reloj, "Quién entra y a qué hora", "El día de cada aparato de tu casa, en una raya", "llega sale horario asistencia presencia") { AsistenciaPagina(c, casa) },
                 "Encender" to u(R.drawable.ic_antena, "Despertar equipos", "Enciende tu PC a distancia con Wake-on-LAN", "prender computadora wol") { DespertarPagina(c, casa) }),
             solo(u(R.drawable.ic_escudo, "¿Mi red es la de siempre?", "Avisa de redes falsas y cambios en el router", "gemela falsa robo dns router vigilar") { SeguridadPagina(c, casa) }),
             solo(u(R.drawable.ic_escudo, "Bloqueo de anuncios", "Cuántos lleva, qué bloqueó y qué dejar pasar", "publicidad rastreadores apuestas adultos virus lista") { AnunciosPagina(c, casa) }))
@@ -365,6 +379,7 @@ class HerramientasSeccion(c: Context, private val casa: Anfitrion) : Pagina(c, "
             solo(u(R.drawable.ic_campana, "Avisos", "Qué te aviso y a qué horas me callo", "notificacion alerta caida regreso silencio") { AvisosPagina(c, casa) }))
         grupo(R.drawable.ic_mundo, "Para ver", "Tablero, 3D, colores y tu inicio",
             solo(u(R.drawable.ic_tablero, "Tablero", "Todo en grande, y graba tus descargas en un archivo", "pantalla completa monitor dex grabar sesion") { TableroPagina(c, casa) }),
+            solo(u(R.drawable.ic_widget, "Widgets para tu inicio", "Velocidad en vivo y botones en la pantalla del teléfono", "widget pantalla inicio boton anillo") { WidgetsPagina(c, casa) }),
             solo(u(R.drawable.ic_reloj, "Reposo", "Reloj, adaptador en 3D y velocidad", "protector pantalla tablet descanso") { ReposoPagina(c, casa) }),
             varias(R.drawable.ic_mundo, "En 3D", "Tus datos por el mundo y tu día",
                 "El mundo" to u(R.drawable.ic_mundo, "Tus datos por el mundo", "Un globo 3D con rayos a cada país", "globo paises mapa servidores donde") { MundoPagina(c, casa) },

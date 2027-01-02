@@ -15,8 +15,8 @@ android {
         applicationId = "com.lalocf.wifidriver"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.0.0-9"
+        versionCode = 22
+        versionName = "1.0.0-10"
         externalNativeBuild { cmake { cFlags += "-std=gnu11" } }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

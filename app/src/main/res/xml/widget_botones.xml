@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:description="@string/w_botones" android:initialLayout="@layout/widget_botones" android:minWidth="250dp" android:minHeight="56dp" android:minResizeWidth="190dp" android:minResizeHeight="50dp" android:previewImage="@mipmap/ic_launcher" android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000" android:widgetCategory="home_screen" />

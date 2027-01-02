@@ -261,7 +261,13 @@ static jlongArray largos(JNIEnv *e, const int64_t *v, int n) { jlongArray a = (*
 JNIEXPORT jlongArray F(nativeVpnState)(JNIEnv *e, jobject self, jint cual) { (void)self; int64_t v[6]; wg_estado(cual, v); return largos(e, v, 6); }
 JNIEXPORT jint F(nativeVpnAir)(JNIEnv *e, jobject self) { (void)e; (void)self; return wg_aire(); }
 JNIEXPORT jint F(nativeVpnPath)(JNIEnv *e, jobject self, jint via) { (void)e; (void)self; return wg_camino(via); }
-JNIEXPORT void F(nativeVpnDoor)(JNIEnv *e, jobject self, jint out, jint in) { (void)e; (void)self; wg_puerta(out, in); }
+JNIEXPORT void F(nativeVpnDoor)(JNIEnv *e, jobject self, jint out, jint udp, jint tcp) { (void)e; (void)self; wg_puerta(out, udp, tcp); }
+JNIEXPORT void F(nativeVpnBlock)(JNIEnv *e, jobject self, jintArray ips) { (void)self; jint v[64]; jsize n = (*e)->GetArrayLength(e, ips); if (n > 64) n = 64; (*e)->GetIntArrayRegion(e, ips, 0, n, v); wg_fuera((const uint32_t *)v, n); }
+JNIEXPORT jstring F(nativeVpnVisits)(JNIEnv *e, jobject self) { (void)self; static char b[24000]; static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER; pthread_mutex_lock(&m); wg_visitas(b, sizeof b); jstring r = (*e)->NewStringUTF(e, b); pthread_mutex_unlock(&m); return r; }
+JNIEXPORT jint F(nativeVpnTwice)(JNIEnv *e, jobject self, jint how) { know(e, self); return wg_doble(how); }
+JNIEXPORT jboolean F(nativeVpnEcho)(JNIEnv *e, jobject self, jint cual, jint ip, jint k) { know(e, self); return wg_eco(cual, (uint32_t)ip, k); }
+JNIEXPORT jint F(nativeVpnEchoMs)(JNIEnv *e, jobject self, jint k) { (void)e; (void)self; return wg_eco_ms10(k); }
+JNIEXPORT jlongArray F(nativeVpnCounts)(JNIEnv *e, jobject self) { (void)self; int64_t v[5]; wg_cuentas(v); return largos(e, v, 5); }
 JNIEXPORT jint F(nativeVpnGuests)(JNIEnv *e, jobject self) { (void)e; (void)self; return wg_visitantes(); }
 JNIEXPORT void F(nativeShareVpn)(JNIEnv *e, jobject self, jint how) { (void)e; (void)self; casa_vpn = how; }
 static int n_ruta, n_mal; static void revisa_rutas(void) { rutas = n_ruta || n_mal || cap_de() != CAP_NADIE; }

@@ -322,9 +322,9 @@ class DriverService : VpnService() {
     private val ronda = object : Runnable {
         override fun run() {
             if (activa == null) return
-            if (Ajustes.avisarEquipos && !Visitas.enVisita() && !Afinador.corriendo && !Silencio.hay) Motor.trabajo.execute {
+            if ((Ajustes.avisarEquipos || Asistencia.encendido) && !Visitas.enVisita() && !Afinador.corriendo && !Silencio.hay) Motor.trabajo.execute {
                 val macs = Motor.equipos().lineSequence().filter { '|' in it }.map { it.substringAfter('|') }.toList()
-                Motor.enPrincipal { if (activa != null) Guardian.revisar(Motor.estado.red, macs).let { if (it.isNotEmpty()) avisarIntrusos(it) } }
+                Asistencia.apuntar(macs); if (Ajustes.avisarEquipos) Motor.enPrincipal { if (activa != null) Guardian.revisar(Motor.estado.red, macs).let { if (it.isNotEmpty()) avisarIntrusos(it) } }
             }
             mano.postDelayed(this, 300_000)
         }
