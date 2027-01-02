@@ -25,7 +25,7 @@ private val ES = Locale("es", "MX")
 /** Una página que se repite sola mientras se ve. */
 abstract class PaginaViva(c: Context, t: String, casa: Anfitrion, private val cada: Long) : Pagina(c, t, casa::cerrar) {
     private val mano = Handler(Looper.getMainLooper()); protected var viva = false
-    private val r = object : Runnable { override fun run() { if (!viva) return; latido(); mano.postDelayed(this, cada) } }
+    private val r = object : Runnable { override fun run() { if (!viva) return; if (!(com.lalocf.wifidriver.BuildConfig.DEBUG && Mem.b("quieto", false))) latido(); mano.postDelayed(this, cada) } }
     abstract fun latido()
     override fun alMostrar() { viva = true; mano.removeCallbacks(r); mano.post(r) }
     override fun alOcultar() { viva = false; mano.removeCallbacks(r) }

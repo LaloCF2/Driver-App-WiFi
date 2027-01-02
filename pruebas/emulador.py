@@ -8,7 +8,10 @@ def sh(c): return adb("shell", c)
 def di(s): print(s, flush=True); diario.write(s + "\n"); diario.flush()
 def foto(n): open(f"capturas/{n}.png", "wb").write(adb("exec-out", "screencap", "-p", bin=True))
 def pantalla():
-    sh("uiautomator dump /sdcard/v.xml"); return sh("cat /sdcard/v.xml")
+    """Una página cuyos números cambian a cada rato no se deja leer: se le pide que los deje quietos un momento"""
+    if "dumped" not in sh("uiautomator dump /sdcard/v.xml 2>&1") and re.search(APP + r"/\S*(Principal|MainActivity)", sh("dumpsys window | grep mCurrentFocus")):
+        sh(f"am start -n {APP}/.Principal --es mem quieto=b1"); time.sleep(.8); sh("uiautomator dump /sdcard/v.xml"); sh(f"am start -n {APP}/.Principal --es mem quieto=b0")
+    return sh("cat /sdcard/v.xml")
 def fresca():
     """Como pantalla(), pero vacía si no se pudo leer: con textos que cambian siempre, queda la lectura vieja"""
     sh("rm -f /sdcard/v.xml"); return pantalla()
@@ -263,7 +266,9 @@ def nuevas17():
     except OSError: pass
     U = "http://10.99.2.2:8098"; compartir(f"{U}/bueno.zip"); revisar(ver("archivos de adentro y están bien", 60), "revisa un ZIP al terminar y dice que está bien"); foto("930-bien"); compartir(f"{U}/malo.zip"); revisar(ver("Está dañado", 60), "y avisa si llegó dañado"); time.sleep(1); foto("931-danado"); revisar("Otra vez" in fresca(), "con botón para bajarlo otra vez")
     r = sh("ls '/sdcard/Download/WiFi Driver'"); revisar("bueno.zip" in r and "uno.txt" not in r, "sin descomprimir ni mover nada")
-    adb("forward", "tcp:47815", "tcp:47815"); s("Mi otro aparato", 1.5); arriba("Mostrar mi código"); time.sleep(2.5); m = re.search(r'content-desc="Código ([a-z0-9 ]+)"', pantalla())
+    adb("forward", "tcp:47815", "tcp:47815"); s("Mi otro aparato", 1.5)
+    if "Mostrar mi código" not in pantalla(): bajar_a("Separarlos"); time.sleep(1); arriba("Separar"); time.sleep(1); subir()
+    arriba("Mostrar mi código"); time.sleep(2.5); m = re.search(r'content-desc="Código ([a-z0-9 ]+)"', pantalla())
     if m:
         import pareja; k = base64.b64decode(pareja.pide(pareja.llave(m.group(1).replace(" ", "")), {"q": "enlace", "n": "Mi tablet"}, 2)["l"]); time.sleep(1); r = pareja.pide(k, {"q": "tienes", "u": f"{U}/bueno.zip", "n": "bueno.zip", "t": len(Mas.F["/bueno.zip"]), "k": ""}); revisar(r.get("si") is True, "el otro aparato puede preguntar si ya está")
         # la app se tiene a sí misma como «el otro»: así se prueban los dos lados
@@ -274,7 +279,7 @@ def nuevas17():
     di(f"  video {len(v)}, {cajas}")
     if b"moov" in cajas:
         # el índice se pasa al final, como lo dejan muchas cámaras, y en su lugar queda un hueco igual
-        i, t = cajas[b"moov"]; indice = v[i:i + t]; v = v[:i] + struct.pack(">I", t) + b"free" + bytes(t - 8) + v[i + t:]; Mas.F["/peli.mp4"] = v + struct.pack(">I", 24 << 20) + b"free" + bytes((24 << 20) - 8) + indice; compartir(f"{U}/peli.mp4"); time.sleep(5); foto("933-ver"); sh("input tap 280 1446"); time.sleep(9); foto("934-viendo"); time.sleep(3); foto("935-viendo"); sh("input tap 540 400"); time.sleep(.5); foto("936-controles"); sh("input tap 780 2230"); time.sleep(4); foto("936b-brinco"); r = sh("logcat -d -s WifiDriver"); revisar("ver: peli.mp4" in r and "ver: error" not in r, "lo abre aunque no haya terminado"); di("  " + " / ".join(l[-90:] for l in r.splitlines() if "ver:" in l)); sh("settings put system accelerometer_rotation 0"); atras(); time.sleep(1); revisar(ver("El video está completo", 90), "termina de bajar completo"); foto("937-video")
+        i, t = cajas[b"moov"]; indice = v[i:i + t]; v = v[:i] + struct.pack(">I", t) + b"free" + bytes(t - 8) + v[i + t:]; Mas.F["/peli.mp4"] = v + struct.pack(">I", 24 << 20) + b"free" + bytes((24 << 20) - 8) + indice; compartir(f"{U}/peli.mp4"); time.sleep(5); foto("933-ver"); sh("input tap 280 1446"); time.sleep(9); foto("934-viendo"); time.sleep(3); foto("935-viendo"); sh("input tap 540 400"); time.sleep(.5); foto("936-controles"); sh("input tap 780 2230"); time.sleep(4); foto("936b-brinco"); hasta(lambda: "ver: peli.mp4" in sh("logcat -d -s WifiDriver"), 60); foto("936c-ya"); r = sh("logcat -d -s WifiDriver"); revisar("ver: peli.mp4" in r and "ver: error" not in r, "lo abre aunque no haya terminado"); di("  " + " / ".join(l[-90:] for l in r.splitlines() if "ver:" in l)); sh("settings put system accelerometer_rotation 0"); atras(); time.sleep(1); revisar(ver("El video está completo", 90), "termina de bajar completo"); foto("937-video")
     s("Descargas", 1.5); bajar(2); foto("938-opciones"); revisar("Dejarle lugar a los demás" in baja_a("Dejarle lugar", 3), "se escoge cuándo ceder"); bajar_a("Siempre"); subir(); compartir("http://10.99.2.2:8099/otra.bin"); time.sleep(9); foto("939-cede"); revisar("le dejo lugar a tu casa" in sh("logcat -d -s WifiDriver"), "la descarga cede el paso"); foto("939b-cede"); bajar(2); bajar_a("Si uso algo"); subir()
     # navegador
     s("Navegador", 2); foto("940-inicio"); tocar("Buscar en Google"); time.sleep(1); sh("input text '10.99.2.2:8098/p1.html'"); time.sleep(1); sh("input keyevent 66"); revisar(ver("Pagina numero 1", 20), "abre la página"); time.sleep(1.5); foto("941-pagina"); m = re.search(r'text="Ir a la otra"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla()) or re.search(r'content-desc="Ir a la otra"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
@@ -416,7 +421,7 @@ def nuevas19():
     s("Sentir movimiento"); foto("1175-movimiento"); arriba("Sentir movimiento"); revisar(hasta(lambda: "Aprendiendo" in fresca(), 12), "aprende el cuarto"); foto("1176-aprende"); revisar(ver("Todo quieto", 60), "quieto, no inventa"); time.sleep(8); foto("1177-quieto"); revisar("Todo quieto" in fresca(), "y sigue sin inventar"); open("/tmp/se_mueve", "w").close(); revisar(hasta(lambda: "movimiento: brinca" in sh("logcat -d -s WifiDriver"), 15), "cuando la señal se agita, lo siente"); foto("1178-mueve"); os.remove("/tmp/se_mueve"); revisar(ver("Todo quieto", 25), "y luego se calma"); bajar(); foto("1179-abajo"); subir(); arriba("Sentir movimiento")
     s("Prender y apagar"); foto("1180-llaves"); bajar(); foto("1181-llaves"); bajar(); foto("1182-llaves")
     # ---- los dos internet
-    s("Sumar dos internet"); camino(1); revisar(hasta(lambda: (ajuste("suma") or "") == "true", 15), "suma"); time.sleep(5); sh("input tap 320 1445"); time.sleep(3); foto("1190-tanques"); sh("input tap 540 2204"); time.sleep(1); sh("input swipe 540 1900 540 900 400"); time.sleep(1); foto("1191-opciones"); subir(); sh("input tap 540 2076"); time.sleep(10); foto("1192-midiendo"); revisar(hasta(lambda: "cooperan: solos" in sh("logcat -d -s WifiDriver"), 70), "dice si los dos aguantan a la vez"); x = sh("logcat -d -s WifiDriver | grep cooperan: | tail -1").strip(); di("  " + x); m = re.search(r"solos ([\d.]+) y ([\d.]+), juntos ([\d.]+) y ([\d.]+), (\S+)", x); revisar(bool(m) and (float(m[3]) >= .74 * float(m[1]) and float(m[4]) >= .74 * float(m[2])) == (m[5] == "sí"), "y solo dice que sí si cada uno sostiene lo suyo"); time.sleep(1); sh("input swipe 540 1900 540 1300 400"); time.sleep(.8); foto("1193-dicen"); subir(); arriba("Cada uno lo suyo"); time.sleep(2); foto("1194-cada-uno"); sh("input tap 320 1445"); camino(0); ver("Todo va por el adaptador", 15)
+    s("Sumar dos internet"); camino(1); revisar(hasta(lambda: (ajuste("suma") or "") == "true", 15), "suma"); time.sleep(5); sh("input tap 320 1445"); time.sleep(3); foto("1190-tanques"); sh("input tap 540 2172"); time.sleep(1); sh("input swipe 540 1900 540 900 400"); time.sleep(1); foto("1191-opciones"); subir(); sh("input tap 540 2040"); time.sleep(10); foto("1192-midiendo"); revisar(hasta(lambda: "cooperan: solos" in sh("logcat -d -s WifiDriver"), 70), "dice si los dos aguantan a la vez"); x = sh("logcat -d -s WifiDriver | grep cooperan: | tail -1").strip(); di("  " + x); m = re.search(r"solos ([\d.]+) y ([\d.]+), juntos ([\d.]+) y ([\d.]+), (\S+)", x); revisar(bool(m) and (float(m[3]) >= .74 * float(m[1]) and float(m[4]) >= .74 * float(m[2])) == (m[5] == "sí"), "y solo dice que sí si cada uno sostiene lo suyo"); time.sleep(1); sh("input swipe 540 1900 540 1300 400"); time.sleep(.8); foto("1193-dicen"); subir(); arriba("Cada uno lo suyo"); time.sleep(2); foto("1194-cada-uno"); sh("input tap 320 1445"); camino(0); ver("Todo va por el adaptador", 15)
     # ---- lo del repetidor también por la VPN: la «tele» de mentira manda paquetes de 28 bytes a 8.8.8.8
     s("Proton y otras VPN"); arriba("Prender"); ver("Protegido por", 25); time.sleep(1); s("Repetidor", 3); bajar(); leer_clave(); subir(); tocar("Prender mi red"); revisar(ver("2 aparatos conectados", 60), "el repetidor recibe aparatos con la VPN puesta"); time.sleep(2)
     k = (re.search(r"MX-(\d)", sh("logcat -d -s WifiDriver | grep 'vpn: hacia' | tail -1")) or [0, 2])[1]; cuenta = lambda: len(re.findall(r"ICMP echo", corre(f"sudo timeout 6 tcpdump -lni wgp{k} 'icmp and dst 8.8.8.8 and ip[2:2] = 28' 2>/dev/null")))
@@ -870,7 +875,10 @@ revisar(ver("Contraseña incorrecta", 25), "avisa que la contraseña está mal")
 tocar("Casa Lalo"); time.sleep(1); sh("input text secreto123"); tocar("Conectar")
 revisar(ver("Conectado a Casa Lalo", 25), "se conecta"); time.sleep(2); foto("7-conectado")
 if RAPIDO:
-    if ULTIMO: nuevas20()
+    partes = re.search(r"\[partes ([\d ]+)\]", os.environ.get("MENSAJE", ""))
+    if partes:
+        for k in partes[1].split(): globals()[f"nuevas{k}"]()
+    elif ULTIMO: nuevas20()
     elif NUEVO: nuevas20(); nuevas19(); nuevas18(); nuevas16(); nuevas17(); nuevas15(); nuevas14(); nuevas13(); cada_una("con adaptador")
     else: ancho(); nuevas16(); nuevas15(); nuevas14(); nuevas13(); nuevas12(); nuevas11(); nuevas10(); nuevas9(); solo_adaptador(); nuevas17(); nuevas18(); nuevas19(); nuevas20(); cada_una("con adaptador"); copia_completa()
     sim.kill(); time.sleep(8)
