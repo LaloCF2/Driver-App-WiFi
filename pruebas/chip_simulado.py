@@ -78,7 +78,7 @@ def frame(*a, **k):
     with flock: _frame(*a, **k)
 def _frame(da, sa, etype, payload, tid=0, qos=True, sn=None, reord=False, enc=None, amsdu=None, group=False):
     """Trama 802.11 como la entrega el chip: 60 bytes de cabecera, MAC, IV, LLC, datos y 8 de MIC"""
-    if os.path.exists("/tmp/sin_aire") and any(x[12:16] != b"\xc0\xa8\x32\x01" for x in ([y for e, y in amsdu if e == 0x800] if amsdu else [payload] if etype == 0x800 else [])): return        # el modem contesta, internet no
+    if (os.path.exists("/tmp/sin_aire") or os.path.exists("/tmp/sin_nada")) and any(x[12:16] != b"\xc0\xa8\x32\x01" for x in ([y for e, y in amsdu if e == 0x800] if amsdu else [payload] if etype == 0x800 else [])): return        # el modem contesta, internet no
     enc = state.get("keys", False) if enc is None else enc
     if sn is None: seq[tid] = (seq[tid] + 1) & 0xfff; sn = seq[tid]
     h = bytes([0x88 if qos else 0x08, 0x02]) + b"\0\0" + da + state["bssid"] + sa + struct.pack("<H", sn << 4)
@@ -234,6 +234,7 @@ def on_ip(p):
         while s >> 16: s = (s & 0xffff) + (s >> 16)
         need(s == 0xffff or body[6:8] == b"\0\0", "suma UDP despues de cambiarle la direccion"); sp = struct.unpack(">H", body[:2])[0]; need(sp >= 61010, "puerto prestado"); state["nat"] = state.get("nat", 0) + 1
         frame(MAC, GWMAC, 0x800, ip4(dst, src, 17, udp(53, sp, body[8:10] + b"\x81\x80" + body[12:]))); return
+    if os.path.exists("/tmp/sin_nada") and dst != GW: return        # ni sale ni entra
     if NET and p[9] in (6, 17): NET.entra(src, dst, p[9], body); return
     if p[9] == 1:
         if dst[:3] == bytes([10, 99, 1]): CASA["temp"] = dst[3]; print("temperatura", dst[3], flush=True)       # 10.99.1.N: el chip dice N grados

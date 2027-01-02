@@ -26,7 +26,7 @@ struct tunel {
     struct { uint16_t p; uint32_t de; } pregunta[256];                   /* a que DNS creia la app que le preguntaba */
 };
 static struct wg_ops op; static struct tunel tu[WG_TUNELES] = {[0 ... WG_TUNELES - 1] = {.mx = PTHREAD_MUTEX_INITIALIZER, .fd = -1, .fd2 = -1}};
-static pthread_mutex_t gx = PTHREAD_MUTEX_INITIALIZER; static bool hilo; static volatile int via; static int muertos[32], n_muertos, despierta = -1;
+static pthread_mutex_t gx = PTHREAD_MUTEX_INITIALIZER; static bool hilo; static volatile int via; static struct { int fd; struct tunel *T; int64_t hasta; } adios[24]; static int n_adios, despierta = -1;       /* sockets que ya no mandan: se oyen un poco mas, por lo que venia en camino */
 static volatile int64_t aire_oyo;
 enum { ECO_ID = 0x5744 }; static struct { volatile int64_t t; volatile int ms10; } eco[32];        /* pings por un tunel, para comparar caminos */
 static volatile int doble; static volatile int64_t por_tel, llego[2], dobles;      /* bytes por el telefono; paquetes que llegaron por cada lado mandando doble */
@@ -199,12 +199,13 @@ static void *late(void *x) {
     return NULL;
 }
 /* ---- lo cifrado por el internet del telefono ---- */
-static void tira(int fd) { if (fd < 0) return; pthread_mutex_lock(&gx); if (n_muertos < 32) muertos[n_muertos++] = fd; pthread_mutex_unlock(&gx); uint64_t uno = 1; ssize_t r = write(despierta, &uno, 8); (void)r; }        /* lo cierra quien lo esta escuchando */
+static void tira(struct tunel *T, int fd) { if (fd < 0) return; pthread_mutex_lock(&gx); if (n_adios < 24) { adios[n_adios].fd = fd; adios[n_adios].T = T; adios[n_adios++].hasta = ahora() + 2500; } else adios[0].hasta = 0; pthread_mutex_unlock(&gx); uint64_t uno = 1; ssize_t r = write(despierta, &uno, 8); (void)r; }        /* lo cierra quien lo esta escuchando */
 static void *oye(void *x) {
     (void)x; u8 b[2048]; for (;;) {
-        pthread_mutex_lock(&gx); for (int i = 0; i < n_muertos; i++) close(muertos[i]); n_muertos = 0; pthread_mutex_unlock(&gx);
-        struct pollfd p[2 * WG_TUNELES + 1] = {{despierta, POLLIN, 0}}; struct tunel *de[2 * WG_TUNELES + 1]; int n = 1; for (int i = 0; i < 2 * WG_TUNELES; i++) { int f = i & 1 ? tu[i / 2].fd2 : tu[i / 2].fd; if (f >= 0) { p[n] = (struct pollfd){f, POLLIN, 0}; de[n++] = &tu[i / 2]; } }
-        if (poll(p, (nfds_t)n, 2000) <= 0) continue;
+        struct pollfd p[2 * WG_TUNELES + 25] = {{despierta, POLLIN, 0}}; struct tunel *de[2 * WG_TUNELES + 25]; int n = 1, van; int64_t t = ahora();
+        pthread_mutex_lock(&gx); for (int i = 0; i < n_adios;) if (t >= adios[i].hasta) { close(adios[i].fd); adios[i] = adios[--n_adios]; } else { p[n] = (struct pollfd){adios[i].fd, POLLIN, 0}; de[n++] = adios[i++].T; } van = n_adios; pthread_mutex_unlock(&gx);
+        for (int i = 0; i < 2 * WG_TUNELES; i++) { int f = i & 1 ? tu[i / 2].fd2 : tu[i / 2].fd; if (f >= 0) { p[n] = (struct pollfd){f, POLLIN, 0}; de[n++] = &tu[i / 2]; } }
+        if (poll(p, (nfds_t)n, van ? 400 : 2000) <= 0) continue;
         if (p[0].revents) { uint64_t v; ssize_t r = read(despierta, &v, 8); (void)r; }
         for (int i = 1; i < n; i++) if (p[i].revents) { ssize_t r; int k = 0; while (k++ < 64 && (r = recv(p[i].fd, b, sizeof b, MSG_DONTWAIT)) > 0) { __atomic_add_fetch(&por_tel, r + 28, __ATOMIC_RELAXED); if (doble) __atomic_add_fetch(&llego[1], 1, __ATOMIC_RELAXED); recibe(de[i], b, (size_t)r); } if (k == 1) { int e; socklen_t l = sizeof e; getsockopt(p[i].fd, SOL_SOCKET, SO_ERROR, &e, &l); usleep(2000); } }
     }
@@ -221,7 +222,7 @@ int wg_camino(int v) {
         struct tunel *T = &tu[i]; pthread_mutex_lock(&T->mx); bool on = T->on; struct wg_conf q = T->k; pthread_mutex_unlock(&T->mx); if (!on) continue;
         int f = -1; if (v == WG_TELEFONO && (f = socket_de(&q)) < 0) { mal = -1; continue; }
         pthread_mutex_lock(&T->mx); int vieja = T->fd, v2 = T->fd2; T->fd = f; T->fd2 = -1; T->sin_resp = 0; struct sesion s; struct drv_ip y; uint16_t id = T->ident++, pto = T->puerto; int64_t t = ahora(); bool ya = hay_ip(T, &y) && toma(T, &s, t, true); T->sonda_t = t; if (!ya && T->sal.va) T->sal.t = t - REINTENTA; pthread_mutex_unlock(&T->mx);
-        tira(vieja); tira(v2); if (ya) { u8 d[57]; cifra(&s, &q, d, pregunta_dns(d, q.ip, q.dns, PUERTO_SONDA, id), y.ip, pto, id, f, NADIE); }        /* el servidor sabe ya a donde contestar, y de paso se ve si por aqui llega */
+        tira(T, vieja); tira(T, v2); if (ya) { u8 d[57]; cifra(&s, &q, d, pregunta_dns(d, q.ip, q.dns, PUERTO_SONDA, id), y.ip, pto, id, f, NADIE); }        /* el servidor sabe ya a donde contestar, y de paso se ve si por aqui llega */
     }
     if (!mal || v == WG_ADAPTADOR) via = v;
     uint64_t uno = 1; ssize_t r = write(despierta, &uno, 8); (void)r; return mal;
@@ -243,7 +244,7 @@ int wg_doble(int modo) {
     for (int i = 0; i < WG_PRUEBA; i++) {
         struct tunel *T = &tu[i]; pthread_mutex_lock(&T->mx); bool on = T->on && modo && T->fd < 0; struct wg_conf q = T->k; pthread_mutex_unlock(&T->mx);
         int f = on ? socket_de(&q) : -1; if (on && f < 0) mal = -1;
-        pthread_mutex_lock(&T->mx); int vieja = T->fd2; T->fd2 = f; pthread_mutex_unlock(&T->mx); tira(vieja);
+        pthread_mutex_lock(&T->mx); int vieja = T->fd2; T->fd2 = f; pthread_mutex_unlock(&T->mx); tira(T, vieja);
     }
     if (modo && !doble) { llego[0] = llego[1] = dobles = 0; }
     doble = mal ? 0 : modo; uint64_t uno = 1; ssize_t r = write(despierta, &uno, 8); (void)r; return mal;
@@ -256,8 +257,8 @@ void wg_publica(const u8 priv[32], u8 pub[32]) { static const u8 nueve[32] = {9}
 void wg_poner(int cual, const struct wg_conf *q, bool s) {
     if (cual < 0 || cual >= WG_TUNELES) return;
     static const char NOM[] = "Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s", ID[] = "WireGuard v1 zx2c4 Jason@zx2c4.com"; struct tunel *T = &tu[cual]; int f = q && via == WG_TELEFONO ? socket_de(q) : -1; pthread_mutex_lock(&T->mx);
-    int vieja = T->fd, v2 = T->fd2; T->fd = f; T->fd2 = -1; T->on = false; memset(T->ses, 0, sizeof T->ses); memset(&T->sal, 0, sizeof T->sal); memset(T->pregunta, 0, sizeof T->pregunta); T->n_espera = 0; T->cookie_t = 0; T->bajo = T->subio = T->listo_t = T->tardo = 0; T->pide_t = 0; T->solo = s; if (!q) { memset(&T->k, 0, sizeof T->k); pthread_mutex_unlock(&T->mx); tira(vieja); tira(v2); return; }
+    int vieja = T->fd, v2 = T->fd2; T->fd = f; T->fd2 = -1; T->on = false; memset(T->ses, 0, sizeof T->ses); memset(&T->sal, 0, sizeof T->sal); memset(T->pregunta, 0, sizeof T->pregunta); T->n_espera = 0; T->cookie_t = 0; T->bajo = T->subio = T->listo_t = T->tardo = 0; T->pide_t = 0; T->solo = s; if (!q) { memset(&T->k, 0, sizeof T->k); pthread_mutex_unlock(&T->mx); tira(T, vieja); tira(T, v2); return; }
     T->k = *q; wg_publica(T->k.priv, T->publica); blake2s(T->c0, 32, NULL, 0, (const u8 *)NOM, sizeof NOM - 1); blake2s2(T->h0, T->c0, 32, (const u8 *)ID, sizeof ID - 1); blake2s2(T->h0, T->h0, 32, T->k.pub, 32); blake2s2(T->mac1k, (const u8 *)"mac1----", 8, T->k.pub, 32); blake2s2(T->cookiek, (const u8 *)"cookie--", 8, T->k.pub, 32);
-    uint16_t z; azar(&z, 2); T->puerto = (uint16_t)(20000 + z % 40000); azar(&T->ident, 2); int64_t t = ahora(); T->sin_resp = 0; T->mando = T->pide_t = T->oyo = t; T->on = true; saluda(T, t); pthread_mutex_unlock(&T->mx); tira(vieja); tira(v2); if (f >= 0) { uint64_t uno = 1; ssize_t r = write(despierta, &uno, 8); (void)r; }
+    uint16_t z; azar(&z, 2); T->puerto = (uint16_t)(20000 + z % 40000); azar(&T->ident, 2); int64_t t = ahora(); T->sin_resp = 0; T->mando = T->pide_t = T->oyo = t; T->on = true; saluda(T, t); pthread_mutex_unlock(&T->mx); tira(T, vieja); tira(T, v2); if (f >= 0) { uint64_t uno = 1; ssize_t r = write(despierta, &uno, 8); (void)r; }
 }
 void wg_estado(int cual, int64_t v[6]) { memset(v, 0, 6 * sizeof *v); if (cual < 0 || cual >= WG_TUNELES) return; struct tunel *T = &tu[cual]; pthread_mutex_lock(&T->mx); int64_t t = ahora(); bool viva = T->on && T->ses[0].hay && t - T->ses[0].nace < MUERE && !perdido(T, t); v[0] = !T->on ? WG_NADA : viva ? WG_LISTO : WG_SALUDA; v[1] = viva ? (t - T->ses[0].nace) / 1000 : -1; v[2] = T->bajo; v[3] = T->subio; v[4] = T->tardo; v[5] = T->on && T->sin_resp ? t - T->sin_resp : 0; pthread_mutex_unlock(&T->mx); }
