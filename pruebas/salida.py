@@ -68,7 +68,7 @@ class Tcp:
         if self.s.portal:      # como en una plaza: lo de http lleva a su pagina y lo demas no pasa
             if d[1] != 80: self.manda(0, 0x14); self.s.tcp.pop(self.k, None); return
             d = (bytes([10, 99, 2, 2]), puerta(self.s))
-        try: self.sk = socket.create_connection(("127.0.0.1" if d[0] == bytes([10, 99, 2, 2]) else socket.inet_ntoa(d[0]), d[1]), 8)        # 10.99.2.2 es esta computadora
+        try: self.sk = socket.create_connection(("127.0.0.1" if d[0] == bytes([10, 99, 2, 2]) else socket.inet_ntoa(d[0]) if d != (GW, 80) else "127.0.0.1", d[1] if d != (GW, 80) else 8096), 8)        # 10.99.2.2 es esta computadora; la página del router, otra de mentira
         except OSError: self.manda(0, 0x14); self.s.tcp.pop(self.k, None); return
         for _ in range(6):
             self.manda(0, 0x12, op=struct.pack(">BBHBBBB", 2, 4, PASO, 1, 3, 3, 0)); 

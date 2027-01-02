@@ -35,18 +35,19 @@ object Partidas {
         if (si && viva == null) { val yo = Any(); viva = yo; val n = Juego.nombre(Extras.app) ?: k!!; de = n; val uid = runCatching { Extras.app.packageManager.getApplicationInfo(k!!, 0).uid }.getOrDefault(-1); thread(name = "partida") { correr(yo, k!!, n, uid) } } else if (!si) viva = null
     }
     private fun correr(yo: Any, k: String, n: String, uid: Int) {
-        synchronized(van) { van.clear() }; val t0 = System.currentTimeMillis(); val puerta = Motor.estado.ip?.let { Ip.texto(it.puerta) }; var a: Eco? = null; var b: Eco? = null; var hacia = "1.1.1.1"; var antes = Motor.gastos().associate { it.uid to it.bajada + it.subida }; val por = camino(k)
+        synchronized(van) { van.clear() }; val t0 = System.currentTimeMillis(); val puerta = Motor.estado.ip?.let { Ip.texto(it.puerta) }; var a: Eco? = null; var b: Eco? = null; var hacia = "1.1.1.1"; var calla = 0; var antes = Motor.gastos().associate { it.uid to it.bajada + it.subida }; val por = camino(k)
         try { while (viva === yo) {
             val t = SystemClock.elapsedRealtime(); val s = synchronized(van) { van.size }
             // El servidor del propio juego, si contesta a un ping
-            if (s == 20 || s == 60) { destino(k, uid)?.let { ip -> if (hacia == "1.1.1.1") runCatching { Eco(ip).use { e -> if ((1..3).count { e.medir(700) != null } >= 2) { hacia = ip; b?.close(); b = null } } } } }
-            if (a == null && puerta != null) a = runCatching { Eco(puerta) }.getOrNull(); if (b == null) b = runCatching { Eco(hacia) }.getOrNull(); val m = runCatching { a?.medir(400) }.getOrNull(); val x = runCatching { b?.medir(900) }.getOrNull()
+            if (s == 20 || s == 60) { destino(k, uid)?.let { ip -> if (hacia == "1.1.1.1") runCatching { Eco(ip).use { e -> if ((1..3).count { e.medir(700) != null } >= 2) { hacia = ip; calla = 0; b?.close(); b = null } } } } }
+            if (a == null && puerta != null) a = runCatching { Eco(puerta) }.getOrNull(); if (b == null && calla < 5) b = runCatching { Eco(hacia) }.getOrNull(); val m = runCatching { a?.medir(400) }.getOrNull(); // Donde el ping está bloqueado, se mide lo que tarda en abrir una conexión
+            val x = if (calla >= 5) Sondas.tcp(hacia, 443, 900) else runCatching { b?.medir(900) }.getOrNull().also { if (it != null) calla = -999_999 else if (++calla == 5) { b?.close(); b = null; synchronized(van) { van.clear() } } }
             val g = Motor.gastos(); val ahora = g.associate { it.uid to it.bajada + it.subida }; val d = ahora.mapValues { (u, v) -> v - (antes[u] ?: v) }; antes = ahora; val mas = d.filterKeys { it != uid }.maxByOrNull { it.value }
             synchronized(van) { van += Segundo(m, x, Motor.estado.bajadaPs, if ((mas?.value ?: 0) > 60_000) mas!!.key else -1, mas?.value ?: 0); if (van.size > 14_400) van.removeAt(0) }
             Thread.sleep((1000 - (SystemClock.elapsedRealtime() - t)).coerceIn(50, 1000))
         } } catch (_: InterruptedException) {} finally { a?.close(); b?.close(); if (viva === yo) viva = null }
         // El modo juego tarda 15 segundos en saber que se acabó: esos no cuentan
-        val v = synchronized(van) { van.toList() }.dropLast(14); if (v.size < 60) return
+        val v = synchronized(van) { van.toList() }.dropLast(14); if (v.size < 60) return; if (v.count { it.juego != null } < v.size / 10) { Motor.anotar("partida: $n, no hubo con qué medirla"); return }
         val p = resumen(t0, k, n, v, por) { Apps.de(Extras.app, it).nombre }; todas = listOf(p) + todas; Motor.anotar("partida: $n, ${p.segundos} s, ${p.ping} ms, nota ${p.nota}")
         Archivos.guardar(Archivos.PING, "Partida de $n", "Nota ${p.nota} · ${"%.0f".format(p.ping)} ms · ${p.brincos.size} brincos", listOf("Duró" to com.lalocf.wifidriver.ui.tiempo(p.segundos.toLong()), "Ping" to "%.0f ms".format(p.ping), "Varía" to "%.0f ms".format(p.varia), "Se perdió" to "%.1f %%".format(p.pierde), "Por dónde" to por) + p.brincos.take(20).map { "Minuto ${it.seg / 60}:${"%02d".format(it.seg % 60)}" to "${"%.0f".format(it.peor)} ms. ${it.porque}" }, t0, t0 + v.size * 1000L, curva = Curva(1f, listOf("Ping", "Ping al módem"), listOf(FloatArray(v.size) { v[it].juego ?: Float.NaN }, FloatArray(v.size) { v[it].modem ?: Float.NaN })), solo = true)
         Motor.enPrincipal { alTerminar.forEach { it() }; if (avisar && p.segundos >= 120) Portero.decir("Tu partida de $n: ${p.nota} de 10", "${com.lalocf.wifidriver.ui.tiempo(p.segundos.toLong())}, ${"%.0f".format(p.ping)} ms" + if (p.brincos.isEmpty()) ", sin brincos." else ", ${p.brincos.size} ${if (p.brincos.size == 1) "brinco" else "brincos"}. Casi siempre: ${p.brincos.groupBy { it.porque }.maxByOrNull { it.value.size }!!.key}", "Mis partidas") }
@@ -127,7 +128,8 @@ object Alcanza {
         val medio = when { niv == null -> "va al límite"; ms > c.ping -> "${"%.0f".format(ms)} ms de espera"; p.variacion > c.varia -> "a ratos brinca"; p.perdidos > c.pierde -> "se pierde algo"; l.sube != null && l.sube < c.sube -> "la subida va justa"; else -> null }
         return Dicho(c, if (medio == null) 2 else 1, justo!!.first, l, if (medio == null) "" else medio.replaceFirstChar(Char::uppercase) + ".")
     }
-    fun mejor(c: Cosa, l: List<Lado>) = l.map { juzga(c, it) }.sortedWith(compareByDescending<Dicho> { it.grado }.thenBy { d -> d.cosa.niveles.indexOfFirst { it.first == d.nivel } }.thenBy { it.lado!!.ping.mediana ?: 999f }).first()
+    /** Si dan lo mismo, el primero, que es el adaptador: no gasta datos. Lo que pide subir bastante solo se promete del lado en el que se midió. */
+    fun mejor(c: Cosa, l: List<Lado>) = l.filter { c.sube < 1f || it.sube != null }.ifEmpty { l }.map { juzga(c, it) }.sortedWith(compareByDescending<Dicho> { it.grado }.thenBy { d -> d.cosa.niveles.indexOfFirst { it.first == d.nivel } }.thenBy { if (c.ping < 200) ((it.lado!!.ping.mediana ?: 999f) / 25).toInt() else 0 }).first()
     @Volatile var corre = false; private set; @Volatile var dice = ""; private set; @Volatile var ultimo: Pair<Long, List<Lado>>? = null; private set
     @Volatile private var alto = false
     fun cancelar() { alto = true; if (Tope.corriendo) Tope.cancelar() }
