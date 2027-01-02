@@ -37,6 +37,10 @@ El radar se calibra poniendo un aparato a un metro, junta lo que oyen el adaptad
 
 **Proton por lugar** pone un servidor en casa, otro en la red de un conocido y otro en la calle; se guía por la red y, si se le da permiso, por la ubicación, que no sale del teléfono. Con la VPN puesta hay **cambio sin cortes**: la misma sesión pasa del adaptador al Wi-Fi o los datos del teléfono. También puede mandar cada app por otro servidor, repartir la VPN con el repetidor y pedir un puerto (NAT-PMP) para que alguien entre a un servidor de este teléfono.
 
+**Por los dos lados** manda cada paquete del juego por el adaptador y por el teléfono, con el mismo número: el servidor de la VPN se queda con el primero, tira el repetido y contesta por donde llegó. Va junto con un **presupuesto de datos** al día. La puerta tiene **portero** (quién entra, de qué país, cerrar a uno, horario) e **invitación** de Minecraft con QR. **Entrar a tu casa** abre desde la calle las páginas de la red de casa, a través del otro aparato enlazado: va cifrado entre los dos, solo TCP, y la dirección se deja cifrada en ntfy.sh (se puede apagar).
+
+Para jugar: **Mis partidas** apunta el ping y a qué minuto y por qué brincó, **El mejor camino** compara ir directo contra cada servidor de la VPN, y **¿Alcanza para esto?** mide y dice en qué calidad. **Quién entra y a qué hora** dibuja el día de cada aparato (apagado de fábrica, solo en la propia casa, ocho días). El **Doctor** mira 20 segundos a un aparato del Repetidor. Hay **widgets** y **Pregúntale a la app**, que contesta con reglas y con lo ya medido, sin mandar nada fuera.
+
 Cuando se usan dos internet **cooperan**: la app siente cuándo se llena cada lado, manda lo nuevo al que tiene lugar y frena un poco lo pesado. Dos redes que salen por la misma línea no pueden dar más que esa línea.
 
 El **Laboratorio** trae sentir movimiento con la señal del propio módem (pistas, no pruebas), los últimos cinco minutos segundo por segundo, el expediente de una app, capturas para Wireshark, mal internet a propósito, oír el ping, nombres para la casa y memoria de direcciones. Todo se prende y se apaga.
